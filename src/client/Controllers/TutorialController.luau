@@ -1,14 +1,18 @@
 --!strict
--- First-time tutorial on top of a tutorial run: shows the card, the hand and the dotted arrow from the hinted
--- tray slot to the suggested move until the player makes a move, then explains line clears once. Skip ends the
--- tutorial: the server counts it as done and a normal run starts.
+-- The solo tutorial on screen, on top of a tutorial run: a speech bubble above the tray says what the lesson asks
+-- (free play: the score toward the target), Skip sits in the top right corner, the score bar keeps only its pause
+-- button, and while a lesson's board is untouched a hint shows the move. The server decides when a lesson is passed
+-- (GameController applies it); this only draws.
+-- Skip ends the tutorial: the server counts it as done and a normal run starts.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Net = require(ReplicatedStorage.Shared.Net)
+local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local Tutorial = require(ReplicatedStorage.Shared.Tutorial)
 local GameController = require("./GameController")
+local GamepadController = require("./GamepadController")
+local TutorialSync = require("../Util/TutorialSync")
+local Format = require("../Views/Format")
 local Theme = require("../Views/Theme")
 local TutorialView = require("../Views/TutorialView")
 
@@ -17,44 +21,76 @@ local SIZE = Config.GRID_SIZE
 local TutorialController = {}
 
 local view: TutorialView.TutorialView? = nil
-local tipShown = false
+local deps: TutorialSync.Deps = { Tutorial = Tutorial, Pieces = Pieces }
+local praise: { title: string, subtitle: string }? = nil -- what the bubble says for a moment after a lesson
+local praiseToken = 0
+local closed = false -- the menu was asked for: nothing shows until the next run
+local barTaken = false -- the score bar is down to its pause button
 
 local function getViews(): GameController.Views
 	return GameController.getViews() :: GameController.Views
 end
 
--- What the card says, for the device in use.
-local function copy(): (string, string)
-	local last = UserInputService:GetLastInputType()
-	if string.find(last.Name, "Gamepad", 1, true) then
-		return "Pick up the block", "A · D-pad · A"
-	elseif last == Enum.UserInputType.Keyboard then
-		return "Pick up the block", "Space · arrows · Space"
+-- The tutorial being played on screen, if the tutorial's overlay belongs there.
+local function active(): GameController.TutorialState?
+	local state = GameController.getTutorial()
+	return if state and not state.done and not closed then state else nil
+end
+
+-- The layout with room for the bubble, from the tutorial's start until its run leaves the screen (it stays behind
+-- the "Tutorial complete" panel, so nothing moves under it).
+local function updateLayout()
+	local gui = getViews().gui
+	if GameController.getTutorial() and not closed then
+		gui.setVariant("tutorial")
+	elseif gui.getVariant() == "tutorial" then
+		gui.setVariant("normal")
 	end
-	return "Drag the block", "to fill the row!"
 end
 
-local function hudArea(): (Vector2, Vector2)
-	local area = getViews().gui.hudArea
-	return area.AbsolutePosition, area.AbsoluteSize
+local function updateBubble(tutorialView: TutorialView.TutorialView)
+	local views = getViews()
+	updateLayout()
+	local state = active()
+	local on = state ~= nil
+	if barTaken ~= on then
+		barTaken = on
+		views.hud:setTutorialBar(on)
+	end
+	tutorialView:setSkipVisible(on)
+	if not state then
+		tutorialView:hideBubble()
+		return
+	end
+	if praise then
+		tutorialView:showBubble(`praise{praiseToken}`, praise.title, praise.subtitle)
+		return
+	end
+	local session = GameController.getSession()
+	local key = `lesson{state.lesson}`
+	local title, subtitle = TutorialSync.copy(deps, state.lesson, GamepadController.textMode())
+	local goal = Tutorial.LESSONS[state.lesson].goal :: any
+	if goal.kind == "score" then
+		local score = `Score {Format.withCommas(session.score)} / {Format.withCommas(goal.count)}`
+		tutorialView:showBubble(key, score, subtitle, session.score / goal.count)
+		return
+	end
+	if goal.kind == "combo" and session.combo.combo > 0 then
+		subtitle = `Combo x{session.combo.combo} of x{goal.count}`
+	end
+	tutorialView:showBubble(key, title, subtitle)
 end
 
-local function hintSource(): Vector2
-	return getViews().tray:center(Tutorial.HINT.slot)
-end
-
--- The screen rectangle of each cell the hinted piece would fill.
-local function hintTargets(): { TutorialView.Rect }
+-- The screen rectangle of each cell the suggested piece would fill.
+local function targetRects(piece: Pieces.Piece, x: number, y: number): { TutorialView.Rect }
 	local grid = getViews().board.grid
 	local cell = grid.AbsoluteSize.X / SIZE
-	local hint = Tutorial.HINT
-	local piece = Tutorial.tray()[hint.slot]
 	local pad = cell * 0.04
 	local rects = {}
 	for _, offset in piece.cells do
 		table.insert(rects, {
-			x = grid.AbsolutePosition.X + (hint.x + offset.x) * cell + pad,
-			y = grid.AbsolutePosition.Y + (hint.y + offset.y) * cell + pad,
+			x = grid.AbsolutePosition.X + (x + offset.x) * cell + pad,
+			y = grid.AbsolutePosition.Y + (y + offset.y) * cell + pad,
 			width = cell - 2 * pad,
 			height = cell - 2 * pad,
 		})
@@ -62,26 +98,59 @@ local function hintTargets(): { TutorialView.Rect }
 	return rects
 end
 
--- Center of where the hinted piece lands.
-local function hintTarget(): Vector2
-	local grid = getViews().board.grid
-	local cell = grid.AbsoluteSize.X / SIZE
-	local hint = Tutorial.HINT
-	local piece = Tutorial.tray()[hint.slot]
-	return grid.AbsolutePosition + Vector2.new((hint.x + piece.width / 2) * cell, (hint.y + piece.height / 2) * cell)
+local function updateHint(tutorialView: TutorialView.TutorialView)
+	local views = getViews()
+	local state = active()
+	local suggestion = if state and not state.swapping
+		then TutorialSync.suggestion(deps, state.lesson, GameController.getSession())
+		else nil
+	if not suggestion then
+		tutorialView:hideHint()
+		tutorialView:pointAt(nil)
+		views.tray:setHint(nil)
+		return
+	end
+	local slot = suggestion.slot
+	views.tray:setHint(slot)
+	GamepadController.select(slot) -- so R, Space or A act on the piece pointed at
+	tutorialView:pointAt(function(): Vector2
+		return getViews().tray:center(slot)
+	end)
+	if suggestion.kind == "turn" then
+		tutorialView:showHint({
+			from = function(): Vector2
+				return getViews().tray:rotateCenter(slot)
+			end,
+			targets = function(): { TutorialView.Rect }
+				return {}
+			end,
+		})
+		return
+	end
+	local move = suggestion :: any
+	local piece: Pieces.Piece, x: number, y: number = move.piece, move.x, move.y
+	tutorialView:showHint({
+		from = function(): Vector2
+			return getViews().tray:center(slot)
+		end,
+		to = function(): Vector2
+			local grid = getViews().board.grid
+			local cell = grid.AbsoluteSize.X / SIZE
+			return grid.AbsolutePosition + Vector2.new((x + piece.width / 2) * cell, (y + piece.height / 2) * cell)
+		end,
+		targets = function(): { TutorialView.Rect }
+			return targetRects(piece, x, y)
+		end,
+	})
+end
+
+local function clearPraise()
+	praiseToken += 1
+	praise = nil
 end
 
 function TutorialController.isHintVisible(): boolean
 	return view ~= nil and view:isHintVisible()
-end
-
--- Puts the screen back to normal play (score bar, tray colors, no Skip).
-local function endHint(tutorialView: TutorialView.TutorialView)
-	tutorialView:hideHint()
-	tutorialView:setSkipVisible(false)
-	local views = getViews()
-	views.hud:setBarVisible(true)
-	views.tray:setHint(nil)
 end
 
 function TutorialController.start(_self: any)
@@ -90,49 +159,70 @@ function TutorialController.start(_self: any)
 		task.wait()
 		views = GameController.getViews()
 	end
-	local tutorialView = TutorialView.new(views.gui.dragLayer, function()
-		Net.SkipTutorial:FireServer()
-		GameController.restart()
-	end)
+	local tutorialView = TutorialView.new(views.gui.dragLayer, GameController.restart)
 	view = tutorialView
+	local bubbleArea = views.gui.bubbleArea
+	tutorialView:setPlacement(function(): (Vector2, Vector2)
+		return bubbleArea.AbsolutePosition, bubbleArea.AbsoluteSize
+	end, function(): number
+		return getViews().hud:pauseHeight()
+	end)
+	local function relayout()
+		tutorialView:relayout()
+	end
+	bubbleArea:GetPropertyChangedSignal("AbsolutePosition"):Connect(relayout)
+	bubbleArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
+	views.hud:onPauseMoved(relayout)
+
+	local function update()
+		updateBubble(tutorialView)
+		updateHint(tutorialView)
+	end
 
 	GameController.onSessionReplaced(function()
-		if GameController.getRunMode() == "tutorial" and GameController.getSession().moveCount == 0 then
-			tipShown = false
-			tutorialView:hideTip()
-			views.hud:setBarVisible(false) -- the card takes the score bar's place
-			views.tray:setHint(Tutorial.HINT.slot)
-			tutorialView:setSkipVisible(true)
-			tutorialView:showHint({
-				copy = copy,
-				from = hintSource,
-				to = hintTarget,
-				targets = hintTargets,
-				area = hudArea,
-			})
-		else
-			endHint(tutorialView)
+		closed = false
+		if GameController.getSession().moveCount == 0 then
+			clearPraise()
 		end
+		update()
 	end)
 
-	GameController.onMovePlayed(function(result)
-		endHint(tutorialView)
-		local cleared = #result.clearedRows + #result.clearedCols > 0
-		if GameController.getRunMode() == "tutorial" and cleared and not tipShown then
-			tipShown = true
-			tutorialView:showTip(
-				"Nice!",
-				"Full rows and columns clear. Keep the board open!",
-				hudArea,
-				Theme.Motion.Tip
-			)
+	GameController.onMovePlayed(update)
+
+	GameController.onPieceTurned(function()
+		updateHint(tutorialView)
+	end)
+
+	GameController.onTutorialStep(function(step)
+		clearPraise()
+		local token = praiseToken
+		if step.event ~= "done" then
+			local title, subtitle = TutorialSync.flash(deps, step)
+			praise = { title = title, subtitle = subtitle }
+			task.delay(Theme.Motion.Tip, function()
+				if token == praiseToken then
+					praise = nil
+					updateBubble(tutorialView)
+				end
+			end)
 		end
+		update()
 	end)
 
 	GameController.onMenuRequested(function()
-		endHint(tutorialView)
-		tutorialView:hideTip()
+		closed = true
+		clearPraise()
+		update()
 	end)
+
+	-- The bubble's wording follows the device in use.
+	GamepadController.onTextModeChanged(function()
+		if active() then
+			updateBubble(tutorialView)
+		end
+	end)
+
+	update() -- the run may have started before this controller did
 end
 
 return TutorialController

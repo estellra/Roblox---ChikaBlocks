@@ -406,8 +406,12 @@ local function handle(rng: Random, command: string, ...: any): string
 	elseif command == "flow" then
 		local profile = GameController.getProfile()
 		local keys = GamepadController.getStats()
+		local tutorial = GameController.getTutorial()
 		return string.format(
-			"menuOpen=%s runMode=%s runId=%d hint=%s profile=%s keys: mode=%s context=%s slot=%d keyDrag=%s target=%s",
+			"lesson=%s menuOpen=%s runMode=%s runId=%d hint=%s profile=%s keys: mode=%s context=%s slot=%d keyDrag=%s target=%s",
+			if tutorial
+				then `{tutorial.lesson}{if tutorial.done then " done" elseif tutorial.swapping then " swapping" else ""}`
+				else "none",
 			tostring(MenuController.isOpen()),
 			GameController.getRunMode(),
 			GameController.getRunId(),

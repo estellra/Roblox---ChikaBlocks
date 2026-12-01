@@ -15,6 +15,8 @@ export type Mode = "Portrait" | "Landscape"
 local SCORE_MIN, SCORE_MAX = 22, 56
 local PILL_GAP = 6
 local PILL_MIN, PILL_MAX = 22, 32
+local PILL_ROW_MAX = 28 -- side by side in a short bar
+local PILL_ROW_MIN_WIDTH = 400 -- a short bar narrower than this has no room for two pills beside the score
 local SCORE_POP_SCALE = 1.1 -- the score swells to this as it goes up
 local COMBO_POP_SCALE = 0.7 -- the combo pill grows from this
 
@@ -24,9 +26,14 @@ HudBar.__index = HudBar
 export type HudBar = typeof(setmetatable(
 	{} :: {
 		card: Frame,
+		scoreBlock: Frame,
+		mode: Mode,
+		tutorial: boolean, -- only the pause button shows
 		cardStroke: UIStroke,
 		pauseButton: TextButton,
 		pills: Frame,
+		pillLayout: UIListLayout,
+		comboFits: boolean, -- false in a short, narrow bar: only the best score shows
 		scoreLabel: TextLabel,
 		scorePop: UIScale,
 		scoreCounter: NumberValue, -- the number on show, tweened toward the score
@@ -101,18 +108,19 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 	local comboPill = Clay.pill({ name = "Combo", text = "Combo x2", style = "reward", order = 2 })
 	comboPill.Visible = false
 	local comboPop = create("UIScale", { Parent = comboPill })
+	local pillLayout = create("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, PILL_GAP),
+	})
 	local pills = create("Frame", {
 		Name = "Pills",
 		AnchorPoint = Vector2.new(1, 0.5),
 		Size = UDim2.fromScale(0.3, 0.86),
 		BackgroundTransparency = 1,
 	}, {
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Right,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, PILL_GAP),
-		}),
+		pillLayout,
 		bestPill,
 		comboPill,
 	})
@@ -176,20 +184,16 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 	})
 	pauseButton.Activated:Connect(onPause)
 
-	-- The two pills stack, so they shrink with the bar when it is short (a phone held sideways).
-	local function fitPills()
-		local room = card.AbsoluteSize.Y * 0.86 - PILL_GAP
-		local height = math.clamp(math.floor(room / 2), PILL_MIN, PILL_MAX)
-		Clay.setPillHeight(bestPill, height)
-		Clay.setPillHeight(comboPill, height)
-	end
-	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPills)
-
 	local bar = setmetatable({
 		card = card,
+		scoreBlock = scoreBlock,
+		mode = "Portrait",
+		tutorial = false,
 		cardStroke = cardStroke,
 		pauseButton = pauseButton,
 		pills = pills,
+		pillLayout = pillLayout,
+		comboFits = true,
 		scoreLabel = scoreLabel,
 		scorePop = scorePop,
 		scoreCounter = scoreCounter,
@@ -204,22 +208,60 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 		timeBlock = timeBlock,
 		timeLabel = timeLabel,
 	}, HudBar)
+	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		bar:fitPills()
+	end)
 	bar:setLayout("Portrait")
 	return bar
 end
 
-function HudBar.setVisible(self: HudBar, visible: boolean)
-	self.card.Visible = visible
+-- The two pills stack, shrinking with the bar. A bar too short even for the smallest two (the slim one of the
+-- tutorial, once the score is back on it) puts them side by side, or, too narrow for that, shows the best score alone,
+-- and has no card, which would squeeze the pause button against its edges.
+function HudBar.fitPills(self: HudBar)
+	local size = self.card.AbsoluteSize
+	local short = size.Y > 0 and size.Y < 2 * PILL_MIN + PILL_GAP
+	local row = short and size.X >= PILL_ROW_MIN_WIDTH
+	local height = if short
+		then math.clamp(math.floor(size.Y * 0.86), PILL_MIN, PILL_ROW_MAX)
+		else math.clamp(math.floor((size.Y * 0.86 - PILL_GAP) / 2), PILL_MIN, PILL_MAX)
+	self.pillLayout.FillDirection = if row then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+	Clay.setPillHeight(self.bestPill, height)
+	Clay.setPillHeight(self.comboPill, height)
+	self.comboFits = row or not short
+	self.comboPill.Visible = self.combo >= 2 and self.comboFits
+	-- Not during the tutorial either: an empty card around one button would look like a panel.
+	local drawn = self.mode == "Landscape" and not self.tutorial and not short
+	self.card.BackgroundTransparency = if drawn then 0 else 1
+	self.cardStroke.Enabled = drawn
+end
+
+-- Leaves only the pause button: the tutorial says what matters in its own bubble.
+function HudBar.setTutorial(self: HudBar, on: boolean)
+	self.tutorial = on
+	self.scoreBlock.Visible = not on
+	self.pills.Visible = not on and not self.timeBlock.Visible
+	self:setLayout(self.mode)
+end
+
+-- The screen height of the middle of the pause button.
+function HudBar.pauseHeight(self: HudBar): number
+	return self.pauseButton.AbsolutePosition.Y + self.pauseButton.AbsoluteSize.Y / 2
+end
+
+function HudBar.onPauseMoved(self: HudBar, callback: () -> ())
+	self.pauseButton:GetPropertyChangedSignal("AbsolutePosition"):Connect(callback)
+	self.pauseButton:GetPropertyChangedSignal("AbsoluteSize"):Connect(callback)
 end
 
 -- Landscape puts the bar on a card; portrait lets it float on the sky.
 function HudBar.setLayout(self: HudBar, mode: Mode)
+	self.mode = mode
 	local card = mode == "Landscape"
-	self.card.BackgroundTransparency = if card then 0 else 1
-	self.cardStroke.Enabled = card
 	self.pauseButton.Position = UDim2.fromScale(if card then 0.07 else 0.04, 0.5)
 	self.pills.Position = UDim2.fromScale(if card then 0.93 else 0.965, 0.5)
 	self.timeBlock.Position = self.pills.Position
+	self:fitPills()
 end
 
 -- Shows the match clock (e.g. "2:41") where the pills are, or (nil) goes back to the pills.
@@ -272,7 +314,7 @@ end
 -- The combo pill shows from a combo of 2.
 function HudBar.setCombo(self: HudBar, combo: number)
 	local show = combo >= 2
-	self.comboPill.Visible = show
+	self.comboPill.Visible = show and self.comboFits
 	if show then
 		Clay.pillLabel(self.comboPill).Text = `Combo x{combo}`
 		if combo ~= self.combo then

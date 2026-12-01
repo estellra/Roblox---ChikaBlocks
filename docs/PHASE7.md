@@ -1,6 +1,6 @@
 # Giai đoạn 7: Tutorial nhiều bước, tutorial Co-op và PVP
 
-> Plan, các câu hỏi đã chốt (2026-12-01), xem [Quyết định đã chốt](#quyết-định-đã-chốt). M30 (server/shared) đã làm, xem [Kết quả M30](#kết-quả-m30); M31–M33 chưa.
+> Plan, các câu hỏi đã chốt (2026-12-01), xem [Quyết định đã chốt](#quyết-định-đã-chốt). Tutorial solo (M30–M31) đã làm, xem [Kết quả M30](#kết-quả-m30) và [Kết quả M31](#kết-quả-m31); M32–M33 chưa.
 
 ## Bối cảnh
 
@@ -155,9 +155,72 @@ Làm ngày 2026-12-01. Chỉ phần server và shared; chưa đụng client, **c
 
 ### Còn lại cho M31
 
-- **Chưa publish M30 một mình** (suy ra từ code client, chưa chạy thử): client hiện tại bỏ qua tham số `tutorial` và không cho xoay trong tutorial, nên không qua được bài 5; khi bài đổi đúng lúc hết khay (ví dụ bài 4→5) nó nhận khay mới nhưng vẫn vẽ bảng cũ cho tới nước kế; nút Skip đã ẩn từ nước đầu, chỉ thoát được qua Pause (Restart vào ván thường, Menu rồi Play chơi lại từ bài 1, lúc đó mới có Skip). Người mới không Skip thì `tutorialDone` vẫn `false`, nên Co-op và Ranked vẫn khóa.
+- (Đã xử lý ở M31.) **Chưa publish M30 một mình** (suy ra từ code client, chưa chạy thử): client hiện tại bỏ qua tham số `tutorial` và không cho xoay trong tutorial, nên không qua được bài 5; khi bài đổi đúng lúc hết khay (ví dụ bài 4→5) nó nhận khay mới nhưng vẫn vẽ bảng cũ cho tới nước kế; nút Skip đã ẩn từ nước đầu, chỉ thoát được qua Pause (Restart vào ván thường, Menu rồi Play chơi lại từ bài 1, lúc đó mới có Skip). Người mới không Skip thì `tutorialDone` vẫn `false`, nên Co-op và Ranked vẫn khóa.
 - `GameController`: nhận `tutorial` trong `MoveResult`, gọi `resetBoard(board, set, Tutorial.canRotate(lesson))` (không dùng `receiveSet` cho nước đó), đọc `state.tutorial` khi `GameState`, khóa khay khi `done`; cho phép xoay trong tutorial từ bài 5 (hiện chỉ `runMode == "normal"`).
 - Lúc client đặt nước cuối của khay ở bài 1–6, phiên của client ở trạng thái "chờ bộ mới": nạp bài mới như trên là đủ.
 - `TutorialController`/`TutorialView`: thẻ chữ theo `copyKey` và thiết bị, gợi ý theo `hint` (`turns` = số lần xoay trước khi đặt), thanh "Score x / 1000" ở bài 7, "Try again!", panel "Tutorial complete!" (+EXP lấy từ `RunRewards`), Skip hiện suốt tutorial.
 - Thử trong Studio qua MCP (chuột, bàn phím, tay cầm), gồm cả phần `GameService` ở trên.
 - Cần cân nhắc: `runId` đếm lại ở mỗi server, nên hai server khác nhau có thể trùng session của funnel `TutorialSolo` cho cùng một người (các funnel cũ cũng vậy). Muốn chắc thì ghép thêm `game.JobId`.
+
+## Kết quả M31
+
+Làm ngày 2026-12-01. Client của tutorial solo; đã chạy thử trong Studio qua MCP (Rojo sync).
+
+### Đã làm
+
+- `client/Util/TutorialSync.luau` (thuần, test bằng Lune): nạp bài mới vào phiên của client (`resetBoard`), đoán nước nào server sẽ trả `tutorial` (`expectsStep`), gợi ý nước nên đi, chữ trên thẻ theo bài và thiết bị.
+- `GameController`: nhận `tutorial` trong `MoveResult` và `GameState`; khóa khay từ nước được đoán là đổi bài cho tới khi bảng mới hiện (để người chơi không đặt thêm khối lên bảng client chưa có); chờ `LessonSwap` = 1,1 giây rồi mới thay bảng; cho xoay từ bài 5; không bao giờ mở Game Over; điểm tutorial không vào "Best" trên màn hình.
+- Thẻ tutorial đứng chỗ thanh điểm, nằm cạnh nút Pause (Pause vẫn bấm được), Skip bên phải. Thẻ hẹp (điện thoại cầm ngang nhỏ) thì thẻ lấy hết thanh, Skip xuống dưới nút Pause.
+- Gợi ý: bàn tay + mũi tên + ô đích cho bài 1–5 (bài 4 chỉ nước đầu); bài 5 chỉ nút xoay trước rồi mới chỉ chỗ đặt; lựa chọn bàn phím/tay cầm nhảy theo khối được chỉ. Bài 4 hiện "Combo x1 of x3" trên thẻ, bài 7 hiện "Score x / 1,000" và thanh tiến độ. Lời khen sau mỗi bài, "Try again!", "Board cleared / Keep going!".
+- Panel "Tutorial complete!" dùng lại panel Game Over (điểm, +100 EXP và thanh EXP, **Play** / **Menu**). Đã nhận quà rồi thì không hiện dòng EXP.
+- Pause trong tutorial: nút "Play again" thành **Skip tutorial**.
+
+### Khác plan
+
+- Panel hoàn tất nằm ở `Hud` (`showTutorialComplete`), không ở `TutorialView`.
+- Bảng mới "bật vào" (phóng to nhẹ), không trượt.
+- Combo ở bài 4 hiện bằng chữ trên thẻ, không nhấp nháy thanh combo (thanh điểm đang bị thẻ che).
+
+### Test
+
+- `lune run tests/run.luau`: **474 pass, 0 fail** (trước M31: 468). Thêm `tests/TutorialSync.spec.luau`: client giả và `GameRuns` thật đi hết 7 bài, từng nước bảng/khay/điểm/combo giống hệt, `expectsStep` đúng với mọi nước server trả `tutorial`. Không sửa test cũ.
+- `stylua --check` các file đã sửa: sạch. `selene src`: 0 lỗi, 2 cảnh báo có sẵn ở `MenuView.luau`.
+- Studio, màn máy tính: "How to play" → đi hết 7 bài đến panel hoàn tất (chuột kéo thả ở bài 1 và 5, bàn phím ở bài 2, 3, 5, 6, nút 🔄 bằng chuột; bài 4 và 7 một phần qua lệnh debug); làm sai bài 6 thì "Try again!"; Play vào ván thường (lượt xoay đã mua còn nguyên); Menu giữa chừng rồi mở lại; Skip. Server: best 666 và số ván 98 không đổi, EXP 3 → 103, funnel `TutorialSolo` đủ 8 bước, `RunScore` kết thúc `completed`.
+- Device Simulator: iPhone 6 Plus dọc (bài 1, 5, 7) và Galaxy A06 ngang (bài 1, 7). A06 làm lộ thẻ cắt chữ, đã sửa và chụp lại.
+
+### Chưa kiểm được
+
+- **Tay cầm:** phím giả lập của MCP không tới được game, chưa thử.
+- Cảm ứng thật trên điện thoại (mới xem bố cục).
+- Người chơi mới (`tutorialDone = false`) bấm Play: chưa thử, vì không reset dữ liệu Dev.
+- Bài 7 kẹt đến mức phải dọn giữa bảng, và resync giữa tutorial: mới có test Lune.
+- Kiểm kiểu `--!strict`.
+
+### Ghi nhận
+
+- Bài 7 cho xoay tự do nên có lúc không khối nào vừa như đang nằm mà ván vẫn chưa kẹt: người chơi phải tự nhận ra cần xoay (không có gợi ý).
+- Màn dọc: nút xoay đè lên dòng chữ dưới khay (có từ trước, ván thường cũng vậy).
+- Dữ liệu `PlayerData_Dev` của tài khoản thử được +100 EXP và `tutorialRewarded = true`; muốn thử lại quà thì dùng lệnh `resetdata`.
+- Chưa publish. M30 + M31 publish cùng nhau được sau khi thử tay cầm / điện thoại thật.
+
+### Chỉnh giao diện sau khi xem thử (2026-12-01)
+
+Thay cho mô tả "thẻ đứng chỗ thanh điểm" ở trên. Nguyên tắc: người chơi thấy hướng dẫn trước, rồi thấy khối cần thao tác; nút chức năng không đứng chung cụm với hướng dẫn.
+
+- **Bong bóng thoại** nhỏ, bo tròn, viền nâu, ngay phía trên khay (màn dọc: giữa bảng và khay), đuôi chỉ vào khối đang được gợi ý. Có linh vật khi đủ rộng. Pop nhẹ mỗi khi đổi lời.
+- **Skip** ở góc trên bên phải màn chơi, ngang hàng với nút Pause. Thanh điểm chỉ còn nút Pause (không còn khung).
+- `Gui` thêm biến thể `"tutorial"` với `bubbleArea`; ván thường và PVP giữ nguyên bố cục.
+- **Dòng chữ xám trên điện thoại:** nguyên nhân là chỉ cần một sự kiện bàn phím (bàn phím máy tính lọt vào Device Simulator) thì Roblox coi là đang dùng bàn phím. Giờ màn cảm ứng có cạnh ngắn dưới 600 px không bao giờ hiện chữ kiểu bàn phím (`GamepadController.textMode`). Dòng "Rotate: …" của ván thường vẫn giữ; trong tutorial bỏ dòng dưới khay.
+- Đã xem trong Studio: PC, iPhone 16 Pro ngang và dọc (bài 1, 5, 7), Galaxy A06 ngang (bài 5); Skip rồi về bố cục thường. Chưa xem lại panel "Tutorial complete" và màn PVP sau khi đổi bố cục.
+- Trên Galaxy A06 ngang ô khay trong tutorial là 47 px (ván thường 58 px).
+- Nút "?" trên menu đổi thành nút chữ **Tutorial** (cùng cỡ với "Support us"); những chỗ doc này ghi "How to play" là nút đó. Đã xem trên PC, iPhone 16 Pro dọc và Galaxy A06 ngang.
+- Sau panel "Tutorial complete", thanh điểm chỉ cao 44 px nên Best và Combo xếp chồng bị tràn. Thanh thấp như vậy giờ xếp hai ô **theo hàng ngang** và không vẽ khung; thanh vừa thấp vừa hẹp (điện thoại ngang) chỉ hiện Best. Ván thường không đổi.
+- Popup "Combo xN!" / "Board clear!" trong tutorial hiện **cạnh nút Pause** (chỗ trống của thanh điểm) thay vì góc trên phải của bảng. Ván thường giữ nguyên vì cạnh Pause là điểm số. Đã xem trên PC, iPhone 16 Pro dọc và Galaxy A06 ngang.
+
+### Popup combo phía trên khu vực chơi (2026-12-01)
+
+Thay cho "popup cạnh nút Pause" ở trên. Bong bóng hướng dẫn của tutorial giữ nguyên chỗ cũ (ngay trên khay).
+
+- Chỉ popup "Combo xN!" / "Board clear!" chuyển lên trên bàn, ở cả tutorial và ván thường (Co-op, PVP dùng chung `Hud` nên cũng vậy).
+- `Gui.cheerLayer`: ScreenGui phủ dải trống của thanh trên cùng Roblox (`ScreenInsets.TopbarSafeInsets`), nên bàn chơi không phải thu nhỏ.
+- Đã xem: PC (tutorial bài 1 và 4, panel hoàn tất, combo ván thường) và iPhone 16 Pro dọc (bài 4). Chưa xem: Co-op, PVP, màn ngang điện thoại sau lần này, điện thoại thật có tai thỏ.

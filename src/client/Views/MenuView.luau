@@ -1,6 +1,6 @@
 --!strict
 -- Main menu, as in the mockups: the two-line logo and the mascot, a Best pill and a level pill, Play and
--- Leaderboard (with Co-op beside it when that is on), a "?" button for How to play, a small Support us button in
+-- Leaderboard (with Co-op beside it when that is on), a Tutorial button, a small Support us button in
 -- the other top corner, and blocks floating on the sky behind. Landscape puts the logo
 -- and mascot beside the buttons; portrait stacks them.
 -- Play works by click/tap, Enter or Space, and the gamepad A button (Play is selected for gamepads).
@@ -310,10 +310,17 @@ function MenuView.new(
 		actions,
 	})
 
-	local helpButton = Clay.iconButton({ name = "HowToPlay", text = "?" })
-	helpButton.AnchorPoint = Vector2.new(1, 0)
-	helpButton.Position = UDim2.new(1, -12, 0, 12)
-	-- Out of the main column, so a short phone screen has room for it: a small button in the top-left corner.
+	-- Out of the main column, so a short phone screen has room for them: Tutorial in the top-right corner and Support
+	-- us in the top-left one, small buttons of the same size.
+	local helpRoot = Clay.button({
+		name = "HowToPlay",
+		text = "Tutorial",
+		style = "secondary",
+		size = UDim2.fromOffset(124, 44 + lip),
+		textSize = Theme.TextSize.Label,
+	})
+	helpRoot.AnchorPoint = Vector2.new(1, 0)
+	helpRoot.Position = UDim2.new(1, -12, 0, 12)
 	local supportRoot = Clay.button({
 		name = "Support",
 		text = "Support us",
@@ -326,7 +333,7 @@ function MenuView.new(
 		Name = "Content",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-	}, { main, helpButton, supportRoot })
+	}, { main, helpRoot, supportRoot })
 	local gui = create("ScreenGui", {
 		Name = "Menu",
 		DisplayOrder = 11,
@@ -341,6 +348,7 @@ function MenuView.new(
 	local coopButton = Clay.face(coopRoot)
 	local rankedButton = Clay.face(rankedRoot)
 	local supportButton = Clay.face(supportRoot)
+	local helpButton = Clay.face(helpRoot)
 	local self = setmetatable({
 		backdrop = backdrop,
 		gui = gui,

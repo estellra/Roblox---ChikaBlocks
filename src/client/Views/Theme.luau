@@ -89,7 +89,8 @@ export type Theme = {
 		GameOverDelay: number, -- from the losing move to the game over panel
 		HandMove: number, -- tutorial pointer sliding from the tray to the board
 		HandPause: number,
-		Tip: number, -- how long a tutorial tip stays up
+		LessonSwap: number, -- from the move that passes a tutorial lesson to the next board
+		Tip: number, -- how long the tutorial's card praises a move
 		ExpFill: number, -- EXP bar filling up on the game over panel (per segment)
 		ButtonPress: number,
 		ButtonRelease: number,
@@ -254,7 +255,8 @@ local Theme: Theme = {
 		GameOverDelay = 0.8,
 		HandMove = 1.0,
 		HandPause = 0.5,
-		Tip = 3,
+		LessonSwap = 1.1,
+		Tip = 2.2,
 		ExpFill = 0.6,
 		ButtonPress = 0.06,
 		ButtonRelease = 0.16,

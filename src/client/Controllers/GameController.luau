@@ -18,7 +18,9 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local GameSession = require(ReplicatedStorage.Shared.GameSession)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
+local Tutorial = require(ReplicatedStorage.Shared.Tutorial)
 
+local TutorialSync = require("../Util/TutorialSync")
 local BoardView = require("../Views/BoardView")
 local Gui = require("../Views/Gui")
 local Hud = require("../Views/Hud")
@@ -76,7 +78,16 @@ export type Profile = {
 export type RunRewards = Hud.RunRewards
 
 -- What the server sends with GameState (see GameRuns.RunState).
-type RunState = { runId: number, mode: RunMode, best: number, session: GameSession.Snapshot }
+type RunState = {
+	runId: number,
+	mode: RunMode,
+	best: number,
+	session: GameSession.Snapshot,
+	tutorial: { lesson: number, done: boolean }?,
+}
+-- Where a tutorial run is. `swapping`: the lesson is changing (or the last move is expected to change it) and the
+-- next board isn't on screen yet.
+export type TutorialState = { lesson: number, done: boolean, swapping: boolean }
 type Prediction = { score: number, isOver: boolean }
 
 local IS_STUDIO = RunService:IsStudio()
@@ -105,12 +116,17 @@ local bestBeforeRun = 0 -- best when the current run started, to tell a new best
 local gameOverToken = 0 -- bumped whenever the session is replaced so a pending game over panel never opens
 local startToken = 0 -- identifies the latest StartGame request, for the retry
 local predictions: { [number]: Prediction } = {} -- by move index, until the server confirms the move
+local tutorial: TutorialState? = nil -- the tutorial run's lesson; nil in other runs
+local heldForMove: number? = nil -- the tutorial move whose answer the tray is waiting for (see expectsStep)
+local lessonToken = 0 -- bumped whenever the session is replaced, so a lesson waiting to load never does
+local tutorialDeps: TutorialSync.Deps = { Tutorial = Tutorial, Pieces = Pieces }
 
 local sessionReplacedListeners: { () -> () } = {}
 local movePlayedListeners: { (result: GameSession.PlaceResult) -> () } = {}
 local profileListeners: { (profile: Profile) -> () } = {}
 local menuRequestedListeners: { () -> () } = {}
 local pieceTurnedListeners: { (slot: number) -> () } = {}
+local tutorialStepListeners: { (step: TutorialSync.Step) -> () } = {}
 
 local function notify<T...>(listeners: { (T...) -> () }, ...: T...)
 	for _, listener in listeners do
@@ -132,14 +148,34 @@ local function activeRunId(): number
 	return if source then source.runId() else runId
 end
 
--- Tells the tray which pieces can be turned: in a normal run that isn't over, those that look different turned. In a
--- Co-op run only the player's own pieces (the partner's can be looked at but not touched).
+-- Whether a solo tutorial run is what is on screen.
+local function inTutorial(): boolean
+	return source == nil and runMode == "tutorial" and tutorial ~= nil
+end
+
+-- The tray takes no input while the next lesson loads, and after the tutorial is complete.
+local function isTrayLocked(): boolean
+	local state = tutorial
+	return inTutorial() and state ~= nil and (state.swapping or state.done)
+end
+
+-- Whether pieces of the solo run can be turned: any normal run, a tutorial from the lesson that teaches it.
+local function soloCanRotate(): boolean
+	if runMode == "normal" then
+		return true
+	end
+	local state = tutorial
+	return state ~= nil and not state.done and not state.swapping and Tutorial.canRotate(state.lesson)
+end
+
+-- Tells the tray which pieces can be turned: in a solo run that allows it and isn't over, those that look different
+-- turned. In a Co-op run only the player's own pieces (the partner's can be looked at but not touched).
 local function refreshRotatable()
 	if not views then
 		return
 	end
 	local shown = current()
-	local playing = if source then not shown.isOver else runId > 0 and runMode == "normal" and not shown.isOver
+	local playing = if source then not shown.isOver else runId > 0 and soloCanRotate() and not shown.isOver
 	local rotatable: { boolean } = {}
 	for slot = 1, shown.setSize do
 		local piece = shown.tray[slot]
@@ -157,7 +193,7 @@ local function render()
 	views.board:render(shown.board)
 	views.tray:render(shown.tray)
 	-- The tray is out of pieces and the server has not dealt the next set yet.
-	views.tray:setWaiting(activeRunId() > 0 and shown.awaitingSet and not shown.isOver)
+	views.tray:setWaiting(activeRunId() > 0 and shown.awaitingSet and not shown.isOver and not isTrayLocked())
 	refreshRotatable()
 	views.hud:setScore(shown.score, best)
 	views.hud:setCombo(shown.combo.combo)
@@ -238,15 +274,75 @@ local function endsWithGameOver(): boolean
 	return source == nil or source.isMatch ~= true
 end
 
+-- What a completed tutorial earned, once the server has said; nothing for one that had been rewarded before.
+local function showTutorialRewards()
+	local rewards = runRewards
+	if views and rewards and (rewards.expGained > 0 or #rewards.titles > 0) then
+		views.hud:showRewards(rewards)
+	end
+end
+
+-- The panel after the last lesson, once the last move's effects have been seen.
+local function presentTutorialComplete(delaySeconds: number)
+	gameOverToken += 1
+	local token = gameOverToken
+	task.delay(delaySeconds, function()
+		if token ~= gameOverToken or not views or source then
+			return
+		end
+		views.hud:hidePause()
+		views.hud:showTutorialComplete(session.score)
+		showTutorialRewards()
+	end)
+end
+
 local function replaceSession(newSession: GameSession.GameSession)
+	lessonToken += 1
+	heldForMove = nil
 	session = newSession
 	table.clear(predictions)
 	hideGameOver()
 	render()
 	notify(sessionReplacedListeners)
-	if session.isOver then
+	local state = tutorial
+	if state and state.done and source == nil then
+		presentTutorialComplete(0)
+	elseif session.isOver then
 		presentGameOver(0)
 	end
+end
+
+-- A move changed the lesson. The server's board is already the new one; the client lets the player see their move
+-- (and what the card says about it) before loading it, and takes no input meanwhile.
+local function onTutorialStep(step: TutorialSync.Step, set: { string }?)
+	if step.event == "done" then
+		tutorial = { lesson = step.lesson, done = true, swapping = false }
+		notify(tutorialStepListeners, step)
+		render()
+		presentTutorialComplete(Theme.Motion.GameOverDelay)
+		return
+	end
+	local state = { lesson = step.lesson, done = false, swapping = true }
+	tutorial = state
+	lessonToken += 1
+	local token = lessonToken
+	notify(tutorialStepListeners, step)
+	render()
+	task.delay(Theme.Motion.LessonSwap, function()
+		if token ~= lessonToken then
+			return
+		end
+		state.swapping = false
+		if not TutorialSync.apply(tutorialDeps, session, step, set) then
+			Net.RequestState:FireServer()
+			return
+		end
+		render()
+		if views then
+			views.board:popIn()
+		end
+		notify(sessionReplacedListeners)
+	end)
 end
 
 local function requestStart(mode: RunMode)
@@ -272,7 +368,14 @@ local function onGameState(state: RunState, reason: string)
 	end
 	runId = state.runId
 	runMode = state.mode
-	best = math.max(best, state.best, state.session.score)
+	tutorial = if state.tutorial
+		then { lesson = state.tutorial.lesson, done = state.tutorial.done, swapping = false }
+		else nil
+	-- A tutorial's score is no record.
+	best = math.max(best, state.best, if state.mode == "tutorial" then 0 else state.session.score)
+	if views then
+		views.hud:setTutorialPause(runMode == "tutorial" and source == nil)
+	end
 	replaceSession(GameSession.fromSnapshot(state.session, noSet))
 end
 
@@ -282,7 +385,8 @@ local function onMoveResult(
 	score: number,
 	set: { string }?,
 	isOver: boolean,
-	serverBest: number
+	serverBest: number,
+	step: TutorialSync.Step?
 )
 	if resultRunId ~= runId then
 		return -- answer for an older run
@@ -291,7 +395,31 @@ local function onMoveResult(
 	local predicted = predictions[moveIndex]
 	predictions[moveIndex] = nil
 
+	local held = heldForMove == moveIndex
+	if held then
+		heldForMove = nil
+		-- The server saw no step after all: give the tray back.
+		if not step and tutorial then
+			tutorial.swapping = false
+			render()
+		end
+	end
+
+	if step then
+		-- The step replaces the board, the tray and whether anything fits, so only the score is left to compare.
+		if not predicted or predicted.score ~= score then
+			Net.RequestState:FireServer()
+		else
+			onTutorialStep(step, set)
+		end
+		return
+	end
+
 	local expectedOver = predicted and predicted.isOver
+	-- A tutorial never ends in game over.
+	if runMode == "tutorial" and predicted then
+		expectedOver = false
+	end
 	if set then
 		local pieces = {}
 		for i, id in set do
@@ -303,7 +431,7 @@ local function onMoveResult(
 		end
 		render()
 		expectedOver = session.isOver -- the new set decides whether the run goes on
-		if session.isOver then
+		if session.isOver and runMode ~= "tutorial" then
 			presentGameOver(Theme.Motion.GameOverDelay)
 		end
 	end
@@ -319,7 +447,11 @@ local function onRunRewards(rewardsRunId: number, rewards: RunRewards)
 	end
 	runRewards = rewards
 	if views and views.hud:isGameOverOpen() then
-		views.hud:showRewards(rewards)
+		if inTutorial() then
+			showTutorialRewards()
+		else
+			views.hud:showRewards(rewards)
+		end
 	end
 end
 
@@ -362,7 +494,7 @@ function GameController.start(_self: any)
 		tray = TrayView.new(gui.trayArea, function(slot: number)
 			GameController.tryRotate(slot)
 		end),
-		hud = Hud.new(gui.hudArea, gui.boardArea, gui.overlay, gui.overlayBackdrop, {
+		hud = Hud.new(gui.hudArea, gui.boardArea, gui.cheerLayer, gui.overlay, gui.overlayBackdrop, {
 			onRestart = GameController.restart,
 			onMenu = GameController.requestMenu,
 			onPause = GameController.pause,
@@ -402,11 +534,16 @@ function GameController.startRun(mode: RunMode)
 	requestStart(mode)
 end
 
--- "Play again": a normal run, also after the tutorial.
+-- "Play again": a normal run, also after the tutorial. In the middle of the tutorial (the Skip button, and the
+-- pause panel's choice) it skips it: the server counts it as done, without the reward.
 function GameController.restart()
 	if source then
 		source.playAgain()
 		return
+	end
+	local state = tutorial
+	if inTutorial() and state and not state.done then
+		Net.SkipTutorial:FireServer()
 	end
 	GameController.startRun("normal")
 end
@@ -486,7 +623,7 @@ end
 -- whether the piece turned.
 function GameController.tryRotate(slot: unknown): boolean
 	local ui = views
-	if not ui or activeRunId() == 0 or (source == nil and runMode ~= "normal") then
+	if not ui or activeRunId() == 0 or (source == nil and not soloCanRotate()) then
 		return false
 	end
 	local inHand = ui.tray:heldSlot()
@@ -569,6 +706,9 @@ function GameController.getRotationText(): string
 		local line = rotationLine(source.freeRotations(), bought)
 		return if status ~= "" then `{line}  ·  {status}` else line
 	end
+	if inTutorial() then
+		return "" -- the tutorial's bubble says what there is to say
+	end
 	if runId == 0 or runMode ~= "normal" or session.isOver then
 		return ""
 	end
@@ -577,7 +717,9 @@ end
 
 -- Opens the pause panel while a run is being played. The run has no clock, so nothing else changes.
 function GameController.pause()
-	if views and activeRunId() > 0 and not current().isOver then
+	local state = tutorial
+	local completed = inTutorial() and state ~= nil and state.done
+	if views and activeRunId() > 0 and not current().isOver and not completed then
 		views.hud:showPause()
 	end
 end
@@ -598,9 +740,18 @@ function GameController.tryPlace(slot: unknown, x: unknown, y: unknown): GameSes
 	if source then
 		return source.tryPlace(slot, x, y)
 	end
+	if isTrayLocked() then
+		return nil
+	end
 	local moveIndex = session.moveCount
+	local before = { unlocked = table.clone(session.unlocked) }
 	local result = session:place(slot, x, y)
 	if result then
+		local state = tutorial
+		if inTutorial() and state and TutorialSync.expectsStep(tutorialDeps, state.lesson, before, result, session) then
+			state.swapping = true
+			heldForMove = moveIndex
+		end
 		local prediction = { score = session.score, isOver = session.isOver }
 		predictions[moveIndex] = prediction
 		Net.PlacePiece:FireServer(runId, moveIndex, slot, x, y)
@@ -611,7 +762,9 @@ function GameController.tryPlace(slot: unknown, x: unknown, y: unknown): GameSes
 				Net.RequestState:FireServer()
 			end
 		end)
-		best = math.max(best, session.score)
+		if runMode ~= "tutorial" then
+			best = math.max(best, session.score)
+		end
 		if views then
 			views.board:playMoveEffects(result) -- needs the board as drawn before this move
 		end
@@ -620,7 +773,7 @@ function GameController.tryPlace(slot: unknown, x: unknown, y: unknown): GameSes
 			views.hud:showGain(result)
 		end
 		notify(movePlayedListeners, result)
-		if result.isOver then
+		if result.isOver and runMode ~= "tutorial" then
 			presentGameOver(Theme.Motion.GameOverDelay)
 		end
 	end
@@ -634,8 +787,12 @@ function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
 	source = newSource
 	startToken += 1 -- a StartGame still waiting for its retry must not start a solo run over this
 	reviveOffer = nil
+	tutorial = nil -- a solo tutorial left for a room is over
+	heldForMove = nil
+	lessonToken += 1
 	hideGameOver()
 	if views then
+		views.hud:setTutorialPause(false)
 		views.tray:configure(tray)
 		views.hud:setPartner(if tray then tray.partnerName else nil)
 		views.hud:setMatchPause(newSource.isMatch == true)
@@ -757,7 +914,7 @@ function GameController.canDrag(slot: number): boolean
 	if source then
 		return source.canDrag(slot)
 	end
-	return slot >= 1 and slot <= Config.PIECES_PER_SET
+	return slot >= 1 and slot <= Config.PIECES_PER_SET and not isTrayLocked()
 end
 
 -- How many pieces a set has in the run being played.
@@ -771,6 +928,17 @@ end
 
 function GameController.getRunMode(): RunMode
 	return runMode
+end
+
+-- Where the tutorial is, while a solo tutorial run is on screen; nil otherwise.
+function GameController.getTutorial(): TutorialState?
+	return if inTutorial() then tutorial else nil
+end
+
+-- Called when a move passes a lesson, starts it over or completes the tutorial, before the new board is shown
+-- (onSessionReplaced follows once it is).
+function GameController.onTutorialStep(callback: (step: TutorialSync.Step) -> ())
+	table.insert(tutorialStepListeners, callback)
 end
 
 -- nil until the server's first Profile arrives.

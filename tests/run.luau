@@ -49,6 +49,7 @@ local specs = {
 	require("./RankedRules.spec"),
 	require("./TutorialLessons.spec"),
 	require("./TutorialRuns.spec"),
+	require("./TutorialSync.spec"),
 }
 
 for _, spec in specs do

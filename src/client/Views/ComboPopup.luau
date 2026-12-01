@@ -1,7 +1,7 @@
 --!strict
--- The cheer after a big move: the mascot pops up on the board's top right corner with a speech bubble
--- ("Combo x3!", "Board clear!"), and sparkles fly over the board. All of it is over within about a second and a
--- half, and a new one replaces the one still showing.
+-- The cheer after a big move: the mascot pops up with a speech bubble ("Combo x3!", "Board clear!") in the strip above
+-- the game, over the board, and sparkles fly over the board. All of it is over within about a second and a half, and a
+-- new one replaces the one still showing.
 local TweenService = game:GetService("TweenService")
 
 local Theme = require("./Theme")
@@ -9,29 +9,38 @@ local create = require("./Create")
 
 local HOLD_SECONDS = 1.1
 local SPARKLES = 5
+local STRIP_MARGIN = 4 -- pixels kept free at the strip's ends
+local PADDING = 14 -- inside the bubble, left and right of the words
 
 local ComboPopup = {}
 ComboPopup.__index = ComboPopup
 
 export type ComboPopup = typeof(setmetatable(
 	{} :: {
-		area: GuiObject, -- the board's area; the popup is drawn over it
+		area: GuiObject, -- the board's area, for the sparkles and to center the popup on
+		strip: GuiObject, -- where the popup is drawn (Gui.cheerLayer)
 		current: Frame?,
 		random: Random,
 	},
 	ComboPopup
 ))
 
-function ComboPopup.new(area: GuiObject): ComboPopup
-	return setmetatable({ area = area, current = nil, random = Random.new() }, ComboPopup)
+function ComboPopup.new(area: GuiObject, strip: GuiObject): ComboPopup
+	return setmetatable({ area = area, strip = strip, current = nil, random = Random.new() }, ComboPopup)
 end
 
--- Pops the mascot and a bubble saying `text` onto the board's top right corner.
+-- Pops the mascot and a bubble saying `text`.
 function ComboPopup.show(self: ComboPopup, text: string)
 	if self.current then
 		self.current:Destroy()
 	end
-	local mascotSize = math.clamp(math.floor(self.area.AbsoluteSize.X * 0.17), 52, 96)
+	local strip = self.strip
+	local mascotSize = math.clamp(strip.AbsoluteSize.Y - 4, 36, 54)
+	local textSize = math.floor(mascotSize * 0.38)
+	-- Over the middle of the board, kept inside the strip (the width is an estimate: the words size the bubble).
+	local half = (mascotSize + 4 + 2 * PADDING + utf8.len(text) :: number * textSize * 0.55) / 2 + STRIP_MARGIN
+	local middle = self.area.AbsolutePosition.X + self.area.AbsoluteSize.X / 2 - strip.AbsolutePosition.X
+	local x = math.clamp(middle, half, math.max(strip.AbsoluteSize.X - half, half))
 	local bubble = create("Frame", {
 		Name = "Bubble",
 		LayoutOrder = 1,
@@ -42,13 +51,13 @@ function ComboPopup.show(self: ComboPopup, text: string)
 	}, {
 		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Pill }),
-		create("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
+		create("UIPadding", { PaddingLeft = UDim.new(0, PADDING), PaddingRight = UDim.new(0, PADDING) }),
 		create("TextLabel", {
 			Size = UDim2.fromScale(0, 1),
 			AutomaticSize = Enum.AutomaticSize.X,
 			BackgroundTransparency = 1,
 			FontFace = Theme.Fonts.Title,
-			TextSize = math.floor(mascotSize * 0.3),
+			TextSize = textSize,
 			TextColor3 = Theme.Colors.Text,
 			Text = text,
 		}),
@@ -63,19 +72,19 @@ function ComboPopup.show(self: ComboPopup, text: string)
 	local pop = create("UIScale", { Scale = 0.4 })
 	local popup = create("Frame", {
 		Name = "ComboPopup",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, 6, 0, -8), -- straddles the board's top edge
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, x, 0.5, 0),
 		Size = UDim2.fromOffset(0, mascotSize),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		ZIndex = 20,
-		Parent = self.area,
+		Parent = strip,
 	}, {
 		create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
-			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			Padding = UDim.new(0, 4),
 		}),
 		pop,

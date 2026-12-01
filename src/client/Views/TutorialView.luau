@@ -1,9 +1,12 @@
 --!strict
--- Tutorial overlay, as in the mockups: a card with the mascot and what to do, a Skip button, the cells the
--- hinted piece would fill, a dotted arrow from the tray slot to them, and a hand that keeps sliding along it.
--- Positions are recomputed on every pass, so everything keeps up with rotation and layout changes.
+-- Tutorial overlay: a small speech bubble just above the tray saying what to do (with the mascot where there is
+-- room, and a progress bar in free play), its tail pointing at the piece to use; a Skip button in the top right corner
+-- of the screen, apart from the instructions; the cells the hinted piece would fill, a dotted arrow from the tray
+-- slot to them, and a hand that keeps sliding along it, or tapping where to press. The bubble is placed in the area
+-- the controller gives (setPlacement); the hint's positions are recomputed on every pass.
 local TweenService = game:GetService("TweenService")
 
+local Clay = require("./Clay")
 local Theme = require("./Theme")
 local create = require("./Create")
 
@@ -12,18 +15,37 @@ local HAND_TIP = Vector2.new(0.42, 0.1) -- where the fingertip is in the hand im
 local PATH_DOTS = 16
 local MAX_TARGET_CELLS = 5
 local ARROW_LENGTH = 13
+local SKIP_WIDTH, SKIP_HEIGHT, SKIP_MARGIN = 68, 44, 8
+local BUBBLE_MAX_WIDTH = 300
+local BUBBLE_MIN_HEIGHT, BUBBLE_MAX_HEIGHT = 46, 72
+local MASCOT_MIN_WIDTH = 260 -- a narrower bubble (phones) gives the mascot's room to the text
+local ROOMY_WIDTH, ROOMY_HEIGHT = 240, 56 -- smaller than either, the text is a size down
+local TAIL_SIZE = 14 -- the side of the square turned a quarter-half to make the tail
+local TAIL_DEPTH = 13 -- how far the tail reaches below the bubble
+local TAIL_MARGIN = 28 -- the tail keeps this far from the bubble's ends
+local BUBBLE_POP_SCALE = 0.85 -- a new message grows from this
+local TAP_OFFSET = Vector2.new(14, 18) -- how far the hand draws back between taps
 
 export type Rect = { x: number, y: number, width: number, height: number } -- screen pixels
 
 export type Hint = {
-	copy: () -> (string, string), -- title and subtitle; read on every pass so they follow the input device
-	from: () -> Vector2, -- where the hand starts (the hinted tray slot), screen pixels
-	to: () -> Vector2, -- where it ends (the piece's place on the board)
+	from: () -> Vector2, -- where the hand starts (the hinted tray slot, or the button to press), screen pixels
+	to: (() -> Vector2)?, -- where it ends (the piece's place on the board); nil: tap at `from`
 	targets: () -> { Rect }, -- the cells the piece would fill
-	area: () -> (Vector2, Vector2), -- top left and size of the area the card sits in (the HUD's)
 }
 
-type Card = { frame: Frame, mascot: ImageLabel, title: TextLabel, subtitle: TextLabel }
+type Bubble = {
+	frame: Frame, -- anchored at the middle of its bottom edge, so it pops out of the tail
+	pop: UIScale,
+	tail: Frame,
+	cover: Frame, -- hides the tail's half inside the bubble
+	mascot: ImageLabel,
+	text: Frame,
+	title: TextLabel,
+	subtitle: TextLabel,
+	progress: Frame,
+	fill: Frame,
+}
 
 local TutorialView = {}
 TutorialView.__index = TutorialView
@@ -31,79 +53,127 @@ TutorialView.__index = TutorialView
 export type TutorialView = typeof(setmetatable(
 	{} :: {
 		layer: GuiObject, -- full-screen layer everything is drawn in (pixel positions)
-		hint: Card,
-		tip: Card,
+		area: () -> (Vector2, Vector2), -- top left and size of the room for the bubble and its tail, screen pixels
+		skipHeight: () -> number, -- the screen height Skip is centered on (the pause button's)
+		aim: (() -> Vector2)?, -- what the tail points at, screen pixels; nil: straight down from the middle
+		key: string, -- of the message on show: a new one pops
+		bubble: Bubble,
 		skip: TextButton,
 		hand: ImageLabel,
 		dots: { Frame },
 		arrow: { Frame },
 		targets: { Frame },
 		hintToken: number, -- bumped to stop the loop
-		tipToken: number,
+		connection: RBXScriptConnection,
 	},
 	TutorialView
 ))
 
-local function buildCard(name: string, mascotImage: string): Card
+local function outline(): UIStroke
+	return create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Panel })
+end
+
+local function line(name: string, order: number, font: Font, color: Color3): TextLabel
+	return create("TextLabel", {
+		Name = name,
+		LayoutOrder = order,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		FontFace = font,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextWrapped = true,
+		TextColor3 = color,
+		Text = "",
+	})
+end
+
+local function buildBubble(): Bubble
 	local mascot = create("ImageLabel", {
 		Name = "Mascot",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 10, 0.5, 0),
-		Size = UDim2.fromOffset(52, 52),
 		BackgroundTransparency = 1,
-		Image = mascotImage,
+		Image = Theme.Images.MascotHappy,
+		ZIndex = 3,
 	})
-	local title = create("TextLabel", {
-		Name = "Title",
-		LayoutOrder = 1,
-		Size = UDim2.fromScale(1, 0),
+	local title = line("Title", 1, Theme.Fonts.Title, Theme.Colors.Text)
+	local subtitle = line("Subtitle", 2, Theme.Fonts.Body, Theme.Colors.TextMuted)
+	local fill = create("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Theme.Colors.ExpFill,
+		BorderSizePixel = 0,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local progress = create("Frame", {
+		Name = "Progress",
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, 7),
+		BackgroundColor3 = Theme.Colors.ExpTrack,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), fill })
+	local text = create("Frame", {
+		Name = "Text",
+		AnchorPoint = Vector2.new(0, 0.5),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		FontFace = Theme.Fonts.Title,
-		TextSize = 19,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = true,
-		TextColor3 = Theme.Colors.Text,
-		Text = "",
+		ZIndex = 3,
+	}, {
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }),
+		title,
+		subtitle,
+		progress,
 	})
-	local subtitle = create("TextLabel", {
-		Name = "Subtitle",
-		LayoutOrder = 2,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		FontFace = Theme.Fonts.Body,
-		TextSize = 14,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextWrapped = true,
-		TextColor3 = Theme.Colors.TextMuted,
-		Text = "",
+	-- The tail is a turned square straddling the bottom edge, drawn over the bubble's border so the two outlines
+	-- join; the cover hides the half of it that is inside.
+	local tail = create("Frame", {
+		Name = "Tail",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(TAIL_SIZE, TAIL_SIZE),
+		Rotation = 45,
+		BackgroundColor3 = Theme.Colors.Panel,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	}, { outline() })
+	local reach = math.ceil(TAIL_SIZE * math.sqrt(2) / 2 + Theme.Stroke.Panel * math.sqrt(2))
+	local cover = create("Frame", {
+		Name = "TailCover",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Size = UDim2.fromOffset(2 * reach, reach),
+		BackgroundColor3 = Theme.Colors.Panel,
+		BorderSizePixel = 0,
+		ZIndex = 2,
 	})
+	local pop = create("UIScale", {})
 	local frame = create("Frame", {
-		Name = name,
-		Size = UDim2.fromOffset(280, 72),
+		Name = "TutorialBubble",
+		AnchorPoint = Vector2.new(0.5, 1),
 		BackgroundColor3 = Theme.Colors.Panel,
 		BorderSizePixel = 0,
 		Visible = false,
-		ZIndex = 5,
+		ZIndex = 7, -- over the dotted arrow, under the hand
 	}, {
-		create("UICorner", { CornerRadius = UDim.new(0, 20) }),
-		create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Panel }),
+		create("UICorner", { CornerRadius = UDim.new(0, 18) }),
+		outline(),
+		pop,
+		tail,
+		cover,
 		mascot,
-		create("Frame", {
-			Name = "Text",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 72, 0.5, 0),
-			Size = UDim2.new(1, -84, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundTransparency = 1,
-		}, {
-			create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }),
-			title,
-			subtitle,
-		}),
+		text,
 	})
-	return { frame = frame, mascot = mascot, title = title, subtitle = subtitle }
+	return {
+		frame = frame,
+		pop = pop,
+		tail = tail,
+		cover = cover,
+		mascot = mascot,
+		text = text,
+		title = title,
+		subtitle = subtitle,
+		progress = progress,
+		fill = fill,
+	}
 end
 
 local function dot(): Frame
@@ -119,14 +189,11 @@ local function dot(): Frame
 end
 
 function TutorialView.new(layer: GuiObject, onSkip: () -> ()): TutorialView
-	local hint = buildCard("HintCard", Theme.Images.MascotHappy)
-	local tip = buildCard("TipCard", Theme.Images.MascotCheer)
+	local bubble = buildBubble()
 
 	local skip = create("TextButton", {
 		Name = "Skip",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 12),
-		Size = UDim2.fromOffset(68, 44),
+		Size = UDim2.fromOffset(SKIP_WIDTH, SKIP_HEIGHT),
 		BackgroundColor3 = Theme.Colors.Panel,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -185,7 +252,7 @@ function TutorialView.new(layer: GuiObject, onSkip: () -> ()): TutorialView
 		})
 	end
 
-	for _, object in { hint.frame, tip.frame, skip, hand } do
+	for _, object in { bubble.frame, skip, hand } :: { GuiObject } do
 		object.Parent = layer
 	end
 	for _, group in { dots, arrow, targets } do
@@ -193,34 +260,33 @@ function TutorialView.new(layer: GuiObject, onSkip: () -> ()): TutorialView
 			object.Parent = layer
 		end
 	end
-	return setmetatable({
+	local self = setmetatable({
 		layer = layer,
-		hint = hint,
-		tip = tip,
+		area = function(): (Vector2, Vector2)
+			return Vector2.zero, Vector2.zero
+		end,
+		skipHeight = function(): number
+			return 0
+		end,
+		aim = nil,
+		key = "",
+		bubble = bubble,
 		skip = skip,
 		hand = hand,
 		dots = dots,
 		arrow = arrow,
 		targets = targets,
 		hintToken = 0,
-		tipToken = 0,
+		connection = nil :: any,
 	}, TutorialView)
+	self.connection = layer:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		self:relayout()
+	end)
+	return self
 end
 
 local function toLayer(self: TutorialView, point: Vector2): Vector2
 	return point - self.layer.AbsolutePosition
-end
-
--- Puts a card in the top left of `area`: as wide as fits (leaving room for Skip), or, with `cover`, exactly over it.
-local function placeCard(self: TutorialView, card: Card, area: () -> (Vector2, Vector2), cover: boolean)
-	local position, size = area()
-	local local_ = toLayer(self, position)
-	card.frame.Position = UDim2.fromOffset(local_.X, local_.Y)
-	if cover then
-		card.frame.Size = UDim2.fromOffset(size.X, size.Y)
-	else
-		card.frame.Size = UDim2.fromOffset(math.clamp(size.X - 84, 200, 300), math.clamp(size.Y, 64, 84))
-	end
 end
 
 -- Draws the dotted arrow from `from` to `to`, curving a little upward.
@@ -277,22 +343,96 @@ local function hideDrawing(self: TutorialView)
 	end
 end
 
--- Shows the card, the target cells and the arrow, and loops the hand along it until hideHint().
+-- Puts the bubble at the bottom of its area, as near the middle as the screen allows, with the tail under what it
+-- points at, and Skip in the top right corner.
+function TutorialView.relayout(self: TutorialView)
+	local position, size = self.area()
+	local origin = toLayer(self, position)
+	local bubble = self.bubble
+	local width = math.min(size.X, BUBBLE_MAX_WIDTH)
+	local height = math.clamp(size.Y - TAIL_DEPTH, BUBBLE_MIN_HEIGHT, BUBBLE_MAX_HEIGHT)
+	local center = origin.X + size.X / 2
+	bubble.frame.Position = UDim2.fromOffset(center, origin.Y + size.Y - TAIL_DEPTH)
+	bubble.frame.Size = UDim2.fromOffset(width, height)
+
+	local aim = self.aim
+	local left = center - width / 2
+	local tip = if aim then toLayer(self, aim()).X - left else width / 2
+	local x = math.clamp(tip, math.min(TAIL_MARGIN, width / 2), math.max(width - TAIL_MARGIN, width / 2))
+	bubble.tail.Position = UDim2.new(0, x, 1, 0)
+	bubble.cover.Position = UDim2.new(0, x, 1, 0)
+
+	local wide = width >= MASCOT_MIN_WIDTH and height >= ROOMY_HEIGHT
+	local roomy = width >= ROOMY_WIDTH and height >= ROOMY_HEIGHT
+	local mascot = math.min(48, height - 8)
+	bubble.mascot.Visible = wide
+	bubble.mascot.Size = UDim2.fromOffset(mascot, mascot)
+	local indent = if wide then mascot + 20 else 12
+	bubble.text.Position = UDim2.new(0, indent, 0.5, 0)
+	bubble.text.Size = UDim2.new(1, -indent - 10, 0, 0)
+	bubble.title.TextSize = if roomy then 18 else 15
+	bubble.subtitle.TextSize = if roomy then 14 else 12
+
+	self.skip.Position = UDim2.fromOffset(
+		self.layer.AbsoluteSize.X - SKIP_WIDTH - SKIP_MARGIN,
+		math.max(self.skipHeight() - self.layer.AbsolutePosition.Y - SKIP_HEIGHT / 2, 0)
+	)
+end
+
+-- Where the bubble goes (`area`: its room, tail included) and the screen height Skip lines up with.
+function TutorialView.setPlacement(self: TutorialView, area: () -> (Vector2, Vector2), skipHeight: () -> number)
+	self.area = area
+	self.skipHeight = skipHeight
+	self:relayout()
+end
+
+-- Points the tail at what `aim` returns (the piece to use), or straight down (nil).
+function TutorialView.pointAt(self: TutorialView, aim: (() -> Vector2)?)
+	self.aim = aim
+	self:relayout()
+end
+
+-- Shows the bubble; `progress` (0 to 1) adds the bar under the text. It pops when `key` differs from the last one.
+function TutorialView.showBubble(self: TutorialView, key: string, title: string, subtitle: string, progress: number?)
+	local bubble = self.bubble
+	bubble.title.Text, bubble.subtitle.Text = title, subtitle
+	bubble.progress.Visible = progress ~= nil
+	bubble.fill.Size = UDim2.fromScale(math.clamp(progress or 0, 0, 1), 1)
+	local isNew = key ~= self.key or not bubble.frame.Visible
+	self.key = key
+	bubble.frame.Visible = true
+	self:relayout()
+	if isNew then
+		Clay.popIn(bubble.pop, BUBBLE_POP_SCALE, Theme.Motion.Panel)
+	end
+end
+
+function TutorialView.hideBubble(self: TutorialView)
+	self.bubble.frame.Visible = false
+end
+
+-- Shows the target cells and the arrow, and loops the hand along it (or taps) until hideHint().
 function TutorialView.showHint(self: TutorialView, hint: Hint)
 	self.hintToken += 1
 	local token = self.hintToken
-	self.hint.frame.Visible = true
+	hideDrawing(self)
 	self.hand.Visible = true
 	task.spawn(function()
 		local info = TweenInfo.new(Theme.Motion.HandMove, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+		task.wait() -- let a layout that has just changed settle
 		while token == self.hintToken do
-			local title, subtitle = hint.copy()
-			self.hint.title.Text, self.hint.subtitle.Text = title, subtitle
-			placeCard(self, self.hint, hint.area, false)
-			local from, to = hint.from(), hint.to()
+			local from = hint.from()
+			local to = hint.to
 			drawTargets(self, hint.targets())
-			drawPath(self, from, to)
-			local start, finish = toLayer(self, from), toLayer(self, to)
+			local start: Vector2, finish: Vector2
+			if to then
+				local goal = to()
+				drawPath(self, from, goal)
+				start, finish = toLayer(self, from), toLayer(self, goal)
+			else
+				finish = toLayer(self, from)
+				start = finish + TAP_OFFSET
+			end
 			self.hand.Position = UDim2.fromOffset(start.X, start.Y)
 			TweenService:Create(self.hand, info, { Position = UDim2.fromOffset(finish.X, finish.Y) }):Play()
 			task.wait(Theme.Motion.HandMove + Theme.Motion.HandPause)
@@ -302,7 +442,6 @@ end
 
 function TutorialView.hideHint(self: TutorialView)
 	self.hintToken += 1
-	self.hint.frame.Visible = false
 	self.hand.Visible = false
 	hideDrawing(self)
 end
@@ -315,36 +454,10 @@ function TutorialView.setSkipVisible(self: TutorialView, visible: boolean)
 	self.skip.Visible = visible
 end
 
--- Shows a short message over the score bar's place for `seconds`.
-function TutorialView.showTip(
-	self: TutorialView,
-	title: string,
-	subtitle: string,
-	area: () -> (Vector2, Vector2),
-	seconds: number
-)
-	self.tipToken += 1
-	local token = self.tipToken
-	self.tip.title.Text, self.tip.subtitle.Text = title, subtitle
-	placeCard(self, self.tip, area, true)
-	self.tip.frame.Visible = true
-	task.delay(seconds, function()
-		if token == self.tipToken then
-			self.tip.frame.Visible = false
-		end
-	end)
-end
-
-function TutorialView.hideTip(self: TutorialView)
-	self.tipToken += 1
-	self.tip.frame.Visible = false
-end
-
 function TutorialView.destroy(self: TutorialView)
 	self:hideHint()
-	self:hideTip()
-	self.hint.frame:Destroy()
-	self.tip.frame:Destroy()
+	self.connection:Disconnect()
+	self.bubble.frame:Destroy()
 	self.skip:Destroy()
 	self.hand:Destroy()
 	for _, group in { self.dots, self.arrow, self.targets } do

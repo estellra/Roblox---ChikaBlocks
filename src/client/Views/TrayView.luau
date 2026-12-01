@@ -497,6 +497,12 @@ function TrayView.cellSize(self: TrayView, slot: number): number
 	return (width - 2 * (width * padding.Scale + padding.Offset)) / PREVIEW_GRID
 end
 
+-- Center of the slot's Rotate button, in screen pixels.
+function TrayView.rotateCenter(self: TrayView, slot: number): Vector2
+	local button = self.rotateButtons[slot]
+	return button.AbsolutePosition + button.AbsoluteSize / 2
+end
+
 -- Center of the slot's preview area, in screen pixels.
 function TrayView.center(self: TrayView, slot: number): Vector2
 	local content = self.contents[slot]

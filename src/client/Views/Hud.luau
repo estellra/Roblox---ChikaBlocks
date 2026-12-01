@@ -191,6 +191,7 @@ end
 function Hud.new(
 	hudArea: GuiObject,
 	popupArea: GuiObject,
+	cheerLayer: GuiObject,
 	overlay: ScreenGui,
 	backdrop: ScreenGui,
 	callbacks: Callbacks
@@ -198,7 +199,7 @@ function Hud.new(
 	local colors, fonts, sizes = Theme.Colors, Theme.Fonts, Theme.TextSize
 
 	local bar = HudBar.new(hudArea, callbacks.onPause)
-	local combo = ComboPopup.new(popupArea)
+	local combo = ComboPopup.new(popupArea, cheerLayer)
 	local popups = create("Frame", {
 		Name = "Popups",
 		Size = UDim2.fromScale(1, 1),
@@ -442,9 +443,24 @@ function Hud.setScore(self: Hud, score: number, best: number)
 	self.bar:setScore(score, best)
 end
 
--- Hides the score bar, e.g. while the tutorial's card takes its place.
-function Hud.setBarVisible(self: Hud, visible: boolean)
-	self.bar:setVisible(visible)
+-- During the tutorial the bar keeps only its pause button.
+function Hud.setTutorialBar(self: Hud, on: boolean)
+	self.bar:setTutorial(on)
+end
+
+-- The screen height of the middle of the pause button, which the tutorial's Skip lines up with.
+function Hud.pauseHeight(self: Hud): number
+	return self.bar:pauseHeight()
+end
+
+-- Calls `callback` whenever pauseHeight() may have changed.
+function Hud.onPauseMoved(self: Hud, callback: () -> ())
+	self.bar:onPauseMoved(callback)
+end
+
+-- The pause panel of a tutorial run offers to skip it, where a solo run offers to play again.
+function Hud.setTutorialPause(self: Hud, on: boolean)
+	self.pauseRestartButton.Text = if on then "Skip tutorial" else "Play again"
 end
 
 function Hud.setCombo(self: Hud, combo: number)
@@ -595,6 +611,16 @@ function Hud.showCoopGameOver(self: Hud, info: CoopGameOver)
 			end
 		end)
 	end
+end
+
+-- The game over panel after the last tutorial lesson: "Play" starts a real run. The reward is shown by
+-- showRewards(). A tutorial's score is no record, so there is no Best.
+function Hud.showTutorialComplete(self: Hud, score: number)
+	self:showGameOver(score, 0, false)
+	self.titleLabel.Text = "Tutorial complete!"
+	self.mascot.Image = Theme.Images.MascotCheer
+	self.finalBestPill.Visible = false
+	self.restartButton.Text = "Play"
 end
 
 -- Says what pressing Play again did: the button waits (pale) once the player has pressed it, and the line under it

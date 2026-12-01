@@ -1,7 +1,7 @@
 --!strict
 -- Main menu flow: shown when the game loads and whenever the player picks Menu on the game over panel.
--- Play starts the tutorial run until the player has finished it once, then normal runs; How to play always
--- starts the tutorial run.
+-- Play starts the tutorial run until the player has finished it once, then normal runs; the Tutorial button
+-- always starts the tutorial run.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 

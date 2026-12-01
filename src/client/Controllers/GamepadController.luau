@@ -25,6 +25,7 @@ local SIZE = Config.GRID_SIZE
 local REPEAT_DELAY = 0.25 -- holding a direction repeats after this long...
 local REPEAT_INTERVAL = 0.08 -- ...then this often
 local STICK_THRESHOLD = 0.5
+local PHONE_MAX_SIDE = 600 -- a touch screen whose shorter side is under this many pixels is a phone
 local HINTS: { [InputMode]: string } = {
 	pointer = "",
 	keyboard = "Q/E select · Space place · R rotate · Bksp back",
@@ -41,6 +42,7 @@ local target = { x = 2, y = 2 } -- top-left cell of the held piece; kept between
 local keyDrag = false -- the current drag was started from the keyboard or gamepad
 local heldDirection: { x: number, y: number }? = nil
 local nextRepeatAt = 0
+local textModeListeners: { () -> () } = {}
 
 local function addAction(name: string, actionType: Enum.InputActionType, bindings: { { [string]: any } }): InputAction
 	local action = Instance.new("InputAction")
@@ -58,10 +60,30 @@ local function addAction(name: string, actionType: Enum.InputActionType, binding
 end
 
 local function isPlaying(): boolean
+	local tutorial = GameController.getTutorial()
 	return GameController.getRunId() > 0
 		and not GameController.getSession().isOver
 		and not MenuController.isOpen()
 		and not GameController.isPaused()
+		and not (tutorial ~= nil and tutorial.done) -- the "Tutorial complete" panel has the keys
+end
+
+local function isPhone(): boolean
+	local camera = workspace.CurrentCamera
+	return UserInputService.TouchEnabled
+		and camera ~= nil
+		and math.min(camera.ViewportSize.X, camera.ViewportSize.Y) < PHONE_MAX_SIDE
+end
+
+-- The device on-screen text is worded for. A phone never gets keyboard wording: it is played by touch even when a
+-- key event comes through (typing in chat, or Studio's device simulator passing on the computer's keyboard).
+function GamepadController.textMode(): InputMode
+	return if inputMode == "keyboard" and isPhone() then "pointer" else inputMode
+end
+
+-- Called whenever textMode() may have changed.
+function GamepadController.onTextModeChanged(callback: () -> ())
+	table.insert(textModeListeners, callback)
 end
 
 local function canAct(): boolean
@@ -177,7 +199,7 @@ local function update()
 	local showKeys = playing and inputMode ~= "pointer"
 	views.tray:setSelected(if showKeys then selectedSlot else nil)
 	local hint = if playing then GameController.getRotationText() else ""
-	local keys = if playing then HINTS[inputMode] else ""
+	local keys = if playing then HINTS[GamepadController.textMode()] else ""
 	if keys ~= "" then
 		hint = if hint ~= "" then `{hint}  |  {keys}` else keys
 	end
@@ -207,6 +229,13 @@ local function update()
 	elseif now >= nextRepeatAt then
 		nextRepeatAt = now + REPEAT_INTERVAL
 		step(dx, dy)
+	end
+end
+
+-- Puts the keyboard and gamepad selection on `slot` (the tutorial's hint), unless they hold a piece.
+function GamepadController.select(slot: number)
+	if not isKeyDragging() then
+		selectedSlot = slot
 	end
 end
 
@@ -277,7 +306,13 @@ function GamepadController.start(_self: any)
 	end)
 
 	UserInputService.LastInputTypeChanged:Connect(function(inputType: Enum.UserInputType)
-		inputMode = modeFor(inputType) or inputMode
+		local mode = modeFor(inputType) or inputMode
+		if mode ~= inputMode then
+			inputMode = mode
+			for _, listener in textModeListeners do
+				task.spawn(listener)
+			end
+		end
 	end)
 	inputMode = modeFor(UserInputService:GetLastInputType()) or inputMode
 	RunService.Heartbeat:Connect(update)

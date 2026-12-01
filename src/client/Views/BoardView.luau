@@ -212,6 +212,13 @@ function BoardView.new(parent: GuiObject): BoardView
 	}, BoardView)
 end
 
+-- The whole board swells into place: a new board has arrived (the next tutorial lesson).
+function BoardView.popIn(self: BoardView)
+	local info = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	self.punch.Scale = 0.9
+	TweenService:Create(self.punch, info, { Scale = 1 }):Play()
+end
+
 function BoardView.render(self: BoardView, board: Board.Board)
 	for index, value in board.cells do
 		if self.shown[index] ~= value then
