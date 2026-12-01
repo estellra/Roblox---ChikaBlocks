@@ -136,16 +136,25 @@ Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
 ### Giai đoạn 5: Coop 2 người
 Kế hoạch chi tiết (đã duyệt): [PHASE5.md](PHASE5.md)
 
-- [ ] Hai người dùng chung một bảng, mỗi người 2 khối, đặt tự do cùng lúc. Chỉ khi cả hai đặt hết thì mới sinh bộ khối tiếp theo.
-- [ ] Server giữ trạng thái chung. Mời bạn trong cùng server. Một người rời thì người kia chơi tiếp, điểm Coop chốt tại lúc đó.
-- [ ] Leaderboard riêng cho Coop, xếp theo cặp.
+- [x] Hai người dùng chung một bảng, mỗi người 2 khối, đặt tự do cùng lúc. Chỉ khi cả hai đặt hết thì mới sinh bộ khối tiếp theo. (M20, M21)
+- [x] Server giữ trạng thái chung. Mời bạn trong cùng server. Một người rời thì người kia chơi tiếp, điểm Coop chốt tại lúc đó. (M19, M21)
+- [x] Leaderboard riêng cho Coop, xếp theo cặp. (M22; M23 thêm xoay khối và hồi sinh cho cả đội.)
+- Code xong M19–M23. Còn lượt thử hai tài khoản thật sau khi publish ([LAUNCH.md](LAUNCH.md)).
 
 ### Giai đoạn 6: PVP Ranked
 Kế hoạch chi tiết (đã duyệt): [PHASE6.md](PHASE6.md)
 
 - [x] Chốt luật PVP: đua điểm 3 phút, cùng nguồn khối, kèm hàng rác đẩy từ đáy, trái hoặc phải (quyết định BB đến BF trong [PHASE6.md](PHASE6.md)).
-- [ ] Hệ thống ELO, matchmaking (trong server, hoặc liên server bằng MemoryStore và reserved server).
-- [ ] Leaderboard rank và quà theo mùa.
+- [x] Luật PVP, ván giao hữu và bot luyện tập. (M24, M26)
+- [x] Hệ thống ELO, matchmaking trong server. (M25, M27) Ghép liên server bằng MemoryStore và reserved server (M29) chỉ làm khi số liệu hàng chờ cho thấy cần.
+- [x] Leaderboard rank và quà theo mùa. (M28) Từ 2026-11-26 PVP đã bật, nhưng mùa, quà theo hạng và icon hạng đang tắt; bảng Rank tạm là `Rank_all` toàn thời gian.
+
+### Giai đoạn 7: Tutorial nhiều bước
+Kế hoạch chi tiết: [PHASE7.md](PHASE7.md)
+
+- [x] Tutorial solo 7 bài: kéo khối, xóa cột, xóa nhiều đường, combo, xoay, dọn sạch bảng, chơi tự do tới đủ điểm. (M30 server, M31 client)
+- [ ] Tutorial Co-op. (M32)
+- [ ] Tutorial PVP. (M33, làm ở đây; báo teammate trước khi sửa `PvpService`/`PvpSession`.)
 
 ## 5. Rủi ro và cách xử lý
 

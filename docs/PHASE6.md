@@ -1,6 +1,6 @@
 # Giai đoạn 6: PVP Ranked
 
-> Plan đã duyệt. Mọi điểm BB đến CD đã chốt, xem [cuối file](#quyết-định-đã-chốt). Các số cần mô phỏng (bảng đòn, số giây khóa khay, điểm khi xóa hàng rác) chốt lại ở M24. Những gì còn chờ bạn trả lời nằm ở [Câu hỏi mở](#câu-hỏi-mở). Mockup PC đã có (14 màn, xem [Mockup giao diện](#mockup-giao-diện-pc)). M24 đã cài, xem [Kết quả M24](#kết-quả-m24); chưa có code cho M25 trở đi.
+> Plan đã duyệt. Mọi điểm BB đến CD đã chốt, xem [cuối file](#quyết-định-đã-chốt). Các số cần mô phỏng (bảng đòn, số giây khóa khay, điểm khi xóa hàng rác) chốt lại ở M24. Những gì còn chờ bạn trả lời nằm ở [Câu hỏi mở](#câu-hỏi-mở). Mockup PC đã có (14 màn, xem [Mockup giao diện](#mockup-giao-diện-pc)). Đã làm M24 đến M28, xem [Kết quả M24](#kết-quả-m24), [Kết quả M25](#kết-quả-m25), [Tiến độ M26](#tiến-độ-m26), [Kết quả M27](#kết-quả-m27) và [Kết quả M28](#kết-quả-m28). M29 chỉ làm khi số liệu hàng chờ cho thấy cần (BQ). Từ 2026-11-26, PVP và bảng Rank đã bật (`PVP.ENABLED = true`); mùa, quà theo hạng và icon hạng đang tắt (`SEASONS_ENABLED`, `RANK_ICONS_ENABLED`), bảng Rank tạm là một bảng toàn thời gian `Rank_all`. Cách bật lại: [LAUNCH.md](LAUNCH.md#khi-bật-lại-các-phần-phụ-của-pvp).
 
 ## Bối cảnh
 
@@ -567,7 +567,7 @@ Ba lỗi hiển thị của GĐ5 đã sửa:
 
   Các phần này nằm trong danh sách "Hai người thật".
 
-**Chưa bật cho người chơi:** `PVP.ENABLED` vẫn `false`. Ngoài Studio chưa có PVP nào chạy. Bật sau lượt thử hai người thật của GĐ5 và GĐ6 (lời mời, phòng, trận Duel, ranked).
+**Đã bật cho người chơi (2026-11-26):** `PVP.ENABLED = true`, để thử hai người thật của GĐ5 và GĐ6 (lời mời, phòng, trận Duel, ranked) trên bản Private. Mùa, quà theo hạng và icon hạng vẫn tắt, xem dòng đầu file.
 
 ## M28: Bảng Rank, mùa, quà, dữ liệu, analytics
 
