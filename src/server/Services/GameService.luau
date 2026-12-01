@@ -187,6 +187,24 @@ local function notifyTutorialDone(player: Player)
 	end
 end
 
+-- The player has completed the tutorial: marks it done, grants the reward the first time and tells the client
+-- what it earned (RunRewards, for the "Tutorial complete" panel).
+local function completeTutorial(player: Player, data: PlayerData.PlayerData, runId: number)
+	local progress: RunProgress = { expGranted = 0, levelBefore = data.level, expBefore = data.exp, titles = {} }
+	PlayerData.markTutorialDone(data)
+	if PlayerData.claimTutorialReward(data) then
+		-- Level EXP only: it isn't score, so the weekly boards don't count it.
+		progress.expGranted = Config.TUTORIAL.REWARD_EXP
+		Progression.addExp(data, progress.expGranted)
+	end
+	for _, milestone in RewardService.sync(player, data) do
+		table.insert(progress.titles, milestone.title)
+	end
+	Net.RunRewards:FireClient(player, runId, rewardsOf(progress, data))
+	Net.Profile:FireClient(player, profileOf(player, data))
+	notifyTutorialDone(player) -- also when it was skipped before: the level may have gone up
+end
+
 function GameService.init(_self: any)
 	local Shared = ReplicatedStorage.Shared
 	runs = GameRuns.new({
@@ -220,7 +238,7 @@ function GameService.start(_self: any)
 		end
 		local data = DataService.get(player)
 		if data and PlayerData.markTutorialDone(data) then
-			telemetry:tutorialSkipped(player)
+			telemetry:tutorialSkipped(player, runs:tutorialLesson(player))
 			Net.Profile:FireClient(player, profileOf(player, data))
 			notifyTutorialDone(player)
 		end
@@ -247,10 +265,13 @@ function GameService.start(_self: any)
 		local state = runs:start(player, mode)
 		if state then
 			-- A run left without a move is a retried request rather than a real restart.
-			if previous and not previous.isOver and previous.moves > 0 then
+			if previous and not previous.isOver and not previous.completed and previous.moves > 0 then
 				telemetry:runEnded(player, data, previous, "restart")
 			end
 			telemetry:runStarted(player, data)
+			if state.tutorial then
+				telemetry:tutorialStep(player, tostring(state.runId), state.tutorial.lesson)
+			end
 			runProgress[player] = { expGranted = 0, levelBefore = data.level, expBefore = data.exp, titles = {} }
 			Net.GameState:FireClient(player, state, "start")
 		end
@@ -262,18 +283,16 @@ function GameService.start(_self: any)
 			if outcome.kind == "accepted" then
 				local data = DataService.get(player)
 				if data then
-					-- A run counts as played once, even if it is revived and ends again.
-					if outcome.endsRun then
-						PlayerData.recordRunEnd(data, outcome.score)
-					else
-						PlayerData.recordScore(data, outcome.score)
+					-- A tutorial's score counts for nothing: no best, games played, leaderboards, EXP or milestones.
+					if outcome.mode ~= "tutorial" then
+						-- A run counts as played once, even if it is revived and ends again.
+						if outcome.endsRun then
+							PlayerData.recordRunEnd(data, outcome.score)
+						else
+							PlayerData.recordScore(data, outcome.score)
+						end
+						creditProgress(player, data, outcome.score)
 					end
-					-- The tutorial counts as done once its first move lands.
-					if outcome.mode == "tutorial" and PlayerData.markTutorialDone(data) then
-						Net.Profile:FireClient(player, profileOf(player, data))
-						notifyTutorialDone(player)
-					end
-					creditProgress(player, data, outcome.score)
 					telemetry:moveAccepted(player, data, outcome.linesCleared)
 				end
 				local summary = if outcome.endsRun then runs:summary(player) else nil
@@ -287,8 +306,22 @@ function GameService.start(_self: any)
 					outcome.score,
 					outcome.set,
 					outcome.isOver,
-					outcome.best
+					outcome.best,
+					outcome.tutorial
 				)
+				local step = outcome.tutorial
+				if step and step.event == "next" then
+					telemetry:tutorialStep(player, tostring(outcome.runId), step.lesson)
+				elseif step and step.event == "done" then
+					telemetry:tutorialStep(player, tostring(outcome.runId), #Telemetry.TUTORIAL_STEPS)
+					local finished = runs:summary(player)
+					if finished then
+						telemetry:runEnded(player, data, finished, "completed")
+					end
+					if data then
+						completeTutorial(player, data, outcome.runId)
+					end
+				end
 				local progress = runProgress[player]
 				if outcome.isOver and data and progress then
 					Net.RunRewards:FireClient(player, outcome.runId, rewardsOf(progress, data))
@@ -340,7 +373,7 @@ function GameService.start(_self: any)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		local summary = runs:summary(player)
-		if summary and not summary.isOver then
+		if summary and not summary.isOver and not summary.completed then
 			telemetry:runEnded(player, DataService.get(player), summary, "left")
 		end
 		runs:remove(player)
@@ -361,14 +394,14 @@ end
 -- has been logged.
 function GameService.abandonRun(player: Player, how: Telemetry.RunEnd?)
 	local summary = runs:summary(player)
-	if summary and not summary.isOver then
+	if summary and not summary.isOver and not summary.completed then
 		telemetry:runEnded(player, DataService.get(player), summary, how or "coop")
 	end
 	runs:remove(player)
 	runProgress[player] = nil
 end
 
--- Called with the player once they have finished the tutorial (or skipped it).
+-- Called with the player once they have finished the tutorial (or skipped it), and again on every later completion.
 function GameService.onTutorialDone(callback: (player: Player) -> ())
 	table.insert(tutorialDoneListeners, callback)
 end

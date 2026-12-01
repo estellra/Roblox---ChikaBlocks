@@ -144,6 +144,7 @@ function DebugService.start(_self: any)
 			end
 			data.bestScore, data.gamesPlayed, data.tutorialDone, data.onboardingStep = 0, 0, false, 0
 			data.level, data.exp = 1, 0
+			data.tutorialRewarded = false
 			table.clear(data.milestonesClaimed)
 			table.clear(data.badgesAwarded)
 			data.reviveTokens = { 0, 0, 0 }

@@ -5,7 +5,7 @@
 --   StartGame(mode)                              start or restart the player's run; mode "normal" or "tutorial"
 --   RequestProfile()                             send the saved profile (best, games played, tutorial done)
 --   ClientReady()                                the client finished loading and shows the menu (analytics)
---   SkipTutorial()                               the player skipped the tutorial (counts as done)
+--   SkipTutorial()                               the player skipped the tutorial (counts as done, no reward)
 --   RequestRevive(runId)                         Revive pressed on the game over panel
 --   RequestLeaderboard()                         send the cached leaderboards
 --   RequestRotations()                           out of rotations: open the purchase prompt for a pack
@@ -38,11 +38,17 @@
 --   PvpQueue(join)                               join (true) or leave (false) the ranked queue
 --   PvpPractice()                                play a practice match against the bot (from the queue screen)
 -- Server -> client
---   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive"
---   MoveResult(runId, moveIndex, score, set, isOver, best)
---                                                a move was accepted; set = new piece ids when the tray refilled
+--   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive". A tutorial
+--                                                run's state also has tutorial = { lesson, done }
+--   MoveResult(runId, moveIndex, score, set, isOver, best, tutorial)
+--                                                a move was accepted; set = new piece ids when the tray refilled.
+--                                                tutorial, only when the move changed the lesson: { lesson, event,
+--                                                board? } with event "next", "retry" (also free play clearing the
+--                                                middle) or "done". With "next" and "retry", board is the new 64 cells
+--                                                and set the new tray. After "done", RunRewards says what the player
+--                                                earned (expGained 0 when the reward had been given before)
 --   Profile(profile)                             { best, gamesPlayed, tutorialDone, level, exp, rotations, donated, title? }
---   RunRewards(runId, rewards)                   after a game over: EXP gained, level before and after,
+--   RunRewards(runId, rewards)                   after a game over or a completed tutorial: EXP gained, level before and after,
 --                                                titles unlocked during the run (see GameService)
 --   ReviveOffer(runId, offer)                    after a game over: { tokens, price? }, the revives already paid for and
 --                                                the Robux price of the next one. A Co-op run offers it to both players

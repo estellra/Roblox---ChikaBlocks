@@ -15,10 +15,10 @@ export type Sink = {
 	funnel: (player: any, funnel: string, session: string, step: number, name: string) -> (),
 }
 
--- How a run ended for a player. "coop": they left their solo run to join a Co-op room. For a Co-op run: "gameover"
+-- How a run ended for a player. "completed": a finished tutorial. "coop": they left their solo run to join a Co-op room. For a Co-op run: "gameover"
 -- with the partner still in it, "partner_left" for game over after the partner had left (the score no longer
 -- counted), "left" when the player left it, "takeover" when the partner put them out for being idle.
-export type RunEnd = "gameover" | "left" | "restart" | "coop" | "partner_left" | "takeover" | "pvp"
+export type RunEnd = "gameover" | "completed" | "left" | "restart" | "coop" | "partner_left" | "takeover" | "pvp"
 
 export type RunSummary = { mode: string, score: number, moves: number, maxCombo: number, isOver: boolean }
 
@@ -32,6 +32,11 @@ local STEPS = table.freeze({
 	"GameOver", -- 5: a run ended in game over
 	"NextRunStarted", -- 6: started another run after that
 })
+
+-- Funnel "TutorialSolo": each lesson of the solo tutorial as it starts, then its completion (the session is the
+-- run's id). Apart from the onboarding funnel, which keeps its six steps.
+local TUTORIAL_STEPS =
+	table.freeze({ "Lesson1", "Lesson2", "Lesson3", "Lesson4", "Lesson5", "Lesson6", "Lesson7", "Completed" })
 
 -- Funnel "ReviveOffer": the offer shown on the game over panel, Revive pressed, the purchase granted (not for a
 -- revive already paid for), the run revived.
@@ -76,6 +81,7 @@ Telemetry.REVIVE_STEPS = REVIVE_STEPS
 Telemetry.ROTATION_STEPS = ROTATION_STEPS
 Telemetry.DONATE_STEPS = DONATE_STEPS
 Telemetry.COOP_INVITE_STEPS = COOP_INVITE_STEPS
+Telemetry.TUTORIAL_STEPS = TUTORIAL_STEPS
 
 export type Telemetry = typeof(setmetatable({} :: { sink: Sink }, Telemetry))
 
@@ -95,9 +101,14 @@ function Telemetry.menuShown(self: Telemetry, player: any, data: Progress)
 	advance(self, player, data, 1)
 end
 
--- The player pressed Skip on the tutorial (only logged the first time).
-function Telemetry.tutorialSkipped(self: Telemetry, player: any)
-	self.sink.custom(player, "TutorialSkipped", 1, {})
+-- The player pressed Skip on the tutorial (only logged the first time), in `lesson` if they were in one.
+function Telemetry.tutorialSkipped(self: Telemetry, player: any, lesson: number?)
+	self.sink.custom(player, "TutorialSkipped", 1, if lesson then { TUTORIAL_STEPS[lesson] } else {})
+end
+
+-- One step of the solo tutorial funnel: the lesson's number, or the last step once it is completed.
+function Telemetry.tutorialStep(self: Telemetry, player: any, session: string, step: number)
+	self.sink.funnel(player, "TutorialSolo", session, step, TUTORIAL_STEPS[step])
 end
 
 -- One step of the revive funnel; `attempt` identifies the offer (the run and how many revives it had used).

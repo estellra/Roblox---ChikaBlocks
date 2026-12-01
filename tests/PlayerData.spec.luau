@@ -24,6 +24,7 @@ return function(t: TestKit.TestKit)
 				bestScore = 0,
 				gamesPlayed = 0,
 				tutorialDone = false,
+				tutorialRewarded = false,
 				onboardingStep = 0,
 				level = 1,
 				exp = 0,

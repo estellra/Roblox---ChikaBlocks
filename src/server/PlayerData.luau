@@ -6,7 +6,8 @@ export type PlayerData = {
 	version: number,
 	bestScore: number,
 	gamesPlayed: number, -- runs that ended in game over
-	tutorialDone: boolean,
+	tutorialDone: boolean, -- completed or skipped
+	tutorialRewarded: boolean, -- got the EXP for completing it (skipping doesn't set this)
 	onboardingStep: number, -- last onboarding funnel step logged (see Telemetry)
 	level: number,
 	exp: number, -- progress toward the next level (see Progression)
@@ -86,6 +87,7 @@ PlayerData.TEMPLATE = table.freeze({
 	bestScore = 0,
 	gamesPlayed = 0,
 	tutorialDone = false,
+	tutorialRewarded = false, -- no migration: false is right for old players, who haven't completed this tutorial
 	onboardingStep = 0,
 	level = 1,
 	exp = 0,
@@ -158,6 +160,16 @@ function PlayerData.markTutorialDone(data: PlayerData): boolean
 		return false
 	end
 	data.tutorialDone = true
+	return true
+end
+
+-- Claims the reward for completing the tutorial; true only the first time, when the caller grants it. Having
+-- skipped before doesn't count as claimed.
+function PlayerData.claimTutorialReward(data: PlayerData): boolean
+	if data.tutorialRewarded then
+		return false
+	end
+	data.tutorialRewarded = true
 	return true
 end
 

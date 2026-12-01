@@ -47,6 +47,8 @@ local specs = {
 	require("./Matchmaker.spec"),
 	require("./PairLimits.spec"),
 	require("./RankedRules.spec"),
+	require("./TutorialLessons.spec"),
+	require("./TutorialRuns.spec"),
 }
 
 for _, spec in specs do

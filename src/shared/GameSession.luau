@@ -51,6 +51,7 @@ export type Snapshot = {
 	awaitingSet: boolean,
 	revivesUsed: number,
 	moveCount: number,
+	freeTurns: boolean?, -- only when true: turning costs nothing (tutorial lessons)
 }
 
 local GameSession = {}
@@ -69,6 +70,7 @@ export type GameSession = typeof(setmetatable(
 		awaitingSet: boolean,
 		revivesUsed: number,
 		moveCount: number,
+		freeTurns: boolean, -- turning costs nothing, so a piece that fits only turned still counts as a move
 		setSource: SetSource,
 	},
 	GameSession
@@ -126,7 +128,7 @@ local function refreshGameOver(session: GameSession)
 		return
 	end
 	for slot, piece in session.tray do
-		if piece and canFit(session.board, piece, session.unlocked[slot]) then
+		if piece and canFit(session.board, piece, session.freeTurns or session.unlocked[slot]) then
 			session.isOver = false
 			return
 		end
@@ -163,6 +165,7 @@ function GameSession.new(setSource: SetSource, initialBoard: Board?, setSize: nu
 		awaitingSet = false,
 		revivesUsed = 0,
 		moveCount = 0,
+		freeTurns = false,
 		setSource = setSource,
 	}, GameSession)
 	deal(self, "Normal")
@@ -201,6 +204,7 @@ function GameSession.fromSnapshot(snapshot: Snapshot, setSource: SetSource): Gam
 		awaitingSet = snapshot.awaitingSet,
 		revivesUsed = snapshot.revivesUsed,
 		moveCount = snapshot.moveCount,
+		freeTurns = snapshot.freeTurns == true,
 		setSource = setSource,
 	}, GameSession)
 end
@@ -222,6 +226,7 @@ function GameSession.snapshot(self: GameSession): Snapshot
 		awaitingSet = self.awaitingSet,
 		revivesUsed = self.revivesUsed,
 		moveCount = self.moveCount,
+		freeTurns = if self.freeTurns then true else nil,
 	}
 end
 
@@ -257,7 +262,7 @@ function GameSession.hasPlacement(self: GameSession, slot: unknown): boolean
 	end
 	local slotIndex = slot :: number
 	local piece = self.tray[slotIndex]
-	return piece ~= false and canFit(self.board, piece, self.unlocked[slotIndex])
+	return piece ~= false and canFit(self.board, piece, self.freeTurns or self.unlocked[slotIndex])
 end
 
 function GameSession.place(self: GameSession, slot: unknown, x: unknown, y: unknown): PlaceResult?
@@ -340,11 +345,45 @@ end
 -- A solo turn: the run's own free rotations first, then one of the `paidAvailable` the player bought earlier (the
 -- caller spends that one when the result says "paid"). See rotateWith.
 function GameSession.rotate(self: GameSession, slot: unknown, paidAvailable: unknown): RotateResult?
+	if self.freeTurns then
+		return GameSession.rotateWith(self, slot, 1, 0) -- says "free", takes nothing
+	end
 	local result = GameSession.rotateWith(self, slot, self.freeRotations, paidAvailable)
 	if result and result.charged == "free" then
 		self.freeRotations -= 1
 	end
 	return result
+end
+
+-- Replaces the board and the tray with prepared ones (a tutorial lesson) and starts the combo over; the score and
+-- the move count carry on. With `freeTurns`, pieces turn for nothing from here, and a piece that fits only turned
+-- keeps the run going.
+function GameSession.resetBoard(self: GameSession, board: Board, pieces: { Piece }, freeTurns: boolean?)
+	if #pieces ~= self.setSize then
+		error(`lesson has {#pieces} pieces, expected {self.setSize}`)
+	end
+	local tray = emptyTray(self.setSize)
+	for i, piece in pieces do
+		tray[i] = piece
+	end
+	self.board = Board.clone(board)
+	self.tray = tray
+	self.unlocked = lockedSlots(self.setSize)
+	self.combo = Scoring.newCombo()
+	self.awaitingSet = false
+	self.freeTurns = freeTurns == true
+	refreshGameOver(self)
+end
+
+-- What a revive does to the board: clears the middle, resets the combo and deals a set that can all be placed.
+-- Doesn't count as a revive.
+function GameSession.clearMiddle(self: GameSession)
+	local size = Config.REVIVE_CLEAR_SIZE
+	local start = (Config.GRID_SIZE - size) // 2
+	Board.clearRect(self.board, start, start, size, size)
+	self.combo = Scoring.newCombo()
+	deal(self, "Revive")
+	refreshGameOver(self)
 end
 
 -- Clears the middle of the board, resets the combo and deals a set that can all be placed.
@@ -353,13 +392,8 @@ function GameSession.revive(self: GameSession): boolean
 	if not self.isOver or self.revivesUsed >= Config.MAX_REVIVES_PER_RUN then
 		return false
 	end
-	local size = Config.REVIVE_CLEAR_SIZE
-	local start = (Config.GRID_SIZE - size) // 2
-	Board.clearRect(self.board, start, start, size, size)
 	self.revivesUsed += 1
-	self.combo = Scoring.newCombo()
-	deal(self, "Revive")
-	refreshGameOver(self)
+	GameSession.clearMiddle(self)
 	return true
 end
 

@@ -87,6 +87,18 @@ local Config = {
 		SOLVER_NODE_BUDGET = 20000, -- placements the whole-set check may try before giving up
 	}),
 
+	-- The solo tutorial (see Tutorial and docs/PHASE7.md).
+	TUTORIAL = table.freeze({
+		-- The last lesson is free play until the run's score reaches this.
+		TARGET_SCORE = 1000,
+		-- EXP for completing the tutorial, once per player (100 is just enough for level 2).
+		REWARD_EXP = 100,
+		-- Replaces numbers in GENERATOR for free play's pieces: more mercy than a real run.
+		GENERATOR = table.freeze({
+			MERCY_SMALL_MULTIPLIER = 4,
+		}),
+	}),
+
 	-- Co-op (see CoopSession): two players share one board and take two pieces each from every set of four.
 	COOP = table.freeze({
 		-- The Co-op button and the remotes work only in Studio while this is off. M21 made a Co-op game playable, so it
