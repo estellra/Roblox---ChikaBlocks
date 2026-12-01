@@ -12,6 +12,11 @@
 -- it takes the next `seq` and goes to both players. (Until somebody turns a piece `seq` is the number of moves.)
 -- A revive replaces the whole state instead, so it is simply sent to both.
 -- Everything a client sends is untrusted: requests are rate limited and arguments validated.
+--
+-- A tutorial run (startTutorial, see CoopTutorial) is a run with lessons: the second seat is the practice partner,
+-- whose moves come from partnerMove() and go through place() like anybody's. After each accepted move the lesson is
+-- judged; a passed or restarted lesson changes the board under a new run id, so a move made against the old board
+-- arrives as a stale one and is dropped. Turns, take over, revive and Play again don't exist in it.
 local RateLimiter = require("./Util/RateLimiter")
 local Validate = require("./Util/Validate")
 
@@ -24,7 +29,11 @@ export type Deps = {
 	newSeed: () -> number,
 	afkSeconds: number, -- how long nobody may move before a stuck player can take over from their partner
 	limits: { place: Limit, state: Limit, takeOver: Limit, rematch: Limit, hover: Limit?, rotate: Limit? }?,
+	CoopTutorial: any?, -- needed for startTutorial
 }
+
+-- Where a tutorial run is. `done`: the last lesson is passed.
+export type TutorialProgress = { lesson: number, done: boolean }
 
 -- The two players of a run by seat, as Rooms hands them out (seat 1 invited).
 export type Room = { id: number, players: { any }, present: { boolean }? }
@@ -37,7 +46,12 @@ export type State = {
 	players: { any }, -- both players by seat
 	session: any, -- CoopSession.Snapshot
 	takeOverIn: number?, -- seconds until the player may take over from an idle partner; nil when they can't
+	tutorial: { lesson: number, done: boolean, event: string? }?, -- only for a tutorial run
 }
+
+-- A tutorial move that changed the lesson: what happened, and both seats' state after it. `event` is "next" (the
+-- lesson is passed), "retry" (it starts over, or free play's middle was cleared) or "done".
+export type TutorialStep = { event: "next" | "retry" | "done", lesson: number, states: { State } }
 
 -- An accepted move, as both clients hear of it.
 export type Move = {
@@ -63,8 +77,11 @@ export type PlaceOutcome =
 		takeOverIn: { [number]: number }, -- by seat: when that player may take over, for those who may
 		present: { boolean }, -- by seat: still in the run, so the ones to credit
 		countedScore: number, -- the score that counts for records and the Co-op board
+		tutorialRun: boolean, -- a tutorial run: nothing of it counts for records, EXP or Co-op's analytics
+		step: TutorialStep?, -- the move changed the tutorial's lesson (tell the clients after the move)
 	}
-	| { kind: "rejected", runId: number, moveId: number } -- clashed or no longer valid; tell only the sender
+	-- Clashed or no longer valid; tell only the sender.
+	| { kind: "rejected", runId: number, moveId: number, tutorialRun: boolean? }
 	| { kind: "ignored", reason: string }
 
 -- A piece turned, as both clients hear of it. `charged` is what it cost the player: "free" (their run's free
@@ -129,6 +146,7 @@ export type Summary = {
 	isOver: boolean,
 	present: { boolean },
 	revives: number, -- how many times the run has been revived
+	tutorial: TutorialProgress?, -- only for a tutorial run
 }
 
 type Run = {
@@ -141,6 +159,8 @@ type Run = {
 	maxCombo: number,
 	endCounted: boolean,
 	rematch: { boolean }, -- by seat: pressed Play again
+	tutorial: TutorialProgress?,
+	changedAt: number, -- when the board last changed, which the practice partner of a tutorial paces itself by
 }
 
 local DEFAULT_LIMITS = {
@@ -201,7 +221,7 @@ end
 -- and nobody has moved for `afkSeconds`. Nil when taking over isn't possible (yet), 0 when it is possible now.
 local function takeOverIn(self: CoopRuns, run: Run, seat: number): number?
 	local coop = run.coop
-	if not (coop.present[1] and coop.present[2]) or coop.session.isOver then
+	if run.tutorial or not (coop.present[1] and coop.present[2]) or coop.session.isOver then
 		return nil
 	end
 	if coop:hasMove(seat) or not coop:hasMove(3 - seat) then
@@ -218,6 +238,7 @@ local function stateFor(self: CoopRuns, run: Run, seat: number): State
 		players = run.players,
 		session = run.coop:snapshot(),
 		takeOverIn = takeOverIn(self, run, seat),
+		tutorial = if run.tutorial then { lesson = run.tutorial.lesson, done = run.tutorial.done } else nil,
 	}
 end
 
@@ -234,6 +255,7 @@ local function summaryOf(run: Run): Summary
 		isOver = coop.session.isOver,
 		present = table.clone(coop.present),
 		revives = coop.session.revivesUsed,
+		tutorial = if run.tutorial then table.clone(run.tutorial) else nil,
 	}
 end
 
@@ -253,12 +275,8 @@ local function forgetPlayer(self: CoopRuns, player: any, run: Run)
 	self.rotateLimiter:forget(player)
 end
 
--- Starts a run for the room (its players are both in), replacing the room's last one. Returns each seat's state.
-function CoopRuns.start(self: CoopRuns, room: Room): { State }?
-	local present = room.present
-	if present and not (present[1] and present[2]) then
-		return nil
-	end
+-- Puts a run of `coop` in the room, replacing the room's last one, and returns each seat's state.
+local function install(self: CoopRuns, room: Room, coop: any, tutorial: TutorialProgress?): { State }
 	local previous = self.runs[room.id]
 	if previous then
 		for _, player in previous.players do
@@ -269,17 +287,18 @@ function CoopRuns.start(self: CoopRuns, room: Room): { State }?
 	end
 
 	local deps = self.deps
-	local CoopSession = deps.CoopSession
 	local run: Run = {
 		id = self.nextRunId,
 		roomId = room.id,
 		players = table.clone(room.players),
-		coop = CoopSession.new(CoopSession.newSource(deps.Rng.new(deps.newSeed()))),
+		coop = coop,
 		seq = 0,
 		lastMoveAt = deps.clock(),
 		maxCombo = 0,
 		endCounted = false,
 		rematch = { false, false },
+		tutorial = tutorial,
+		changedAt = deps.clock(),
 	}
 	self.nextRunId += 1
 	self.runs[room.id] = run
@@ -287,6 +306,90 @@ function CoopRuns.start(self: CoopRuns, room: Room): { State }?
 		self.runOf[player] = run
 	end
 	return { stateFor(self, run, 1), stateFor(self, run, 2) }
+end
+
+local function bothIn(room: Room): boolean
+	local present = room.present
+	return present == nil or (present[1] == true and present[2] == true)
+end
+
+-- Starts a run for the room (its players are both in), replacing the room's last one. Returns each seat's state.
+function CoopRuns.start(self: CoopRuns, room: Room): { State }?
+	if not bothIn(room) then
+		return nil
+	end
+	local deps = self.deps
+	local CoopSession = deps.CoopSession
+	return install(self, room, CoopSession.new(CoopSession.newSource(deps.Rng.new(deps.newSeed()))), nil)
+end
+
+-- Starts the Co-op tutorial in the room: the player in seat 1, the practice partner in seat 2.
+function CoopRuns.startTutorial(self: CoopRuns, room: Room): { State }?
+	local deps = self.deps
+	local CoopTutorial = deps.CoopTutorial
+	if not CoopTutorial or not bothIn(room) then
+		return nil
+	end
+	local progress: TutorialProgress = { lesson = 1, done = false }
+	local source = CoopTutorial.newSource(progress, deps.Rng.new(deps.newSeed()))
+	local coop = deps.CoopSession.new(source, CoopTutorial.newBoard(1))
+	coop.freeRotations = { 0, 0 } -- the tutorial has no turning
+	return install(self, room, coop, progress)
+end
+
+-- Moves the tutorial on after a lesson was passed, has to start over, or was the last one.
+local function advanceTutorial(self: CoopRuns, run: Run, event: "next" | "retry" | "done"): TutorialStep
+	local CoopTutorial = self.deps.CoopTutorial
+	local tutorial = run.tutorial :: TutorialProgress
+	if event == "done" then
+		tutorial.done = true
+	else
+		if event == "next" then
+			tutorial.lesson += 1
+		end
+		if event == "retry" and tutorial.lesson == #CoopTutorial.LESSONS then
+			run.coop:clearMiddle()
+		elseif CoopTutorial.LESSONS[tutorial.lesson].rows then
+			run.coop:resetBoard(CoopTutorial.newBoard(tutorial.lesson), CoopTutorial.tray(tutorial.lesson))
+		end
+		-- A new id, so a move made against the board as it was can't land on the new one.
+		run.id = self.nextRunId
+		self.nextRunId += 1
+		run.seq = 0
+	end
+	run.changedAt = self.deps.clock()
+	local states = { stateFor(self, run, 1), stateFor(self, run, 2) }
+	for _, state in states do
+		(state.tutorial :: any).event = event
+	end
+	return { event = event, lesson = tutorial.lesson, states = states }
+end
+
+-- The move the tutorial's practice partner wants to make now, once it has waited its moment; nil otherwise. The
+-- caller makes it with place().
+function CoopRuns.partnerMove(self: CoopRuns, partner: any): { runId: number, slot: number, x: number, y: number }?
+	local run = self.runOf[partner]
+	local tutorial = if run then run.tutorial else nil
+	if not run or not tutorial or tutorial.done or run.coop.session.isOver then
+		return nil
+	end
+	local CoopTutorial = self.deps.CoopTutorial
+	if seatOf(run, partner) ~= CoopTutorial.PARTNER_SEAT then
+		return nil
+	end
+	if self.deps.clock() - run.changedAt < CoopTutorial.botSeconds(tutorial.lesson) then
+		return nil
+	end
+	local move = CoopTutorial.botMove(tutorial.lesson, run.coop)
+	if not move then
+		return nil
+	end
+	return { runId = run.id, slot = move.slot, x = move.x, y = move.y }
+end
+
+-- A move that can't be made. A tutorial run's says so, so it isn't counted as two players clashing.
+local function rejectedMove(run: Run, moveId: number): any
+	return { kind = "rejected", runId = run.id, moveId = moveId, tutorialRun = if run.tutorial then true else nil }
 end
 
 -- Applies a move from `player`. A move that no longer fits (the partner got there first, or the piece is
@@ -325,16 +428,28 @@ function CoopRuns.place(
 
 	local coop = run.coop
 	local seat = seatOf(run, player)
+	local tutorial = run.tutorial
+	if tutorial then
+		local CoopTutorial = self.deps.CoopTutorial
+		-- Nothing moves once it is over, and some lessons ask the player to watch first.
+		if
+			tutorial.done
+			or (seat == CoopTutorial.PLAYER_SEAT and not CoopTutorial.mayMove(tutorial.lesson, coop.session.tray))
+		then
+			return rejectedMove(run, id)
+		end
+	end
 	local result = coop:place(seat, slot, x, y)
 	if not result then
-		return { kind = "rejected", runId = run.id, moveId = id }
+		return rejectedMove(run, id)
 	end
 
 	run.seq += 1
 	run.lastMoveAt = self.deps.clock()
+	run.changedAt = run.lastMoveAt
 	run.maxCombo = math.max(run.maxCombo, result.combo)
 	local session = coop.session
-	local endsRun = session.isOver and not run.endCounted
+	local endsRun = not tutorial and session.isOver and not run.endCounted
 	if endsRun then
 		run.endCounted = true
 	end
@@ -353,7 +468,7 @@ function CoopRuns.place(
 			wait[seatIndex] = seconds
 		end
 	end
-	return {
+	local outcome: any = {
 		kind = "accepted",
 		move = {
 			runId = run.id,
@@ -373,7 +488,15 @@ function CoopRuns.place(
 		takeOverIn = wait,
 		present = table.clone(coop.present),
 		countedScore = coop.countedScore,
+		tutorialRun = tutorial ~= nil,
 	}
+	if tutorial then
+		local event = self.deps.CoopTutorial.outcome(tutorial.lesson, seat, result, coop)
+		if event then
+			outcome.step = advanceTutorial(self, run, event) -- after the move above was described
+		end
+	end
+	return outcome
 end
 
 -- Turns a piece for `player`, a quarter clockwise. `paidAvailable` is how many rotations the player has bought and
@@ -409,7 +532,7 @@ function CoopRuns.rotate(
 
 	local coop = run.coop
 	local seat = seatOf(run, player)
-	local result = coop:rotate(seat, slot, paidAvailable)
+	local result = if run.tutorial then nil else coop:rotate(seat, slot, paidAvailable)
 	if not result then
 		return { kind = "rejected", runId = run.id, moveId = id }
 	end
@@ -434,7 +557,7 @@ end
 -- business (PurchaseService), and so is telling the players still present (the outcome says who and what).
 function CoopRuns.revive(self: CoopRuns, player: any, runId: unknown): ReviveOutcome?
 	local run = self.runOf[player]
-	if not run or Validate.integer(runId, 1, MAX_RUN_ID) ~= run.id then
+	if not run or run.tutorial or Validate.integer(runId, 1, MAX_RUN_ID) ~= run.id then
 		return nil
 	end
 	if not run.coop:revive() then
@@ -562,6 +685,9 @@ function CoopRuns.rematch(self: CoopRuns, player: any): RematchOutcome
 	local run = self.runOf[player]
 	if not run then
 		return ignored("no run")
+	end
+	if run.tutorial then
+		return ignored("a tutorial is not played again from here")
 	end
 	if not run.coop.session.isOver then
 		return ignored("the run is not over")

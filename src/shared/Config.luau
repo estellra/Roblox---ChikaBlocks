@@ -99,6 +99,20 @@ local Config = {
 		}),
 	}),
 
+	-- The Co-op tutorial (see CoopTutorial and docs/PHASE7.md), played with a partner called Blocky.
+	COOP_TUTORIAL = table.freeze({
+		-- The last lesson is free play until the team's score reaches this.
+		TARGET_SCORE = 600,
+		-- How long after the last move Blocky places a piece in free play (the lessons before it set their own).
+		BOT_SECONDS = 1.4,
+		-- Replaces numbers in GENERATOR for free play's sets of four: more mercy than a real run, and the node budget
+		-- Co-op uses.
+		GENERATOR = table.freeze({
+			MERCY_SMALL_MULTIPLIER = 4,
+			SOLVER_NODE_BUDGET = 500,
+		}),
+	}),
+
 	-- Co-op (see CoopSession): two players share one board and take two pieces each from every set of four.
 	COOP = table.freeze({
 		-- The Co-op button and the remotes work only in Studio while this is off. M21 made a Co-op game playable, so it
@@ -120,6 +134,9 @@ local Config = {
 		-- A player who has no move while the partner has one may take over the partner's pieces once nobody has
 		-- moved for this long (the partner is put out of the run).
 		AFK_SECONDS = 45,
+
+		-- EXP for completing the Co-op tutorial, once per player.
+		TUTORIAL_REWARD_EXP = 50,
 
 		-- Replaces numbers in GENERATOR for Co-op's sets (Generator.Overrides). Proving that all four pieces can be
 		-- placed takes much longer than for three: one or two deals in a thousand took over 5 ms, the slowest 10 to

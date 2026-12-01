@@ -37,6 +37,8 @@ return function(t: TestKit.TestKit)
 				purchaseIds = {},
 				coopBest = 0,
 				coopGamesPlayed = 0,
+				coopTutorialDone = false,
+				coopTutorialRewarded = false,
 				pvp = {
 					rating = 1000,
 					peak = 1000,

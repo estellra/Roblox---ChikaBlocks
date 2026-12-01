@@ -50,6 +50,8 @@ local specs = {
 	require("./TutorialLessons.spec"),
 	require("./TutorialRuns.spec"),
 	require("./TutorialSync.spec"),
+	require("./CoopTutorial.spec"),
+	require("./CoopTutorialSync.spec"),
 }
 
 for _, spec in specs do

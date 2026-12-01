@@ -9,7 +9,8 @@
 -- it attaches itself as the run's Source, and from then on this controller asks it for the session to draw,
 -- which pieces can be picked up and how a move is made, until it detaches. A PVP match (PvpRunController) attaches
 -- the same way, as a Source marked isMatch: it has no game over panel, revive or rotation purchase (it ends on its
--- own result screen), and the pause panel's other choice is to forfeit.
+-- own result screen), and the pause panel's other choice is to forfeit. The Co-op tutorial is a Source marked
+-- isTutorial: nothing turns, and it ends on "Tutorial complete" (CoopRunController), never on game over.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -54,12 +55,16 @@ export type Source = {
 	rotationText: (() -> string)?, -- the line under the tray, in place of the one worked out here
 	forfeit: (() -> ())?, -- the pause panel's Forfeit (a match)
 	slotCount: number?, -- pieces per set; default Co-op's
+	isTutorial: boolean?, -- the Co-op tutorial (see above)
+	canRotate: (() -> boolean)?, -- whether anything can be turned; default yes
+	finished: (() -> boolean)?, -- over without being game over: its own panel is up
 }
 -- What the server sends with Profile (see GameService.Profile).
 export type Profile = {
 	best: number,
 	gamesPlayed: number,
 	tutorialDone: boolean,
+	coopTutorialDone: boolean?, -- no popup offering the Co-op tutorial
 	level: number,
 	exp: number,
 	rotations: number, -- bought rotations left
@@ -175,7 +180,9 @@ local function refreshRotatable()
 		return
 	end
 	local shown = current()
-	local playing = if source then not shown.isOver else runId > 0 and soloCanRotate() and not shown.isOver
+	local playing = if source
+		then not shown.isOver and (not source.canRotate or source.canRotate())
+		else runId > 0 and soloCanRotate() and not shown.isOver
 	local rotatable: { boolean } = {}
 	for slot = 1, shown.setSize do
 		local piece = shown.tray[slot]
@@ -269,9 +276,10 @@ local function hideGameOver()
 	end
 end
 
--- Whether a run that is over gets the game over panel: not a PVP match, which ends on its own result screen.
+-- Whether a run that is over gets the game over panel: not a PVP match, which ends on its own result screen, nor the
+-- Co-op tutorial, which is never lost.
 local function endsWithGameOver(): boolean
-	return source == nil or source.isMatch ~= true
+	return source == nil or (source.isMatch ~= true and source.isTutorial ~= true)
 end
 
 -- What a completed tutorial earned, once the server has said; nothing for one that had been rewarded before.
@@ -607,8 +615,9 @@ end
 function GameController.requestRotations()
 	local now = os.clock()
 	local normal = source ~= nil or runMode == "normal" -- a Co-op run is always a normal one
-	local match = source ~= nil and source.isMatch == true -- bought rotations don't work in PVP
-	if Config.ROTATION_PRODUCT == 0 or not normal or match or now - rotationsAskedAt < ROTATIONS_ASK_GAP_SECONDS then
+	-- Bought rotations don't work in PVP, and the Co-op tutorial turns nothing.
+	local none = source ~= nil and (source.isMatch == true or source.isTutorial == true)
+	if Config.ROTATION_PRODUCT == 0 or not normal or none or now - rotationsAskedAt < ROTATIONS_ASK_GAP_SECONDS then
 		return
 	end
 	rotationsAskedAt = now
@@ -623,7 +632,8 @@ end
 -- whether the piece turned.
 function GameController.tryRotate(slot: unknown): boolean
 	local ui = views
-	if not ui or activeRunId() == 0 or (source == nil and not soloCanRotate()) then
+	local allowed = if source then not source.canRotate or source.canRotate() else soloCanRotate()
+	if not ui or activeRunId() == 0 or not allowed then
 		return false
 	end
 	local inHand = ui.tray:heldSlot()
@@ -715,11 +725,18 @@ function GameController.getRotationText(): string
 	return rotationLine(session.freeRotations, bought)
 end
 
+-- Whether the run on screen is over without being game over: a completed tutorial, whose panel is up.
+function GameController.isFinished(): boolean
+	if source then
+		return source.finished ~= nil and source.finished()
+	end
+	local state = tutorial
+	return inTutorial() and state ~= nil and state.done
+end
+
 -- Opens the pause panel while a run is being played. The run has no clock, so nothing else changes.
 function GameController.pause()
-	local state = tutorial
-	local completed = inTutorial() and state ~= nil and state.done
-	if views and activeRunId() > 0 and not current().isOver and not completed then
+	if views and activeRunId() > 0 and not current().isOver and not GameController.isFinished() then
 		views.hud:showPause()
 	end
 end
@@ -796,6 +813,9 @@ function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
 		views.tray:configure(tray)
 		views.hud:setPartner(if tray then tray.partnerName else nil)
 		views.hud:setMatchPause(newSource.isMatch == true)
+		if newSource.isTutorial then
+			views.hud:setCoopTutorialPause()
+		end
 		views.hud:setRevive(nil)
 	end
 	render()

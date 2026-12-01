@@ -26,6 +26,9 @@ local praise: { title: string, subtitle: string }? = nil -- what the bubble says
 local praiseToken = 0
 local closed = false -- the menu was asked for: nothing shows until the next run
 local barTaken = false -- the score bar is down to its pause button
+-- The overlay, the layout and the tray's hint are this controller's. While they aren't (any other run), it leaves
+-- them alone: the Co-op tutorial uses the same ones.
+local owning = false
 
 local function getViews(): GameController.Views
 	return GameController.getViews() :: GameController.Views
@@ -174,7 +177,13 @@ function TutorialController.start(_self: any)
 	bubbleArea:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
 	views.hud:onPauseMoved(relayout)
 
+	-- Draws the overlay, or takes it down once when the tutorial has left the screen.
 	local function update()
+		local mine = GameController.getTutorial() ~= nil and not closed
+		if not mine and not owning then
+			return
+		end
+		owning = mine
 		updateBubble(tutorialView)
 		updateHint(tutorialView)
 	end
@@ -190,7 +199,9 @@ function TutorialController.start(_self: any)
 	GameController.onMovePlayed(update)
 
 	GameController.onPieceTurned(function()
-		updateHint(tutorialView)
+		if owning then
+			updateHint(tutorialView)
+		end
 	end)
 
 	GameController.onTutorialStep(function(step)
@@ -202,7 +213,9 @@ function TutorialController.start(_self: any)
 			task.delay(Theme.Motion.Tip, function()
 				if token == praiseToken then
 					praise = nil
-					updateBubble(tutorialView)
+					if owning then
+						updateBubble(tutorialView)
+					end
 				end
 			end)
 		end

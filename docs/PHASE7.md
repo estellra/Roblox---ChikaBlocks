@@ -1,6 +1,6 @@
 # Giai đoạn 7: Tutorial nhiều bước, tutorial Co-op và PVP
 
-> Plan, các câu hỏi đã chốt (2026-12-01), xem [Quyết định đã chốt](#quyết-định-đã-chốt). Tutorial solo (M30–M31) đã làm, xem [Kết quả M30](#kết-quả-m30) và [Kết quả M31](#kết-quả-m31); M32–M33 chưa.
+> Plan, các câu hỏi đã chốt (2026-12-01), xem [Quyết định đã chốt](#quyết-định-đã-chốt). Tutorial solo (M30–M31) đã làm, xem [Kết quả M30](#kết-quả-m30) và [Kết quả M31](#kết-quả-m31); tutorial Co-op (M32) đã code, xem [Kết quả M32](#kết-quả-m32); M33 chưa.
 
 ## Bối cảnh
 
@@ -224,3 +224,65 @@ Thay cho "popup cạnh nút Pause" ở trên. Bong bóng hướng dẫn của tu
 - Chỉ popup "Combo xN!" / "Board clear!" chuyển lên trên bàn, ở cả tutorial và ván thường (Co-op, PVP dùng chung `Hud` nên cũng vậy).
 - `Gui.cheerLayer`: ScreenGui phủ dải trống của thanh trên cùng Roblox (`ScreenInsets.TopbarSafeInsets`), nên bàn chơi không phải thu nhỏ.
 - Đã xem: PC (tutorial bài 1 và 4, panel hoàn tất, combo ván thường) và iPhone 16 Pro dọc (bài 4). Chưa xem: Co-op, PVP, màn ngang điện thoại sau lần này, điện thoại thật có tai thỏ.
+
+## Kết quả M32
+
+Làm ngày 2026-12-01. Server và client của tutorial Co-op; đã chạy thử trong Studio (Rojo sync, một client).
+
+### Đã làm
+
+- `Shared/CoopTutorial.luau` (thuần): 5 bài, `outcome` (qua bài, làm lại, xong), `mayMove`, `botMove`, nguồn khối của run tutorial. Người chơi ngồi chỗ 1 (ô 1–2), **Blocky** chỗ 2 (ô 3–4). Số ở `Config.COOP_TUTORIAL` (`TARGET_SCORE = 600`, nhịp Blocky ở bài 5, mercy ô nhỏ x4) và `Config.COOP.TUTORIAL_REWARD_EXP = 50`.
+
+| # | Khay (bạn / Blocky) | Mục tiêu | Blocky |
+|---|---|---|---|
+| 1 | `O2, I3_H` / `I2_V, L3_1` | Đặt 2 khối của mình | Đứng yên; bấm vào khối của Blocky thì bong bóng báo "That one is Blocky's" |
+| 2 | (bảng và khay của bài 1) | Bộ mới được chia | Đặt 2 khối của nó |
+| 3 | `I2_H, O2` / `I3_H, Dot` | Bạn xóa hàng | Dựng hàng trước; bạn phải chờ. Bỏ lỡ thì làm lại bài |
+| 4 | `O2, I3_V` / `I2_H, Dot` | Đặt một khối | Chờ rồi xóa hàng giữa; trước đó khối của bạn không vừa mà chưa thua |
+| 5 | `T4_1, O2` / `I3_H, L3_1`, rồi ngẫu nhiên | Đội đạt 600 điểm | Để bạn đi trước, mỗi lượt đáp một khối; cả đội kẹt thì dọn giữa bảng |
+
+- Server: `CoopRuns` có run tutorial (`startTutorial`, `partnerMove`, trường `step` khi đổi bài); `CoopService.startTutorial` lập phòng với Blocky bằng `RoomService.form` (không có lời mời nên **không vào funnel `CoopInvite`**). Không EXP theo điểm, không `coopBest`, không `coopGamesPlayed`, không bảng Co-op, không `CoopConflict`. Không bán gì trong tutorial (`summaryOf` trả `nil`).
+- Hoàn tất lần đầu: +50 EXP (cờ `coopTutorialRewarded`), gửi `CoopRewards` và `Profile`.
+- Giao thức: `CoopTutorialStart`, `CoopTutorialSkip(playing)`; `CoopState` của run tutorial có `tutorial`; sự kiện mới `CoopEvent("lesson", state)` đi chung remote với nước đặt nên luôn tới sau nước đó. Mỗi lần đổi bài run có **`runId` mới**, nên nước đặt theo bảng cũ bị bỏ.
+- Client: popup "New to Co-op?" (Play tutorial / Skip / Don't ask again) khi bấm Co-op hoặc nhận lời mời Co-op; nút **How Co-op works** trên màn Co-op; `CoopTutorialController` dùng lại `TutorialView` (bong bóng ngay trên khay, Skip góc trên phải, bàn tay và ô đích), `CoopTutorialSync` (thuần) giữ chữ và gợi ý; panel "Tutorial complete!" có điểm đội, +EXP, ba luật còn lại, **Play Co-op** (về màn Co-op) / **Menu**.
+- Analytics: funnel mới `TutorialCoop` (`Lesson1`…`Lesson5`, `Completed`), sự kiện `CoopTutorialSkipped` (bài đang ở, hoặc `Popup`).
+- Debug (Studio): server `coopflags [userId] <coopGames> <"00".."11">`; client `cooptutorial …`.
+
+### Tự quyết và khác plan
+
+- **Không có migration.** "Đã chơi ≥ 1 ván Co-op coi như đã xong" là luật đọc: `PlayerData.coopTutorialDone(data)` = cờ `coopTutorialDone` hoặc `coopGamesPlayed > 0`. Version vẫn 3.
+- Tutorial **không có xoay** (không tốn lượt, không mua được); chỉ nói bằng chữ ở panel cuối.
+- **Skip trong tutorial tính là xong** (như solo) và mở màn Co-op. Nút "Leave tutorial" trong Pause về menu và không tính.
+- Tutorial cần xong tutorial solo trước (như mọi thứ của Co-op).
+- Đóng popup bằng Escape / Backspace / B là không chọn gì; popup của lời mời thì tính là từ chối lời mời.
+- Tick "Don't ask again" rồi bấm Play tutorial không bị log là skip.
+- Funnel `TutorialCoop` plan không nhắc; thêm cho giống `TutorialSolo`.
+
+### Test
+
+- `lune run tests/run.luau`: **496 pass, 0 fail** (trước M32: 474). Thêm `tests/CoopTutorial.spec.luau` (19) và `tests/CoopTutorialSync.spec.luau` (3): bài hợp lệ, bài 4 thật sự kẹt rồi gỡ được, qua bài / làm lại / hoàn tất, 40 ván chơi tới mốc, bản của client giống server qua mọi bài, dữ liệu và analytics. Test cũ chỉ sửa `PlayerData.spec` (liệt kê template nên thêm hai trường).
+- `stylua --check` các file của M32: sạch. `selene src`: 0 lỗi, 2 cảnh báo có sẵn ở `MenuView.luau`.
+- Studio, màn máy tính: popup từ nút Co-op → đi hết 5 bài (chuột kéo thả thật ở bài 1; bài 3, 4, 5 đặt qua lệnh debug) → panel hoàn tất → Play Co-op; How Co-op works → Pause → Skip; popup từ lời mời giữa ván solo; bàn phím ở bài 1; Skip / Don't ask again / Backspace trên popup. Server: `coopBest`, `coopGamesPlayed` không đổi, chỉ có funnel `TutorialCoop`, không thấy cảnh báo resync.
+- Device Simulator: iPhone 16 Pro dọc (popup, bài 1, 3, 4, 5, panel) và Galaxy A06 ngang (popup, bài 1, 5, panel). A06 làm lộ tên "Blocky" bị cắt, đã sửa.
+- Chạy lại sau khi sửa phần dùng chung: tutorial solo (bài 1–2), chuyển thẳng từ tutorial solo sang tutorial Co-op, ván thường, vài nước của một ván Co-op với `coopbot`.
+
+### Chưa kiểm được
+
+- **Lời mời thật từ người thứ hai** (popup trong Studio chỉ nhận lời mời giả): Skip thì vào phòng, Play tutorial thì người mời thấy "declined", lời mời hết hạn khi popup đang mở.
+- Tay cầm; cảm ứng thật trên điện thoại.
+- Nhìn bằng mắt: "Try again!" ở bài 3 (mới có test Lune), "Board cleared" ở bài 5.
+- Resync giữa tutorial; người chơi mới hoàn toàn.
+- Funnel và sự kiện mới trên bảng điều khiển; kiểm kiểu `--!strict`.
+- Chưa publish.
+
+### Ghi nhận
+
+- Bài 5 kẹt khá thường với người chơi máy: bot chỉ nhắm xóa hàng bị dọn bảng khoảng 0,7 lần mỗi ván (gần nửa số ván có ít nhất một lần), mỗi ván khoảng 40 nước. Tăng mercy lên không đổi đáng kể nên giữ x4. Cần xem người thật.
+- **Lỗi có sẵn, chưa sửa:** Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì chỉ "Leave run" kèm dòng "The board keeps going…": `GameController.attachSource` gọi `setMatchPause(false)` sau `setPartner` (từ phần PVP). Tutorial Co-op tự ghi đè nên không bị.
+- Một lần thấy cảnh báo "Maximum event re-entrancy depth exceeded … Hud" quanh panel hoàn tất trên iPhone dọc; chạy lại hai lần không thấy nữa.
+- Galaxy A06 ngang: ô khay trong tutorial 47 px nên hai khối của Blocky rất nhỏ.
+- Dữ liệu `PlayerData_Dev` của tài khoản thử được thêm EXP từ các lần thử, `coopTutorialDone` và `coopTutorialRewarded` đang là `true`; muốn thử lại popup và quà thì dùng `coopflags`.
+
+### Test thủ công
+
+Sau khi publish, hai tài khoản thật (một tài khoản chưa chơi Co-op): mời, người được mời thấy popup có dòng "Playing the tutorial declines …"; thử Skip (vào phòng) và Play tutorial (người mời thấy bị từ chối); để lời mời hết hạn khi popup đang mở; đi hết tutorial bằng cảm ứng và bằng tay cầm; thoát game giữa tutorial rồi vào lại; sau tutorial mở một ván Co-op thật.

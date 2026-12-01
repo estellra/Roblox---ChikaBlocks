@@ -14,6 +14,10 @@
 --           coop [open|close|people <n>|invite [id] [seconds]|result <result> [userId]|room [left]|noroom|busy <reason|none>|press <userId> [result...]|cancel]
 --           (opens the Co-op screen and lists it; the rest feed it what the server would send, with the player
 --           themselves as the other party, or press Invite for a made-up person)
+--           cooptutorial [state|open|invite|play|skip|again|close|start|quit|touch <slot>|finish <seconds>]
+--           (the Co-op tutorial: "open" presses the menu's Co-op button, "invite" accepts a made-up invitation, the
+--           popup's buttons, "start" asks for the tutorial, "quit" is its Skip, "finish" plays the player's pieces until
+--           it is complete)
 --           queue [open|keep|practice|close] (the ranked queue screen)
 --           pvp [again|menu] (the PVP match on this screen; again / menu press the result panel's buttons. Start one
 --           against the bot with ServerStorage.ChikaServerDebug "pvpbot")
@@ -32,6 +36,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local CoopController = require("./CoopController")
 local CoopRunController = require("./CoopRunController")
+local CoopTutorialController = require("./CoopTutorialController")
 local DragController = require("./DragController")
 local DragMath = require("../Util/DragMath")
 local GameController = require("./GameController")
@@ -315,6 +320,34 @@ local function handle(rng: Random, command: string, ...: any): string
 			SupportController.close()
 		end
 		return `open={SupportController.isOpen()} menuOpen={MenuController.isOpen()}\n{SupportController.describe()}`
+	elseif command == "cooptutorial" then
+		local action, first = ...
+		if action == "open" then
+			MenuController.openCoop()
+		elseif action == "invite" then
+			CoopController.onInvited(1, Players.LocalPlayer.UserId, workspace:GetServerTimeNow() + 30)
+			CoopController.answer(1, true)
+		elseif action == "play" or action == "skip" or action == "again" or action == "close" then
+			CoopController.pressPrompt(action)
+		elseif action == "start" then
+			CoopController.startTutorial()
+		elseif action == "quit" then
+			CoopRunController.skipTutorial()
+		elseif action == "touch" then
+			CoopTutorialController.touch(tonumber(first) or 3)
+		elseif action == "finish" then
+			local deadline = os.clock() + (tonumber(first) or 60)
+			while os.clock() < deadline do
+				local state = CoopRunController.getTutorial()
+				if not state or state.done then
+					break
+				end
+				playOne(rng, false)
+				task.wait(0.5)
+			end
+		end
+		task.wait(0.5)
+		return `{CoopTutorialController.describe()}\nmenuOpen={MenuController.isOpen()}\n{CoopController.describe()}`
 	elseif command == "queue" then
 		-- The ranked queue screen: "open" opens it from the menu (joining the queue); "keep", "practice" and "close"
 		-- press its buttons.

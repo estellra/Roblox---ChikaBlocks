@@ -26,6 +26,11 @@
 --   CoopRequestState()                           the client thinks it is out of step; send the full Co-op state
 --   CoopTakeOver(runId)                          the partner has been idle too long: take their pieces and play on
 --   CoopRematch()                                Play again after a Co-op game over; needs both players
+--   CoopTutorialStart()                          play the Co-op tutorial (see CoopTutorial); ignored unless the player has
+--                                                done the solo one and is in no room
+--   CoopTutorialSkip(playing)                    don't offer the Co-op tutorial again (its Skip, or "Don't ask again");
+--                                                playing true: they go on to play it, so it isn't counted as a skip.
+--                                                Leaving it is CoopLeave
 --   CoopHover(slot, x, y)                        (unreliable) the board cell a Co-op piece is aimed at, for the partner to
 --                                                see; sent when the cell changes, at most 10 a second. No arguments: the
 --                                                piece is no longer aimed
@@ -47,7 +52,8 @@
 --                                                middle) or "done". With "next" and "retry", board is the new 64 cells
 --                                                and set the new tray. After "done", RunRewards says what the player
 --                                                earned (expGained 0 when the reward had been given before)
---   Profile(profile)                             { best, gamesPlayed, tutorialDone, level, exp, rotations, donated, title? }
+--   Profile(profile)                             { best, gamesPlayed, tutorialDone, coopTutorialDone, level, exp, rotations,
+--                                                donated, title? }
 --   RunRewards(runId, rewards)                   after a game over or a completed tutorial: EXP gained, level before and after,
 --                                                titles unlocked during the run (see GameService)
 --   ReviveOffer(runId, offer)                    after a game over: { tokens, price? }, the revives already paid for and
@@ -67,7 +73,8 @@
 --   CoopState(state, reason)                     the full Co-op run: { runId, seq, seat, userIds, session, takeOverAt? } with the
 --                                                CoopSession snapshot; reason is "start", "resync", "takeover" (the
 --                                                partner is gone and every piece is the player's now) or "revive" (the
---                                                run was revived: a new set and a cleared middle)
+--                                                run was revived: a new set and a cleared middle). A tutorial run's state also
+--                                                has tutorial = { lesson, done }
 --   CoopEvent("move", runId, seq, seat, moveId, slot, x, y, score, set, isOver, takeOverAt)
 --                                                an accepted move, in the order the server took them (seq counts the
 --                                                run's moves and turns); set = new piece ids when it used the last piece of
@@ -78,6 +85,9 @@
 --                                                on purpose: only the events of a single RemoteEvent are guaranteed to
 --                                                arrive in the order they were sent, and a turn that overtook the move before
 --                                                it would put the partner's copy out of step
+--   CoopEvent("lesson", state)                   the tutorial's lesson changed: the full state as CoopState carries it,
+--                                                with tutorial = { lesson, done, event } where event is "next", "retry" or
+--                                                "done". It has a new runId unless it is "done"
 --   CoopReject(runId, moveId)                    that move or turn doesn't work (a move: the partner got there first); only the sender
 --   CoopRematchVotes(votes)                      who has pressed Play again, by seat
 --   CoopRewards(runId, rewards)                  after a Co-op game over, to each player still in the run: EXP gained,
@@ -170,6 +180,8 @@ return {
 	CoopRequestState = remoteEvent("CoopRequestState"),
 	CoopTakeOver = remoteEvent("CoopTakeOver"),
 	CoopRematch = remoteEvent("CoopRematch"),
+	CoopTutorialStart = remoteEvent("CoopTutorialStart"),
+	CoopTutorialSkip = remoteEvent("CoopTutorialSkip"),
 	CoopState = remoteEvent("CoopState"),
 	CoopEvent = remoteEvent("CoopEvent"),
 	CoopReject = remoteEvent("CoopReject"),

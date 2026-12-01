@@ -12,6 +12,8 @@
 -- revive product; pass Config.ROTATION_PRODUCT for the rotation pack); the same purchaseId twice shows
 -- that a purchase is granted once. A donation product counts as paid at the price Roblox lists for it.
 -- boards writes the player's values, reads every leaderboard now (instead of within a minute) and lists them.
+-- coopflags [userId] <coopGamesPlayed> <"00".."11"> sets the Co-op games played and the two Co-op tutorial flags (done,
+-- rewarded), to try the popup and the reward again; it answers with what they were, to put back.
 -- coop lists the Co-op invitations, rooms and rests, every player's CoopBusy and Level attributes, and their Co-op run.
 -- coopbot [userId] [moves per second] pairs the player with a practice partner that plays on the server (it also
 -- plays again when the game is over); coopbot nil nil afk / back / leave idles it, wakes it, or takes it out.
@@ -151,12 +153,34 @@ function DebugService.start(_self: any)
 			data.rotations = 0
 			data.robuxDonated = 0
 			data.coopBest, data.coopGamesPlayed = 0, 0
+			data.coopTutorialDone, data.coopTutorialRewarded = false, false
 			table.clear(data.purchaseIds)
 			data.weekly.week, data.weekly.bestScore, data.weekly.exp = "", 0, 0
 			GameService.getRuns():setBest(player, 0)
 			GameService.sendProfile(player)
 			RoomService.refresh(player) -- tutorialDone is false again, so the player can't be invited
 			return `reset {player.Name}: best=0 games=0 tutorialDone=false onboardingStep=0 level=1 exp=0 milestones=none`
+		elseif command == "coopflags" then
+			local data = DataService.get(player)
+			if not data then
+				return "no data loaded"
+			end
+			local function flag(on: boolean): string
+				return if on then "1" else "0"
+			end
+			local was =
+				`coopGames={data.coopGamesPlayed} flags={flag(data.coopTutorialDone)}{flag(data.coopTutorialRewarded)}`
+			if value then
+				data.coopGamesPlayed = value
+			end
+			if extra then
+				data.coopTutorialDone = string.sub(extra, 1, 1) == "1"
+				data.coopTutorialRewarded = string.sub(extra, 2, 2) == "1"
+			end
+			GameService.sendProfile(player)
+			return `was {was} | now coopGames={data.coopGamesPlayed} flags={flag(data.coopTutorialDone)}{flag(
+				data.coopTutorialRewarded
+			)} level={data.level} exp={data.exp}`
 		elseif command == "coopbot" then
 			return CoopService.bot(player, extra or "start", value)
 		elseif command == "pvpbot" then

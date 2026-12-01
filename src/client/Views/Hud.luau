@@ -623,6 +623,17 @@ function Hud.showTutorialComplete(self: Hud, score: number)
 	self.restartButton.Text = "Play"
 end
 
+-- The game over panel after the Co-op tutorial: the team's score, the rules it only tells (`note`), "Play Co-op"
+-- and "Menu". The reward is shown by showRewards().
+function Hud.showCoopTutorialComplete(self: Hud, score: number, note: string)
+	self:showTutorialComplete(score)
+	self.scoreCaption.Text = "TEAM SCORE"
+	self.coopNote.Text = note
+	self.coopNote.Visible = true
+	self.restartButton.Text = "Play Co-op"
+	self.layoutPanels()
+end
+
 -- Says what pressing Play again did: the button waits (pale) once the player has pressed it, and the line under it
 -- says "Waiting for Alex…" or "Alex wants to play again"; nil leaves the line out.
 function Hud.setPlayAgain(self: Hud, enabled: boolean, note: string?)
@@ -662,6 +673,13 @@ function Hud.setPartner(self: Hud, name: string?)
 	if not name then
 		self:setTakeOver(nil)
 	end
+end
+
+-- The pause panel of the Co-op tutorial, after setPartner(): nothing goes on without the player, so no note.
+function Hud.setCoopTutorialPause(self: Hud)
+	self.pauseRestartRoot.Visible = false -- the tutorial's Skip is on screen; there is nothing to play again
+	self.pauseNote.Visible = false
+	self.pauseMenuButton.Text = "Leave tutorial"
 end
 
 -- Shows the Take over button with `text` over the board, or hides it (nil).

@@ -5,18 +5,27 @@
 -- panels exactly as for a solo run; what differs lives here: which pieces are the player's, sending moves and
 -- recognising the server's answer, the partner's moves arriving on their own, waiting for the partner, taking
 -- over when they have gone idle, and playing again together.
+--
+-- The Co-op tutorial is such a run too, with Blocky as the partner and lessons the server moves on
+-- (CoopEvent "lesson"): the board of a new lesson is loaded a moment after the move that passed the last one, with no
+-- input meanwhile, nothing turns, and it ends on "Tutorial complete" instead of game over. CoopTutorialController
+-- draws the guidance on top.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CoopController = require("./CoopController")
 local CoopSession = require(ReplicatedStorage.Shared.CoopSession)
 local CoopSync = require("../Util/CoopSync")
+local CoopTutorial = require(ReplicatedStorage.Shared.CoopTutorial)
+local CoopTutorialSync = require("../Util/CoopTutorialSync")
+local Config = require(ReplicatedStorage.Shared.Config)
 local DragController = require("./DragController")
 local Format = require("../Views/Format")
 local GameController = require("./GameController")
 local MenuController = require("./MenuController")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
+local Theme = require("../Views/Theme")
 
 local IS_STUDIO = RunService:IsStudio()
 local CONFIRM_TIMEOUT_SECONDS = 2 -- ask for the full state if a move is still unconfirmed by then
@@ -27,6 +36,21 @@ local AIM_RENEW_SECONDS = 0.5 -- and sent again this often while it stays put, s
 local PARTNER_AIM_EXPIRES_SECONDS = 1.2 -- the partner's shadow goes if it isn't renewed by then (a lost message)
 
 local CoopRunController = {}
+
+-- The tutorial run on screen. `swapping`: the next lesson's board isn't loaded yet. `coop` is what is on screen.
+export type Tutorial = { lesson: number, done: boolean, swapping: boolean, coop: any }
+
+type TutorialRun = {
+	lesson: number,
+	done: boolean,
+	pending: any?, -- the state of the next lesson, waiting for the last move to be seen
+}
+
+local tutorial: TutorialRun? = nil
+local lessonToken = 0 -- bumped whenever a lesson waiting to load (or to be praised) is out of date
+local tutorialStartedListeners: { () -> () } = {}
+local tutorialChangedListeners: { () -> () } = {}
+local tutorialStepListeners: { (step: CoopTutorialSync.Step, contribution: { number }) -> () } = {}
 
 local sync: CoopSync.CoopSync? = nil
 local userIds: { number } = {} -- by seat
@@ -42,7 +66,22 @@ local partnerAimToken = 0 -- identifies the latest shadow of the partner's, for 
 
 local DEPS: CoopSync.Deps = { CoopSession = CoopSession, Pieces = Pieces }
 
+local function notify<T...>(listeners: { (T...) -> () }, ...: T...)
+	for _, listener in listeners do
+		task.spawn(listener, ...)
+	end
+end
+
+local function tutorialChanged()
+	if tutorial then
+		notify(tutorialChangedListeners)
+	end
+end
+
 local function partnerName(): string
+	if tutorial then
+		return CoopTutorial.PARTNER_NAME
+	end
 	local run = sync
 	local userId = if run then userIds[run.seat == 1 and 2 or 1] else nil
 	return (if userId then CoopController.nameOf(userId) else nil) or "Partner"
@@ -204,6 +243,8 @@ local function detach()
 		return
 	end
 	sync = nil
+	tutorial = nil
+	lessonToken += 1
 	clockToken += 1
 	aimWanted, aimSent = nil, nil
 	partnerAimToken += 1
@@ -304,6 +345,141 @@ local source: GameController.Source = {
 	end,
 }
 
+-- Leaves the tutorial's room, and with it the run on this screen.
+local function leaveTutorial()
+	Net.CoopLeave:FireServer()
+	detach()
+end
+
+-- The tutorial's run, played like any Co-op run except for what its lessons hold back.
+local function tutorialCanDrag(slot: number): boolean
+	local run = sync
+	local lessons = tutorial
+	if not run or not lessons or lessons.done or lessons.pending then
+		return false
+	end
+	return run:canDrag(slot) and CoopTutorial.mayMove(lessons.lesson, run:session().session.tray)
+end
+
+local tutorialSource: GameController.Source = table.clone(source)
+tutorialSource.isTutorial = true
+tutorialSource.canDrag = tutorialCanDrag
+tutorialSource.tryPlace = function(slot: unknown, x: unknown, y: unknown)
+	if typeof(slot) ~= "number" or not tutorialCanDrag(slot) then
+		return nil
+	end
+	local result = source.tryPlace(slot, x, y)
+	if result then
+		tutorialChanged() -- the hint must go at once, not when the server answers
+	end
+	return result
+end
+tutorialSource.canRotate = function(): boolean
+	return false
+end
+tutorialSource.rotate = function()
+	return nil
+end
+tutorialSource.freeRotations = function(): number
+	return 0
+end
+-- The bubble says what there is to say.
+tutorialSource.statusText = function(): string
+	return ""
+end
+tutorialSource.rotationText = function(): string
+	return ""
+end
+tutorialSource.finished = function(): boolean
+	return tutorial ~= nil and tutorial.done
+end
+tutorialSource.leave = leaveTutorial
+-- "Play Co-op" on the panel after the last lesson: out of the tutorial, to the screen that invites.
+tutorialSource.playAgain = function()
+	if tutorial and tutorial.done then
+		CoopController.noteTutorialDone()
+		leaveTutorial()
+		MenuController.openCoop()
+	end
+end
+
+-- The panel after the last lesson, once the last move's effects have been seen.
+local function presentTutorialComplete(delaySeconds: number)
+	local token = lessonToken
+	task.delay(delaySeconds, function()
+		local views = GameController.getViews()
+		local run = sync
+		if token ~= lessonToken or not views or not run or not (tutorial and tutorial.done) then
+			return
+		end
+		views.hud:hidePause()
+		views.hud:showCoopTutorialComplete(
+			run:session().session.score,
+			CoopTutorialSync.closingNote(Config.COOP.AFK_SECONDS)
+		)
+		local earned = rewards
+		if earned and (earned.expGained > 0 or #earned.titles > 0) then
+			views.hud:showRewards(earned)
+		end
+	end)
+end
+
+-- Loads the lesson that is waiting: the board of the new one, under its new run id.
+local function loadLesson()
+	local run = sync
+	local lessons = tutorial
+	local state = if lessons then lessons.pending else nil
+	if not run or not lessons or not state then
+		return
+	end
+	lessons.pending = nil
+	lessonToken += 1
+	local before = run:session().session.board.cells
+	run:reset(state)
+	lessons.lesson = state.tutorial.lesson
+	local newBoard = false
+	for index, value in run:session().session.board.cells do
+		newBoard = newBoard or (value ~= 0) ~= (before[index] ~= 0)
+	end
+	GameController.sourceReplaced()
+	local views = GameController.getViews()
+	if newBoard and views then
+		views.board:popIn()
+	end
+	tutorialChanged()
+end
+
+-- The server moved the tutorial on: after a move (it comes on the same remote, so it is already applied).
+local function onLesson(state: any)
+	local run = sync
+	local lessons = tutorial
+	if not run or not lessons or typeof(state) ~= "table" or typeof(state.tutorial) ~= "table" then
+		return
+	end
+	loadLesson() -- one still waiting (it never should be)
+	local event = state.tutorial.event
+	local step: CoopTutorialSync.Step = { event = event, lesson = state.tutorial.lesson }
+	local contribution = table.clone(run:session().contribution)
+	lessonToken += 1
+	if event == "done" then
+		lessons.done = true
+		CoopController.noteTutorialDone()
+		notify(tutorialStepListeners, step, contribution)
+		GameController.sourceChanged(nil, true)
+		presentTutorialComplete(Theme.Motion.GameOverDelay)
+		return
+	end
+	lessons.pending = state
+	notify(tutorialStepListeners, step, contribution)
+	GameController.sourceChanged(nil, true) -- the tray takes no input until the new board is here
+	local token = lessonToken
+	task.delay(Theme.Motion.LessonSwap, function()
+		if token == lessonToken then
+			loadLesson()
+		end
+	end)
+end
+
 -- A run starts (or starts again): the screen is the Co-op run's from now on.
 local function enter(state: CoopSync.State, players: { number })
 	local run = CoopSync.new(DEPS, state)
@@ -311,11 +487,21 @@ local function enter(state: CoopSync.State, players: { number })
 	userIds = players
 	votes = { false, false }
 	rewards = nil
+	local lessons = (state :: any).tutorial
+	tutorial = if lessons then { lesson = lessons.lesson, done = lessons.done, pending = nil } else nil
+	lessonToken += 1
+	if tutorial then
+		notify(tutorialStartedListeners)
+	end
 	MenuController.leaveForGame()
-	GameController.attachSource(source, { own = CoopSession.slotsOf(run.seat), partnerName = partnerName() })
+	GameController.attachSource(
+		if tutorial then tutorialSource else source,
+		{ own = CoopSession.slotsOf(run.seat), partnerName = partnerName(), fitName = tutorial ~= nil }
+	)
 	GameController.sourceReplaced()
 	refreshPlayAgain()
 	startClock(run)
+	tutorialChanged()
 end
 
 local function onState(state: any, reason: unknown)
@@ -342,10 +528,19 @@ local function onState(state: any, reason: unknown)
 	end
 	userIds = state.userIds
 	votes = { false, false }
+	local lessons = tutorial
+	if lessons and state.tutorial then
+		lessons.lesson, lessons.done, lessons.pending = state.tutorial.lesson, state.tutorial.done, nil
+		lessonToken += 1
+	end
 	run:reset(state)
 	GameController.sourceReplaced()
 	refreshPlayAgain()
 	refreshTakeOver()
+	if lessons and lessons.done then
+		presentTutorialComplete(0)
+	end
+	tutorialChanged()
 end
 
 local function onMove(
@@ -387,6 +582,7 @@ local function onMove(
 		end
 		GameController.sourceChanged(applied.result, applied.mine)
 		refreshTakeOver()
+		tutorialChanged()
 	end
 end
 
@@ -421,6 +617,11 @@ end
 
 -- Everything that happens in the run, in the order the server took it (one remote, so the order is kept).
 local function onEvent(kind: unknown, ...: any)
+	if kind == "lesson" then
+		onLesson(...)
+		return
+	end
+	loadLesson() -- the partner is already playing the next lesson: it has to be on screen first
 	if kind == "move" then
 		onMove(...)
 	elseif kind == "turn" then
@@ -433,6 +634,7 @@ local function onReject(runId: number, moveId: number)
 	if run then
 		run:reject(runId, moveId)
 		GameController.sourceChanged(nil, true) -- the piece goes back to its tray
+		tutorialChanged()
 	end
 end
 
@@ -459,6 +661,47 @@ end
 -- Presses Take over for the player (the button does the same); for the Studio debug bridge.
 function CoopRunController.takeOver()
 	source.takeOver()
+end
+
+-- Where the Co-op tutorial on this screen is, or nil.
+function CoopRunController.getTutorial(): Tutorial?
+	local run = sync
+	local lessons = tutorial
+	if not run or not lessons then
+		return nil
+	end
+	return {
+		lesson = lessons.lesson,
+		done = lessons.done,
+		swapping = lessons.pending ~= nil,
+		coop = run:session(),
+	}
+end
+
+-- Called when a tutorial run begins.
+function CoopRunController.onTutorialStarted(callback: () -> ())
+	table.insert(tutorialStartedListeners, callback)
+end
+
+-- Called after anything in the tutorial changed: a move of either player, a new lesson, a resync.
+function CoopRunController.onTutorialChanged(callback: () -> ())
+	table.insert(tutorialChangedListeners, callback)
+end
+
+-- Called when a lesson is passed, starts over or was the last, before the new board is shown. `contribution` is what
+-- each seat's pieces have scored.
+function CoopRunController.onTutorialStep(callback: (step: CoopTutorialSync.Step, contribution: { number }) -> ())
+	table.insert(tutorialStepListeners, callback)
+end
+
+-- The tutorial's Skip: it isn't offered again, and the Co-op screen opens.
+function CoopRunController.skipTutorial()
+	if not tutorial then
+		return
+	end
+	CoopController.dismissTutorial()
+	leaveTutorial()
+	MenuController.openCoop()
 end
 
 -- Whether a Co-op run is on this player's screen.

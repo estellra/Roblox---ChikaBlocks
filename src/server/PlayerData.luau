@@ -22,6 +22,9 @@ export type PlayerData = {
 	-- Co-op (see CoopProgress). Never the partner's id: the pair's board row is the only place two players meet.
 	coopBest: number, -- the highest score that counted for Co-op, with any partner
 	coopGamesPlayed: number, -- Co-op runs that ended in game over or had their score fixed by a partner leaving
+	-- The Co-op tutorial. Read "done" through coopTutorialDone(): having played Co-op counts too.
+	coopTutorialDone: boolean, -- completed, skipped or "Don't ask again"
+	coopTutorialRewarded: boolean, -- got the EXP for completing it (skipping doesn't set this)
 	-- Ranked PVP (see PvpRating). Never the opponent's id and no match history.
 	pvp: PvpData,
 }
@@ -100,6 +103,8 @@ PlayerData.TEMPLATE = table.freeze({
 	purchaseIds = table.freeze({}),
 	coopBest = 0,
 	coopGamesPlayed = 0,
+	coopTutorialDone = false, -- no migration: coopTutorialDone() counts players who have a Co-op game
+	coopTutorialRewarded = false,
 	pvp = table.freeze({
 		rating = 1000, -- Config.PVP.RATING.START (shared code can't be required from here; a test checks they match)
 		peak = 1000,
@@ -152,6 +157,30 @@ end
 -- A Co-op run has ended for this player (game over, or a partner leaving fixed its score).
 function PlayerData.recordCoopGame(data: PlayerData)
 	data.coopGamesPlayed += 1
+end
+
+-- Whether the player is past the Co-op tutorial, so they aren't asked about it again: they completed or dismissed it,
+-- or they have played a Co-op game.
+function PlayerData.coopTutorialDone(data: PlayerData): boolean
+	return data.coopTutorialDone or data.coopGamesPlayed > 0
+end
+
+-- Completed, skipped or "Don't ask again". Returns whether this changed anything.
+function PlayerData.markCoopTutorialDone(data: PlayerData): boolean
+	if data.coopTutorialDone then
+		return false
+	end
+	data.coopTutorialDone = true
+	return true
+end
+
+-- Claims the reward for completing the Co-op tutorial; true only the first time, when the caller grants it.
+function PlayerData.claimCoopTutorialReward(data: PlayerData): boolean
+	if data.coopTutorialRewarded then
+		return false
+	end
+	data.coopTutorialRewarded = true
+	return true
 end
 
 -- Returns whether this changed anything (false when the tutorial was already done).

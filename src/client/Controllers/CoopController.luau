@@ -4,6 +4,8 @@
 -- player sent, the room they are in) and who else is in the server (the other Players and the CoopBusy and Level
 -- attributes the server publishes on them), and hands the views a fresh state whenever any of it changes. The
 -- player only ever sends numbers: who to invite, which invitation to answer.
+-- It also offers the Co-op tutorial (CoopPromptView) to a player who hasn't had it, before they open the Co-op
+-- screen (MenuController) or accept an invitation, and asks the server to start it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,6 +13,7 @@ local SocialService = game:GetService("SocialService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local CoopInviteView = require("../Views/CoopInviteView")
+local CoopPromptView = require("../Views/CoopPromptView")
 local CoopView = require("../Views/CoopView")
 local GameController = require("./GameController")
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -22,7 +25,7 @@ local NOTICE_CORNER_MARGIN = 12
 
 -- The room as the server describes it (see Net.CoopRoom).
 type Room = { id: number, mode: string, you: number, present: { boolean }, userIds: { number } }
-type Invite = { id: number, fromUserId: number }
+type Invite = { id: number, fromUserId: number, duel: boolean }
 type Outgoing = { userId: number, confirmed: boolean }
 
 -- The room kinds an invitation can ask for, as Net.CoopInvite codes them.
@@ -43,6 +46,9 @@ local watchers: { [Player]: { RBXScriptConnection } } = {}
 local roomListeners: { (room: Room?) -> () } = {}
 local pretendPeople: { CoopView.Person }? = nil -- for the Studio debug bridge: stands in for the other players
 local placeNotices: () -> () = function() end -- puts the invitation card where it covers nothing (see start)
+local prompt: CoopPromptView.CoopPromptView? = nil
+local promptFrom: number? = nil -- whose invitation the popup is about
+local tutorialSeen = false -- dismissed or completed here, before the server's Profile says so
 
 -- What the inviter is told when their invitation ends without a room.
 local MESSAGES: { [string]: (name: string) -> string } = {
@@ -187,10 +193,116 @@ local function cancelInvite()
 	end
 end
 
-local function answer(inviteId: number, accept: boolean)
+local function reply(inviteId: number, accept: boolean)
 	invites[inviteId] = nil
 	Net.CoopInviteReply:FireServer(inviteId, accept)
 end
+
+local function closePrompt()
+	promptFrom = nil
+	if prompt then
+		prompt:close()
+	end
+end
+
+-- Whether to offer the tutorial before a Co-op game: the player has done the solo one, hasn't had or dismissed this
+-- one, and is in no room.
+function CoopController.shouldOfferTutorial(): boolean
+	local profile = GameController.getProfile()
+	return profile ~= nil
+		and profile.tutorialDone
+		and profile.coopTutorialDone == false
+		and not tutorialSeen
+		and room == nil
+end
+
+-- The player has had the tutorial: it isn't offered again.
+function CoopController.noteTutorialDone()
+	tutorialSeen = true
+end
+
+-- "Don't ask again", or Skip inside the tutorial: the server is told too. `playing`: the box was ticked and the
+-- player is going on to play it, which is no skip to count.
+function CoopController.dismissTutorial(playing: boolean?)
+	tutorialSeen = true
+	Net.CoopTutorialSkip:FireServer(playing == true)
+end
+
+-- Asks the server for the tutorial; its run takes over the screen when it arrives.
+function CoopController.startTutorial()
+	if room then
+		return
+	end
+	cancelInvite()
+	Net.CoopTutorialStart:FireServer()
+end
+
+-- Shows the popup. `onSkip` is what the player was about to do; `declines` and `onDecline` are for an invitation,
+-- which playing the tutorial (or closing the popup) turns down.
+local function offer(onSkip: () -> (), declines: string?, onDecline: (() -> ())?)
+	local popup = prompt
+	if not popup then
+		onSkip()
+		return
+	end
+	popup:open({
+		declines = declines,
+		onPlay = function(neverAgain: boolean)
+			promptFrom = nil
+			if neverAgain then
+				CoopController.dismissTutorial(true)
+			end
+			if onDecline then
+				onDecline()
+			end
+			CoopController.startTutorial()
+		end,
+		onSkip = function(neverAgain: boolean)
+			promptFrom = nil
+			if neverAgain then
+				CoopController.dismissTutorial()
+			end
+			onSkip()
+		end,
+		onClose = function()
+			promptFrom = nil
+			if onDecline then
+				onDecline()
+			end
+		end,
+	})
+end
+
+-- Offers the tutorial before the player goes on to what `onSkip` does (opening the Co-op screen).
+function CoopController.offerTutorial(onSkip: () -> ())
+	promptFrom = nil
+	offer(onSkip)
+end
+
+function CoopController.isPrompting(): boolean
+	return prompt ~= nil and prompt:isOpen()
+end
+
+-- Accept or Decline on an invitation card. Accepting a Co-op invitation offers the tutorial first.
+local function answer(inviteId: number, accept: boolean)
+	local theirs = invites[inviteId]
+	if accept and theirs and not theirs.duel and CoopController.shouldOfferTutorial() then
+		promptFrom = theirs.fromUserId
+		offer(
+			function()
+				reply(inviteId, true)
+			end,
+			nameOf(theirs.fromUserId) or "your friend",
+			function()
+				reply(inviteId, false)
+			end
+		)
+		return
+	end
+	reply(inviteId, accept)
+end
+
+CoopController.answer = answer
 
 -- Someone invited the player (to Co-op, or to a Duel): show a notice that runs out when the invitation does.
 function CoopController.onInvited(inviteId: unknown, fromUserId: unknown, expiresAt: unknown, mode: unknown)
@@ -200,7 +312,7 @@ function CoopController.onInvited(inviteId: unknown, fromUserId: unknown, expire
 	if not notices then
 		return
 	end
-	invites[inviteId] = { id = inviteId, fromUserId = fromUserId }
+	invites[inviteId] = { id = inviteId, fromUserId = fromUserId, duel = mode == "pvp" }
 	notices:add(inviteId, nameOf(fromUserId) or "Someone", expiresAt - workspace:GetServerTimeNow(), mode == "pvp")
 end
 
@@ -220,6 +332,10 @@ function CoopController.onInviteResult(otherUserId: unknown, result: unknown)
 		end
 	else
 		-- An invitation the player was sent is over (expired, or the sender took it back).
+		if promptFrom == otherUserId then
+			closePrompt()
+			setStatus("That invite is no longer open.")
+		end
 		for id, theirs in table.clone(invites) do
 			if theirs.fromUserId == otherUserId then
 				invites[id] = nil
@@ -243,6 +359,7 @@ function CoopController.onRoom(payload: unknown)
 		and typeof((payload :: any).userIds) == "table"
 	then
 		room = payload :: any
+		closePrompt()
 		-- Whoever is in a room has no invitations going either way.
 		outgoing = nil
 		table.clear(invites)
@@ -272,6 +389,7 @@ end
 -- Closes the Co-op screen without going back to the menu (a Co-op game is starting over it).
 function CoopController.dismiss()
 	onClosed = nil
+	closePrompt()
 	if view and view:isOpen() then
 		view:close()
 	end
@@ -313,7 +431,14 @@ end
 function CoopController.describe(): string
 	local shown = if notices then notices:describe() else "not started"
 	local mine = if view then view:describe() else "not started"
-	return `{mine}\nnotices: {shown}`
+	return `{mine}\nnotices: {shown}\n{if prompt then prompt:describe() else "no popup"}`
+end
+
+-- For the Studio debug bridge: presses a button of the tutorial popup.
+function CoopController.pressPrompt(button: "play" | "skip" | "again" | "close")
+	if prompt then
+		prompt:press(button)
+	end
 end
 
 -- For the Studio debug bridge: shows `count` made-up people instead of the other players (0 = the real ones).
@@ -373,7 +498,9 @@ function CoopController.start(_self: any)
 			Net.CoopLeave:FireServer()
 		end,
 		onInviteFriends = inviteFriends,
+		onTutorial = CoopController.startTutorial,
 	})
+	prompt = CoopPromptView.new(playerGui)
 	local cards = CoopInviteView.new(playerGui, answer)
 	notices = cards
 	-- The invitation card goes over the score area, which is wherever the layout puts it (top of the screen in

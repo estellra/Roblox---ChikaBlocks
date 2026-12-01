@@ -6,6 +6,10 @@
 -- Co-op best (CoopProgress); a finished run pays out what it earned, counts as a game played and writes its score
 -- to the pair's row on the Co-op board (LeaderboardService); how it all went is logged (GameService).
 --
+-- The Co-op tutorial (see CoopTutorial) is a run with a practice partner called Blocky that plays on the server:
+-- startTutorial() makes a room of the two without an invitation, so it stays out of the invitation funnel, and
+-- nothing of the run counts for EXP, records or the Co-op board. Completing it grants EXP once.
+--
 -- For the Studio debug bridge it can also pair a player with a practice partner that plays on the server (see
 -- bot()), so one Studio window is enough to play a whole Co-op game.
 --
@@ -21,12 +25,14 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local CoopProgress = require("../CoopProgress")
 local CoopRuns = require("../CoopRuns")
 local CoopSession = require(ReplicatedStorage.Shared.CoopSession)
+local CoopTutorial = require(ReplicatedStorage.Shared.CoopTutorial)
 local DataService = require("./DataService")
 local GameService = require("./GameService")
 local LeaderboardService = require("./LeaderboardService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlayerData = require("../PlayerData")
 local Progression = require(ReplicatedStorage.Shared.Progression)
+local RateLimiter = require("../Util/RateLimiter")
 local Rng = require(ReplicatedStorage.Shared.Rng)
 local RewardService = require("./RewardService")
 local RoomService = require("./RoomService")
@@ -36,8 +42,10 @@ local IS_STUDIO = RunService:IsStudio()
 local SIZE = Config.GRID_SIZE
 local BOT_FIRST_USER_ID = -7001
 local PAIR_FLUSH_GAP_SECONDS = 20 -- the pair's row on the Co-op board is written at most this often after a run
+local TUTORIAL_TICK_SECONDS = 0.2 -- how often the tutorial's partner looks at the board
+local TUTORIAL_AIM_SECONDS = 0.5 -- it holds a piece over its cell this long before letting go, like a person
 
-type Bot = { rate: number, afk: boolean, nextMoveId: number }
+type Bot = { rate: number, afk: boolean, nextMoveId: number, tutorial: boolean? }
 
 local CoopService = {}
 
@@ -46,6 +54,9 @@ local bots: { [any]: Bot } = {}
 local botCount = 0
 local progressOf: { [any]: CoopProgress.Progress } = {} -- each player's progress through the run they are in
 local inviteOf: { [number]: number } = {} -- the invitation that made each room, for the funnel
+local tutorialSessionOf: { [any]: string } = {} -- each player's tutorial, for its funnel
+local tutorialLimiter = RateLimiter.new(1, 2, os.clock)
+local skipLimiter = RateLimiter.new(2, 2, os.clock)
 local gameOverListeners: { (player: Player, runId: number) -> () } = {}
 
 local function isPlayer(who: any): boolean
@@ -76,6 +87,7 @@ local function wireState(state: CoopRuns.State): any
 		userIds = userIds,
 		session = state.session,
 		takeOverAt = at,
+		tutorial = state.tutorial,
 	}
 end
 
@@ -195,14 +207,63 @@ local function departed(
 		end
 	end
 	progressOf[leaver] = nil
+	-- A Co-op game played also means the tutorial isn't offered again, which the profile says.
+	if isPlayer(leaver) and (leaver :: Player).Parent == Players then
+		GameService.sendProfile(leaver :: Player)
+	end
 	if stayer then
 		local data = dataOf(stayer)
 		local progress = progressOf[stayer]
 		if data and progress and summary.moves > 0 then
 			CoopProgress.countGame(progress, data)
+			if isPlayer(stayer) then
+				GameService.sendProfile(stayer :: Player)
+			end
 		end
 	end
 	recordPair(players, summary.countedScore, true)
+end
+
+-- The tutorial is complete: it counts as done, and the first time it grants its EXP. Level EXP only: it isn't score,
+-- so the weekly boards don't count it. The client hears what it earned as after a Co-op game (CoopRewards).
+local function completeTutorial(player: Player, runId: number)
+	local data = dataOf(player)
+	if not data then
+		return
+	end
+	local progress = CoopProgress.start(data)
+	PlayerData.markCoopTutorialDone(data)
+	if PlayerData.claimCoopTutorialReward(data) then
+		progress.expGranted = Config.COOP.TUTORIAL_REWARD_EXP
+		Progression.addExp(data, progress.expGranted)
+	end
+	for _, milestone in RewardService.sync(player, data) do
+		table.insert(progress.titles, milestone.title)
+	end
+	Net.CoopRewards:FireClient(player, runId, CoopProgress.rewards(progress, data))
+	GameService.sendProfile(player)
+	RoomService.refresh(player) -- the level may have gone up
+end
+
+-- A move of the tutorial changed its lesson: tells the player (after the move, on the same remote, so it arrives in
+-- order), logs the funnel and rewards a completion.
+local function tutorialStepped(players: { any }, step: CoopRuns.TutorialStep)
+	for seat, member in players do
+		fire(member, Net.CoopEvent, "lesson", wireState(step.states[seat]))
+	end
+	local player = players[CoopTutorial.PLAYER_SEAT]
+	if not isPlayer(player) then
+		return
+	end
+	local session = tutorialSessionOf[player]
+	if step.event == "next" and session then
+		GameService.getTelemetry():coopTutorialStep(player, session, step.lesson)
+	elseif step.event == "done" then
+		if session then
+			GameService.getTelemetry():coopTutorialStep(player, session, #CoopTutorial.LESSONS + 1)
+		end
+		completeTutorial(player, step.states[1].runId)
+	end
 end
 
 -- Applies a move from `player` (a client, or the practice partner) and tells the clients what happened.
@@ -230,6 +291,13 @@ function CoopService.place(player: any, runId: unknown, moveId: unknown, slot: u
 				if wait then now + wait else nil
 			)
 		end
+		if outcome.tutorialRun then
+			-- Nothing of a tutorial counts: no EXP, records, board or Co-op analytics.
+			if outcome.step then
+				tutorialStepped(outcome.players, outcome.step)
+			end
+			return
+		end
 		creditMove(outcome.players, outcome.present, move.score, outcome.countedScore)
 		recordPair(outcome.players, outcome.countedScore, false) -- written within a minute, or at the end
 		-- Every time the team runs out of moves, not just the first: a revived run ends again with more to pay out.
@@ -241,7 +309,9 @@ function CoopService.place(player: any, runId: unknown, moveId: unknown, slot: u
 		end
 	elseif outcome.kind == "rejected" then
 		fire(player, Net.CoopReject, outcome.runId, outcome.moveId)
-		GameService.logCoopConflict(player)
+		if not outcome.tutorialRun then
+			GameService.logCoopConflict(player)
+		end
 	end
 end
 
@@ -304,9 +374,11 @@ function CoopService.revive(player: Player, runId: number): boolean
 	return true
 end
 
--- The player's Co-op run in a few numbers, or nil when they are not in one (for PurchaseService).
+-- The player's Co-op run in a few numbers, or nil when they are not in one (for PurchaseService). A tutorial run
+-- sells nothing, so it doesn't count.
 function CoopService.summaryOf(player: Player): CoopRuns.Summary?
-	return runs:summary(player)
+	local summary = runs:summary(player)
+	return if summary and not summary.tutorial then summary else nil
 end
 
 -- Called with a player and the run's id every time a Co-op run ends in game over, for each player still in it
@@ -332,8 +404,30 @@ local function rematch(player: any)
 	end
 end
 
+-- The room startTutorial() made: the player's tutorial begins.
+local function beginTutorial(room: Rooms.Room)
+	local player = room.players[CoopTutorial.PLAYER_SEAT]
+	GameService.abandonRun(player :: Player)
+	local states = runs:startTutorial({ id = room.id, players = room.players, present = room.present })
+	if not states then
+		return
+	end
+	local session = tostring(states[1].runId)
+	tutorialSessionOf[player] = session
+	sendStates(room.players, states, "start")
+	GameService.getTelemetry():coopTutorialStep(player, session, 1)
+end
+
 local function onRoomFormed(room: Rooms.Room, inviteId: number?)
-	if room.mode ~= "coop" or inviteId == nil then
+	if room.mode ~= "coop" then
+		return
+	end
+	if inviteId == nil then
+		-- No invitation: only the tutorial makes a Co-op room that way.
+		local partner = bots[room.players[CoopTutorial.PARTNER_SEAT]]
+		if partner and partner.tutorial then
+			beginTutorial(room)
+		end
 		return
 	end
 	inviteOf[room.id] = inviteId
@@ -351,7 +445,8 @@ end
 
 local function onMemberLeft(room: Rooms.Room, player: Player, _seat: number)
 	local outcome = runs:leave(player)
-	if outcome then
+	-- Leaving a tutorial ends nothing worth recording.
+	if outcome and not outcome.summary.tutorial then
 		if outcome.stayer and outcome.state then
 			fire(outcome.stayer, Net.CoopState, wireState(outcome.state), "takeover")
 		end
@@ -372,6 +467,7 @@ local function onRoomClosed(room: Rooms.Room)
 	for _, member in room.players do
 		bots[member] = nil
 		progressOf[member] = nil
+		tutorialSessionOf[member] = nil
 	end
 end
 
@@ -384,6 +480,7 @@ function CoopService.init(_self: any)
 			return Random.new():NextInteger(1, 2 ^ 31 - 1)
 		end,
 		afkSeconds = Config.COOP.AFK_SECONDS,
+		CoopTutorial = CoopTutorial,
 	})
 end
 
@@ -425,6 +522,29 @@ function CoopService.start(_self: any)
 
 	Net.CoopRematch.OnServerEvent:Connect(rematch)
 
+	Net.CoopTutorialStart.OnServerEvent:Connect(function(player: Player)
+		if tutorialLimiter:allow(player) then
+			CoopService.startTutorial(player)
+		end
+	end)
+
+	-- Skip inside the tutorial, or "Don't ask again" on the popup. Leaving the room is the client's CoopLeave.
+	Net.CoopTutorialSkip.OnServerEvent:Connect(function(player: Player, playing: unknown)
+		if not skipLimiter:allow(player) then
+			return
+		end
+		local data = DataService.get(player)
+		if data and PlayerData.markCoopTutorialDone(data) then
+			-- `playing` only says whether to count it: somebody who ticks the box and plays the tutorial skips nothing.
+			if playing ~= true then
+				local summary = runs:summary(player)
+				local tutorial = if summary then summary.tutorial else nil
+				GameService.getTelemetry():coopTutorialSkipped(player, if tutorial then tutorial.lesson else nil)
+			end
+			GameService.sendProfile(player)
+		end
+	end)
+
 	-- Where the player is aiming a piece, for the partner to see. Checked and rate limited in CoopRuns.
 	Net.CoopHover.OnServerEvent:Connect(function(player: Player, slot: unknown, x: unknown, y: unknown)
 		local outcome = runs:hover(player, slot, x, y)
@@ -436,6 +556,9 @@ function CoopService.start(_self: any)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		runs:remove(player) -- the room's own events have taken them out of the run already
 		progressOf[player] = nil
+		tutorialSessionOf[player] = nil
+		tutorialLimiter:forget(player)
+		skipLimiter:forget(player)
 	end)
 end
 
@@ -490,6 +613,50 @@ local function playBot(bot: any, state: Bot)
 	end
 end
 
+-- The tutorial's partner: plays its moves when CoopTutorial says so, until its room is gone.
+local function playTutorialPartner(bot: any, state: Bot)
+	while bots[bot] == state do
+		task.wait(TUTORIAL_TICK_SECONDS)
+		local move = runs:partnerMove(bot)
+		if not move or bots[bot] ~= state then
+			continue
+		end
+		-- Like a person, it holds the piece over the cell for a moment before letting go.
+		local aim = runs:hover(bot, move.slot, move.x, move.y)
+		if aim then
+			fire(aim.to, Net.CoopPartnerHover, aim.slot, aim.x, aim.y)
+		end
+		task.wait(TUTORIAL_AIM_SECONDS)
+		local still = runs:partnerMove(bot) -- the board may have changed under it meanwhile
+		if still and bots[bot] == state then
+			state.nextMoveId += 1
+			CoopService.place(bot, still.runId, state.nextMoveId, still.slot, still.x, still.y)
+		end
+	end
+end
+
+local function newBot(name: string, displayName: string): any
+	botCount += 1
+	return { UserId = BOT_FIRST_USER_ID - botCount, Name = name, DisplayName = displayName, IsBot = true }
+end
+
+-- Starts the Co-op tutorial for a player who has done the solo one and is in nothing else: a room with Blocky,
+-- made without an invitation. False when they can't have it right now.
+function CoopService.startTutorial(player: Player): boolean
+	if not (Config.COOP.ENABLED or IS_STUDIO) or RoomService.roomOf(player) then
+		return false
+	end
+	local bot = newBot(CoopTutorial.PARTNER_NAME, CoopTutorial.PARTNER_NAME)
+	local state: Bot = { rate = 1, afk = false, nextMoveId = 0, tutorial = true }
+	bots[bot] = state -- before the room: onRoomFormed looks here
+	if not RoomService.form(player, bot, "coop") then
+		bots[bot] = nil
+		return false
+	end
+	task.spawn(playTutorialPartner, bot, state)
+	return true
+end
+
 -- For the Studio debug bridge. Pairs the player with a practice partner that plays random legal moves
 -- (`rate` a second), or changes the one they have: "afk" stops it moving (so the take over button can be tried),
 -- "back" lets it move again, "leave" takes it out of the room. Returns a line saying what happened.
@@ -521,8 +688,7 @@ function CoopService.bot(player: Player, action: string, rate: number?): string
 		RoomService.leave(partner)
 	end
 	RoomService.leave(player)
-	botCount += 1
-	local bot = { UserId = BOT_FIRST_USER_ID - botCount, Name = "CoopBot", DisplayName = "Coop bot", IsBot = true }
+	local bot = newBot("CoopBot", "Coop bot")
 	local state: Bot = { rate = math.max(0.2, rate or 1), afk = false, nextMoveId = 0 }
 	bots[bot] = state
 	if not RoomService.pairWithBot(player, bot) then
@@ -541,11 +707,13 @@ function CoopService.describe(player: Player): string
 	end
 	local view = runs:peek(player)
 	local stuck = ""
+	if summary.tutorial then
+		stuck = ` tutorial={summary.tutorial.lesson}{if summary.tutorial.done then " done" else ""}`
+	end
 	if view then
-		stuck =
-			` seq={view.seq} revives={summary.revives} free={table.concat(view.coop.freeRotations, "/")} hasMove={view.coop:hasMove(
-				view.seat
-			)} partnerHasMove={view.coop:hasMove(3 - view.seat)}`
+		stuck ..= ` seq={view.seq} revives={summary.revives} free={table.concat(view.coop.freeRotations, "/")} hasMove={view.coop:hasMove(
+			view.seat
+		)} partnerHasMove={view.coop:hasMove(3 - view.seat)}`
 	end
 	return `run={summary.runId} room={summary.roomId} score={summary.score} counted={summary.countedScore} moves={summary.moves} over={summary.isOver} present={table.concat(
 		{ tostring(summary.present[1]), tostring(summary.present[2]) },

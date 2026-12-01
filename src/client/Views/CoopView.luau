@@ -1,7 +1,7 @@
 --!strict
 -- Co-op screen over the menu, in the same style as the Support and leaderboard screens: a cream card on the sky
 -- with the other players in the server, an Invite button each (and a Duel button beside it once PVP is playable, for
--- a friendly match), and the room the player is in. It only draws
+-- a friendly match), the room the player is in, and "How Co-op works" (the tutorial). It only draws
 -- what CoopController hands it (setState) and reports presses; the server decides everything. The card is as tall
 -- as what it holds (up to the screen), like the mockups.
 -- Closing works by the X button, Escape or Backspace, and the gamepad B button.
@@ -57,6 +57,7 @@ type Callbacks = {
 	onCancel: () -> (),
 	onLeave: () -> (),
 	onInviteFriends: () -> (),
+	onTutorial: () -> (),
 }
 
 type Row = {
@@ -89,6 +90,7 @@ export type CoopView = typeof(setmetatable(
 		empty: Frame,
 		friendsButton: Frame,
 		leaveButton: Frame,
+		tutorialButton: Frame,
 		closeButton: TextButton,
 		pop: UIScale,
 		state: State,
@@ -230,8 +232,16 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 
 	local intro = paragraph("Intro", 1, fonts.Body, 15, colors.TextMuted)
 	intro.Text = "Team up on one board. Invite someone who is in this server."
-	local note = paragraph("Note", 2, fonts.Body, 15, colors.Title)
-	local status = paragraph("Status", 3, fonts.Title, 18, colors.Title)
+	local note = paragraph("Note", 3, fonts.Body, 15, colors.Title)
+	local status = paragraph("Status", 4, fonts.Title, 18, colors.Title)
+	local tutorialRoot = Clay.button({
+		name = "HowCoopWorks",
+		text = "How Co-op works",
+		style = "secondary",
+		order = 2,
+		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
+		textSize = Theme.TextSize.Label,
+	})
 
 	-- The room the player is in: a soft purple card with who they are with and the way out.
 	local roomText = paragraph("RoomText", 1, fonts.Title, 18, colors.Text)
@@ -246,7 +256,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	})
 	local roomCard = create("Frame", {
 		Name = "Room",
-		LayoutOrder = 4,
+		LayoutOrder = 5,
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = colors.Lavender,
@@ -272,7 +282,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 
 	local list = create("Frame", {
 		Name = "People",
-		LayoutOrder = 5,
+		LayoutOrder = 6,
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -286,14 +296,14 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		name = "InviteFriends",
 		text = "Invite friends",
 		style = "secondary",
-		order = 7,
+		order = 8,
 		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
 	friendsRoot.Visible = false
 	local empty = create("Frame", {
 		Name = "Empty",
-		LayoutOrder = 6,
+		LayoutOrder = 7,
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
@@ -334,8 +344,10 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	}, {
 		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
 		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
-		create("UIPadding", { PaddingRight = UDim.new(0, 10) }), -- clear of the scroll bar
+		-- The right side clears the scroll bar; the left keeps the outlines of what fills the width from being cut.
+		create("UIPadding", { PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 10) }),
 		intro,
+		tutorialRoot,
 		note,
 		status,
 		roomCard,
@@ -407,6 +419,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		empty = empty,
 		friendsButton = friendsRoot,
 		leaveButton = leaveRoot,
+		tutorialButton = tutorialRoot,
 		closeButton = closeButton,
 		pop = pop,
 		state = {
@@ -428,6 +441,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	table.insert(self.connections, closeButton.Activated:Connect(callbacks.onClose))
 	table.insert(self.connections, Clay.face(leaveRoot).Activated:Connect(callbacks.onLeave))
 	table.insert(self.connections, Clay.face(friendsRoot).Activated:Connect(callbacks.onInviteFriends))
+	table.insert(self.connections, Clay.face(tutorialRoot).Activated:Connect(callbacks.onTutorial))
 	-- The card follows what it holds, and the screen it has to fit on.
 	table.insert(
 		self.connections,
@@ -594,10 +608,11 @@ function CoopView.render(self: CoopView)
 	else
 		Clay.setStyle(friends, "secondary")
 		friends.Size = UDim2.new(1, 0, 0, BUTTON_HEIGHT)
-		friends.LayoutOrder = 7
+		friends.LayoutOrder = 8
 		friends.Parent = self.content
 	end
 	friends.Visible = state.canInviteFriends
+	Clay.setEnabled(self.tutorialButton, not state.inRoom and state.myBusy == nil)
 	self:fitCard()
 end
 

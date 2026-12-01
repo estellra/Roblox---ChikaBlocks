@@ -71,10 +71,18 @@ function MenuController.openSupport()
 	SupportController.open(MenuController.show)
 end
 
--- Swaps the menu for the Co-op screen; going back brings the menu back.
+-- Swaps the menu for the Co-op screen; going back brings the menu back. A player who hasn't had the Co-op tutorial
+-- is offered it first.
 function MenuController.openCoop()
-	MenuController.hide()
-	CoopController.open(MenuController.show)
+	local function open()
+		MenuController.hide()
+		CoopController.open(MenuController.show)
+	end
+	if CoopController.shouldOfferTutorial() then
+		CoopController.offerTutorial(open)
+	else
+		open()
+	end
 end
 
 -- Swaps the menu for the ranked queue screen (the player joins the queue); going back brings the menu back.
@@ -83,12 +91,14 @@ function MenuController.openRanked()
 	QueueController.open(MenuController.show)
 end
 
--- True on the menu and on screens opened from it (the leaderboard, the Support, Co-op and queue screens).
+-- True on the menu, on screens opened from it (the leaderboard, the Support, Co-op and queue screens) and while the
+-- Co-op tutorial popup is up.
 function MenuController.isOpen(): boolean
 	return (menu ~= nil and menu:isOpen())
 		or LeaderboardController.isOpen()
 		or SupportController.isOpen()
 		or CoopController.isOpen()
+		or CoopController.isPrompting()
 		or QueueController.isOpen()
 end
 

@@ -60,12 +60,11 @@ local function addAction(name: string, actionType: Enum.InputActionType, binding
 end
 
 local function isPlaying(): boolean
-	local tutorial = GameController.getTutorial()
 	return GameController.getRunId() > 0
 		and not GameController.getSession().isOver
 		and not MenuController.isOpen()
 		and not GameController.isPaused()
-		and not (tutorial ~= nil and tutorial.done) -- the "Tutorial complete" panel has the keys
+		and not GameController.isFinished() -- the "Tutorial complete" panel has the keys
 end
 
 local function isPhone(): boolean

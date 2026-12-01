@@ -218,6 +218,18 @@ function CoopSession.revive(self: CoopSession): boolean
 	return self.session:revive()
 end
 
+-- Replaces the board and every piece with prepared ones (a tutorial lesson) and starts the combo over; the score,
+-- the contributions and the move count carry on.
+function CoopSession.resetBoard(self: CoopSession, board: Board, pieces: { Piece })
+	self.session:resetBoard(board, pieces)
+end
+
+-- Clears the middle of the board and deals a new set, as a revive does but without counting as one (a tutorial that
+-- has run out of moves).
+function CoopSession.clearMiddle(self: CoopSession)
+	self.session:clearMiddle()
+end
+
 -- Whether `seat` has a piece they may place that fits somewhere right now.
 function CoopSession.hasMove(self: CoopSession, seat: unknown): boolean
 	for slot = 1, SET_SIZE do

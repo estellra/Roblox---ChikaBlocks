@@ -33,7 +33,9 @@ export type LayoutMode = "Portrait" | "Landscape"
 local TrayView = {}
 TrayView.__index = TrayView
 
-export type Coop = { own: { number }, partnerName: string } -- own: the slots that are the player's (the other two are the partner's)
+-- own: the slots that are the player's (the other two are the partner's). fitName: shrink the partner's name to the
+-- card rather than cutting it (the Co-op tutorial's tray is small on a phone).
+export type Coop = { own: { number }, partnerName: string, fitName: boolean? }
 
 export type TrayView = typeof(setmetatable(
 	{} :: {
@@ -200,7 +202,7 @@ function TrayView.new(parent: GuiObject, onRotate: (slot: number) -> ()): TrayVi
 		TextColor3 = Theme.Colors.Title,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Text = "",
-	})
+	}, { create("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 16 }) }) -- only bites when TextScaled
 	local partnerStroke = create("UIStroke", { Color = Theme.Colors.Title, Thickness = 2 })
 	local partnerSlots = create("Frame", {
 		Name = "Slots",
@@ -299,6 +301,7 @@ function TrayView.configure(self: TrayView, coop: Coop?)
 		end
 	end
 	self.partnerName = coop.partnerName
+	self.partnerLabel.TextScaled = coop.fitName == true
 	self:setPartnerLeft(false)
 	self.partnerPanel.LayoutOrder = ownOrder + 1
 	self.partnerPanel.Parent = self.parent
@@ -392,6 +395,14 @@ function TrayView.setHint(self: TrayView, slot: number?)
 	for index, stroke in self.hintStrokes do
 		stroke.Enabled = index == slot
 		refreshSlot(self, index)
+	end
+end
+
+-- Outlines `slots` as the player's own (the Co-op tutorial), without fading the others; nil leaves only the
+-- tutorial's hint outlined.
+function TrayView.setMarked(self: TrayView, slots: { number }?)
+	for index, stroke in self.hintStrokes do
+		stroke.Enabled = index == self.hint or (slots ~= nil and table.find(slots, index) ~= nil)
 	end
 end
 

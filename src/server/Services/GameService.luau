@@ -36,6 +36,7 @@ export type Profile = {
 	best: number,
 	gamesPlayed: number,
 	tutorialDone: boolean,
+	coopTutorialDone: boolean, -- no popup offering the Co-op tutorial
 	level: number,
 	exp: number,
 	rotations: number, -- bought rotations left
@@ -127,6 +128,7 @@ local function profileOf(player: Player, data: PlayerData.PlayerData): Profile
 		best = math.max(runs:getBest(player), data.bestScore),
 		gamesPlayed = data.gamesPlayed,
 		tutorialDone = data.tutorialDone,
+		coopTutorialDone = PlayerData.coopTutorialDone(data),
 		level = data.level,
 		exp = data.exp,
 		rotations = data.rotations,
