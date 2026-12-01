@@ -1,36 +1,111 @@
 --!strict
--- Score display, gains floating over the board after line clears, and the game over panel.
+-- The top bar (see HudBar), gains floating over the board after line clears, and the two panels over the
+-- game: game over, with what the run earned (EXP bar, level up, new titles) once the server's RunRewards
+-- arrive, and pause. A Co-op run uses the same panels with the team's score, each player's share and a Play
+-- again that waits for the partner, and a Take over button over the board for when the partner has gone idle. Both panels share one overlay; only one is open at a time. A panel slides up as the
+-- dimmer fades in; closing drops the panel at once, so the game answers right away, and the dimmer fades out.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local GameSession = require(ReplicatedStorage.Shared.GameSession)
+local Progression = require(ReplicatedStorage.Shared.Progression)
+local Clay = require("./Clay")
+local ComboPopup = require("./ComboPopup")
+local Format = require("./Format")
+local HudBar = require("./HudBar")
 local Theme = require("./Theme")
 local create = require("./Create")
+
+local PANEL_MARGIN = 8 -- pixels kept free above and below a panel when it has to shrink
+local COMPACT_HEIGHT = 480 -- below this (phones held sideways) the game over panel goes two columns
+local PANEL_REST = UDim2.fromScale(0.5, 0.5)
+local PANEL_START = UDim2.fromScale(0.5, 0.57) -- where a panel starts its slide
+local GAIN_POP_SCALE = 0.6 -- a gain grows from this
 
 local RESTART_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Return] = true,
 	[Enum.KeyCode.KeypadEnter] = true,
 	[Enum.KeyCode.Space] = true,
 }
+local RESUME_KEYS: { [Enum.KeyCode]: boolean } = {
+	[Enum.KeyCode.Return] = true,
+	[Enum.KeyCode.KeypadEnter] = true,
+	[Enum.KeyCode.Space] = true,
+	[Enum.KeyCode.Backspace] = true,
+	[Enum.KeyCode.ButtonB] = true,
+}
 
 local Hud = {}
 Hud.__index = Hud
 
+-- What a finished run earned (sent by the server with RunRewards; see GameService.RunRewards).
+export type RunRewards = {
+	expGained: number,
+	levelBefore: number,
+	expBefore: number,
+	level: number,
+	exp: number,
+	titles: { string },
+}
+
+export type Callbacks = {
+	onRestart: () -> (),
+	onMenu: () -> (),
+	onPause: () -> (),
+	onResume: () -> (),
+	onRevive: (() -> ())?, -- the Revive button (M8); nothing shows until setRevive() is given an offer
+	onTakeOver: (() -> ())?, -- the Take over button of a Co-op run
+}
+
+-- What the game over panel says about a finished Co-op run.
+export type CoopGameOver = {
+	score: number, -- the team's
+	shares: string, -- e.g. "You 1,234  ·  Alex 980"
+	note: string?, -- e.g. "Alex left: only 1,100 counts for Co-op"
+	canPlayAgain: boolean, -- the partner is still in the run
+	rewards: RunRewards?, -- what the run earned the player, once the server has said (it may come after the panel opens)
+}
+
 export type Hud = typeof(setmetatable(
 	{} :: {
-		scoreLabel: TextLabel,
-		bestLabel: TextLabel,
+		bar: HudBar.HudBar,
+		combo: ComboPopup.ComboPopup,
 		popups: Frame, -- floating gain labels, over the board
-		overlay: ScreenGui, -- game over panel (safe area)
-		backdrop: ScreenGui, -- full-screen dimmer under the panel
+		overlay: ScreenGui, -- panels (safe area)
+		backdrop: ScreenGui, -- full-screen dimmer under the panels
+		dim: Frame,
+		dimToken: number, -- bumped when the dimmer changes direction, so a finished fade-out can tell it is stale
+		gameOverPanel: Frame,
+		pausePanel: Frame,
+		mascot: ImageLabel,
+		titleLabel: TextLabel,
 		finalScoreLabel: TextLabel,
-		newBestLabel: TextLabel,
-		finalBestLabel: TextLabel,
+		finalCounter: NumberValue, -- the final score on show, counting up
+		finalTween: Tween?,
+		finalBestPill: Frame,
+		sharesLabel: TextLabel, -- Co-op: what each player scored, in place of the Best pill
+		playAgainNote: TextLabel, -- Co-op: who is waiting for whom under Play again
+		reviveRoot: Frame,
+		reviveButton: TextButton,
+		reviveHint: TextLabel,
+		layoutPanels: () -> (), -- one column or two, depending on the screen's height
+		rewards: Frame, -- hidden until the run's rewards arrive
+		expLabel: TextLabel,
+		expFill: Frame,
+		levelUpLabel: TextLabel,
+		titlesLabel: TextLabel,
+		rewardsToken: number, -- bumped to stop a running EXP bar animation
 		restartButton: TextButton,
-		onRestart: () -> (),
-		keyConnection: RBXScriptConnection?, -- Enter / Space restart while the panel is open
+		menuButton: TextButton,
+		resumeButton: TextButton,
+		pauseRestartButton: TextButton,
+		pauseMenuButton: TextButton,
+		pauseNote: TextLabel, -- Co-op: the run keeps going while the player is in the pause panel
+		callbacks: Callbacks,
+		keyConnection: RBXScriptConnection?, -- Enter / Space restart while game over is open
+		pauseKeyConnection: RBXScriptConnection?, -- Enter / Space / Backspace / B resume while paused
 		connections: { RBXScriptConnection },
 	},
 	Hud
@@ -50,104 +125,25 @@ local function label(name: string, text: string, font: Font, textSize: number, c
 	})
 end
 
-function Hud.new(
-	hudArea: GuiObject,
-	popupArea: GuiObject,
-	overlay: ScreenGui,
-	backdrop: ScreenGui,
-	onRestart: () -> ()
-): Hud
-	local colors, fonts, sizes = Theme.Colors, Theme.Fonts, Theme.TextSize
-
-	-- The score scales with the HUD area (it is much taller on a phone in portrait than in landscape),
-	-- bounded so it stays readable and never huge.
-	local scoreLabel = create("TextLabel", {
-		Name = "Score",
-		LayoutOrder = 1,
-		Size = UDim2.fromScale(1, 0.62),
-		BackgroundTransparency = 1,
-		FontFace = fonts.Title,
-		TextScaled = true,
-		TextColor3 = colors.Text,
-		Text = "0",
-	}, {
-		create("UITextSizeConstraint", { MinTextSize = sizes.ScoreMin, MaxTextSize = sizes.ScoreMax }),
-	})
-	local bestLabel = create("TextLabel", {
-		Name = "Best",
-		LayoutOrder = 2,
-		Size = UDim2.fromScale(1, 0.28),
-		BackgroundTransparency = 1,
-		FontFace = fonts.Body,
-		TextScaled = true,
-		TextColor3 = colors.TextMuted,
-		Text = "Best 0",
-	}, {
-		create("UITextSizeConstraint", { MinTextSize = sizes.HudLabelMin, MaxTextSize = sizes.HudLabelMax }),
-	})
-	create("Frame", {
-		Name = "Hud",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Parent = hudArea,
-	}, {
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-		}),
-		scoreLabel,
-		bestLabel,
-	})
-	local popups = create("Frame", {
-		Name = "Popups",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 10,
-		Parent = popupArea,
-	})
-
-	local finalScoreLabel = label("FinalScore", "Score 0", fonts.Title, sizes.Label + 6, colors.Text, 2)
-	local newBestLabel = label("NewBest", "New best!", fonts.Title, sizes.Label + 2, colors.Combo, 3)
-	newBestLabel.Visible = false
-	local finalBestLabel = label("FinalBest", "Best 0", fonts.Body, sizes.Label, colors.TextMuted, 4)
-	local restartButton = create("TextButton", {
-		Name = "PlayAgain",
-		LayoutOrder = 5,
-		Size = UDim2.new(0.8, 0, 0, 52),
-		BackgroundColor3 = colors.Button,
-		BorderSizePixel = 0,
-		AutoButtonColor = true,
-		FontFace = fonts.Title,
-		TextSize = sizes.Button,
-		TextColor3 = colors.ButtonText,
-		Text = "Play again",
-	}, {
-		create("UICorner", { CornerRadius = Theme.Radius.Button }),
-		create("UISizeConstraint", { MinSize = Theme.MinTouchTarget }),
-	})
-	-- The dimmer covers the whole screen; the panel lives in the safe-area overlay above it.
-	create("Frame", {
-		Name = "Dim",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = colors.Overlay,
-		BackgroundTransparency = Theme.Transparency.Overlay,
-		BorderSizePixel = 0,
-		Active = true, -- swallow clicks so nothing under the panel reacts
-		Parent = backdrop,
-	})
-	create("Frame", {
-		Name = "Panel",
+-- A panel in the overlay that grows with its content; on short screens (phones held sideways) it shrinks to
+-- fit. Returns the panel and the function that re-fits it.
+local function newPanel(name: string, overlay: ScreenGui, children: { Instance }): (Frame, () -> ())
+	local scale = create("UIScale", { Scale = 1 })
+	local panel = create("Frame", {
+		Name = name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.8, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = colors.Panel,
+		BackgroundColor3 = Theme.Colors.Panel,
 		BorderSizePixel = 0,
+		Visible = false,
 		Parent = overlay,
 	}, {
 		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
+		create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Panel }),
 		create("UISizeConstraint", { MaxSize = Vector2.new(420, math.huge) }),
+		scale,
 		create("UIPadding", {
 			PaddingTop = UDim.new(0, 24),
 			PaddingBottom = UDim.new(0, 24),
@@ -159,51 +155,330 @@ function Hud.new(
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			Padding = UDim.new(0, 12),
 		}),
-		label("Title", "Game Over", fonts.Title, sizes.Title, colors.Text, 1),
-		finalScoreLabel,
-		newBestLabel,
-		finalBestLabel,
-		restartButton,
+	})
+	for _, child in children do
+		child.Parent = panel
+	end
+
+	-- Size the panel would have unscaled, against the room the overlay has. Setting the same scale again
+	-- changes nothing, so this settles after one adjustment.
+	local function apply()
+		local current = scale.Scale
+		local height = panel.AbsoluteSize.Y / current
+		local available = overlay.AbsoluteSize.Y - 2 * PANEL_MARGIN
+		local fitted = if height > 0 and available > 0 then math.min(1, available / height) else 1
+		if math.abs(fitted - current) > 0.001 then
+			scale.Scale = fitted
+		end
+	end
+
+	-- Called from size signals, which the scale change fires again: run once per burst, outside the handlers, or
+	-- the nested calls pile up past the engine's re-entrancy limit.
+	local pending = false
+	local function fit()
+		if pending then
+			return
+		end
+		pending = true
+		task.defer(function()
+			pending = false
+			apply()
+		end)
+	end
+	return panel, fit
+end
+
+function Hud.new(
+	hudArea: GuiObject,
+	popupArea: GuiObject,
+	cheerLayer: GuiObject,
+	overlay: ScreenGui,
+	backdrop: ScreenGui,
+	callbacks: Callbacks
+): Hud
+	local colors, fonts, sizes = Theme.Colors, Theme.Fonts, Theme.TextSize
+
+	local bar = HudBar.new(hudArea, callbacks.onPause)
+	local combo = ComboPopup.new(popupArea, cheerLayer)
+	local popups = create("Frame", {
+		Name = "Popups",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 10,
+		Parent = popupArea,
 	})
 
+	-- The dimmer covers the whole screen; the panels live in the safe-area overlay above it.
+	local dim = create("Frame", {
+		Name = "Dim",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = colors.Overlay,
+		BackgroundTransparency = 1, -- faded in with each panel
+		BorderSizePixel = 0,
+		Active = true, -- swallow clicks so nothing under the panels reacts
+		Parent = backdrop,
+	})
+
+	-- Game over
+	local mascot = create("ImageLabel", {
+		Name = "Mascot",
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(96, 96),
+		BackgroundTransparency = 1,
+		Image = Theme.Images.MascotSad,
+	})
+	local titleLabel = label("Title", "No more moves!", fonts.Title, sizes.Title, colors.Text, 2)
+	local scoreCaption = label("Caption", "SCORE", fonts.Label, 15, colors.TextMuted, 3)
+	local finalScoreLabel = label("FinalScore", "0", fonts.Title, 52, colors.Text, 4)
+	local finalCounter = create("NumberValue", {})
+	finalCounter:GetPropertyChangedSignal("Value"):Connect(function()
+		finalScoreLabel.Text = Format.withCommas(math.round(finalCounter.Value))
+	end)
+	local finalBestPill = Clay.pill({ name = "Best", text = "Best 0", icon = Theme.Images.Crown, order = 5 })
+	local sharesLabel = label("Shares", "", fonts.Label, 18, colors.Text, 5)
+	sharesLabel.Visible = false
+	local coopNote = label("CoopNote", "", fonts.Body, 14, colors.TextMuted, 7)
+	coopNote.TextWrapped = true
+	coopNote.Visible = false
+	local expLabel = label("Exp", "", fonts.Body, sizes.Label, colors.TextMuted, 1)
+	local expFill = create("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = colors.ExpFill,
+		BorderSizePixel = 0,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local levelUpLabel = label("LevelUp", "", fonts.Title, sizes.Label + 2, colors.Combo, 3)
+	local titlesLabel = label("Titles", "", fonts.Title, sizes.Label, colors.Title, 4)
+	titlesLabel.TextWrapped = true
+	local rewards = create("Frame", {
+		Name = "Rewards",
+		LayoutOrder = 6,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, {
+		create("UIListLayout", {
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 6),
+		}),
+		expLabel,
+		create("Frame", {
+			Name = "ExpBar",
+			LayoutOrder = 2,
+			Size = UDim2.new(0.8, 0, 0, 10),
+			BackgroundColor3 = colors.ExpTrack,
+			BorderSizePixel = 0,
+			ClipsDescendants = true,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), expFill }),
+		levelUpLabel,
+		titlesLabel,
+	})
+	local lip = Theme.Spacing.ButtonLip
+	local buttonSize = UDim2.new(0.8, 0, 0, 52 + lip) -- the pause panel's buttons
+	local wideButton = UDim2.new(1, 0, 0, 56 + lip)
+	local reviveRoot = Clay.button({ name = "Revive", text = "Revive", style = "reward", order = 1, size = wideButton })
+	reviveRoot.Visible = false -- until M8 offers a revive (see setRevive)
+	local reviveHint = label("ReviveHint", "", fonts.Body, 13, colors.TextMuted, 2)
+	reviveHint.Visible = false
+	local restartRoot =
+		Clay.button({ name = "PlayAgain", text = "Play again", style = "primary", order = 3, size = wideButton })
+	local playAgainNote = label("PlayAgainNote", "", fonts.Body, 15, colors.Title, 4)
+	playAgainNote.Visible = false
+	local menuRoot = Clay.button({ name = "Menu", text = "Menu", style = "secondary", order = 5, size = wideButton })
+	local function column(name: string, order: number): Frame
+		return create("Frame", {
+			Name = name,
+			LayoutOrder = order,
+			Size = UDim2.fromScale(1, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+		}, {
+			create("UIListLayout", {
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 8),
+			}),
+		}) :: Frame
+	end
+	local info = column("Info", 1)
+	local choices = column("Choices", 2)
+	for _, child in { mascot, titleLabel, scoreCaption, finalScoreLabel, finalBestPill, sharesLabel, rewards, coopNote } do
+		child.Parent = info
+	end
+	for _, child in { reviveRoot, reviveHint, restartRoot, playAgainNote, menuRoot } do
+		child.Parent = choices
+	end
+	local gameOverPanel, fitGameOver = newPanel("GameOverPanel", overlay, { info, choices })
+
+	-- What happened beside what to do next on short screens (phones held sideways); stacked otherwise.
+	local panelLayout = gameOverPanel:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	local panelLimit = gameOverPanel:FindFirstChildOfClass("UISizeConstraint") :: UISizeConstraint
+	local function layoutGameOver()
+		local size = overlay.AbsoluteSize
+		local compact = size.Y > 0 and size.X > size.Y and size.Y < COMPACT_HEIGHT
+		panelLayout.FillDirection = if compact then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+		panelLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		panelLayout.Padding = UDim.new(0, if compact then 20 else 12)
+		panelLimit.MaxSize = Vector2.new(if compact then 720 else 420, math.huge)
+		gameOverPanel.Size = UDim2.fromScale(if compact then 0.92 else 0.8, 0)
+		local share = if compact then UDim2.new(0.5, -10, 0, 0) else UDim2.fromScale(1, 0)
+		info.Size, choices.Size = share, share
+		local mascotSize = if compact then 56 else 96
+		mascot.Size = UDim2.fromOffset(mascotSize, mascotSize)
+	end
+	layoutGameOver()
+
+	-- Pause
+	local resumeRoot =
+		Clay.button({ name = "Resume", text = "Resume", style = "primary", order = 3, size = buttonSize })
+	local pauseRestartRoot =
+		Clay.button({ name = "PlayAgain", text = "Play again", style = "secondary", order = 4, size = buttonSize })
+	local pauseMenuRoot =
+		Clay.button({ name = "Menu", text = "Menu", style = "secondary", order = 5, size = buttonSize })
+	local pauseNote =
+		label("PauseNote", "The board keeps going while you are here.", fonts.Body, 15, colors.TextMuted, 2)
+	pauseNote.TextWrapped = true
+	pauseNote.Visible = false
+	local pausePanel, fitPause = newPanel("PausePanel", overlay, {
+		label("Title", "Paused", fonts.Title, sizes.Title, colors.Text, 1),
+		pauseNote,
+		resumeRoot,
+		pauseRestartRoot,
+		pauseMenuRoot,
+	})
+
+	-- Over the board, for a Co-op player who is stuck while the partner is away.
+	local takeOverRoot = Clay.button({
+		name = "TakeOver",
+		text = "Take over",
+		style = "reward",
+		size = UDim2.new(0.8, 0, 0, 52 + lip),
+	})
+	takeOverRoot.AnchorPoint = Vector2.new(0.5, 1)
+	takeOverRoot.Position = UDim2.fromScale(0.5, 0.97)
+	takeOverRoot.ZIndex = 20
+	takeOverRoot.Visible = false
+	takeOverRoot.Parent = popupArea
+
+	local restartButton, menuButton = Clay.face(restartRoot), Clay.face(menuRoot)
+	local resumeButton = Clay.face(resumeRoot)
+	local pauseRestartButton, pauseMenuButton = Clay.face(pauseRestartRoot), Clay.face(pauseMenuRoot)
+
 	return setmetatable({
-		scoreLabel = scoreLabel,
-		bestLabel = bestLabel,
+		bar = bar,
+		combo = combo,
 		popups = popups,
 		overlay = overlay,
 		backdrop = backdrop,
+		dim = dim,
+		dimToken = 0,
+		gameOverPanel = gameOverPanel,
+		pausePanel = pausePanel,
+		mascot = mascot,
+		titleLabel = titleLabel,
 		finalScoreLabel = finalScoreLabel,
-		newBestLabel = newBestLabel,
-		finalBestLabel = finalBestLabel,
+		finalCounter = finalCounter,
+		finalTween = nil,
+		finalBestPill = finalBestPill,
+		sharesLabel = sharesLabel,
+		playAgainNote = playAgainNote,
+		scoreCaption = scoreCaption,
+		coopNote = coopNote,
+		restartRoot = restartRoot,
+		pauseRestartRoot = pauseRestartRoot,
+		takeOverRoot = takeOverRoot,
+		takeOverButton = Clay.face(takeOverRoot),
+		reviveRoot = reviveRoot,
+		reviveButton = Clay.face(reviveRoot),
+		reviveHint = reviveHint,
+		layoutPanels = layoutGameOver,
+		rewards = rewards,
+		expLabel = expLabel,
+		expFill = expFill,
+		levelUpLabel = levelUpLabel,
+		titlesLabel = titlesLabel,
+		rewardsToken = 0,
 		restartButton = restartButton,
-		onRestart = onRestart,
+		menuButton = menuButton,
+		resumeButton = resumeButton,
+		pauseRestartButton = pauseRestartButton,
+		pauseMenuButton = pauseMenuButton,
+		pauseNote = pauseNote,
+		callbacks = callbacks,
 		keyConnection = nil,
-		connections = { restartButton.Activated:Connect(onRestart) },
+		pauseKeyConnection = nil,
+		connections = {
+			restartButton.Activated:Connect(callbacks.onRestart),
+			menuButton.Activated:Connect(callbacks.onMenu),
+			Clay.face(reviveRoot).Activated:Connect(function()
+				local onRevive = callbacks.onRevive
+				if onRevive then
+					onRevive()
+				end
+			end),
+			Clay.face(takeOverRoot).Activated:Connect(function()
+				local onTakeOver = callbacks.onTakeOver
+				if onTakeOver then
+					onTakeOver()
+				end
+			end),
+			resumeButton.Activated:Connect(callbacks.onResume),
+			pauseRestartButton.Activated:Connect(callbacks.onRestart),
+			pauseMenuButton.Activated:Connect(callbacks.onMenu),
+			gameOverPanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitGameOver),
+			pausePanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPause),
+			overlay:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+				layoutGameOver()
+				fitGameOver()
+				fitPause()
+			end),
+		},
 	}, Hud)
 end
 
 function Hud.setScore(self: Hud, score: number, best: number)
-	local scoreText, bestText = tostring(score), `Best {best}`
-	if self.scoreLabel.Text ~= scoreText then
-		self.scoreLabel.Text = scoreText
-	end
-	if self.bestLabel.Text ~= bestText then
-		self.bestLabel.Text = bestText
-	end
+	self.bar:setScore(score, best)
 end
 
--- Floats "+points" up over the board after a line clear, with the combo or a board clear noted.
+-- During the tutorial the bar keeps only its pause button.
+function Hud.setTutorialBar(self: Hud, on: boolean)
+	self.bar:setTutorial(on)
+end
+
+-- The screen height of the middle of the pause button, which the tutorial's Skip lines up with.
+function Hud.pauseHeight(self: Hud): number
+	return self.bar:pauseHeight()
+end
+
+-- Calls `callback` whenever pauseHeight() may have changed.
+function Hud.onPauseMoved(self: Hud, callback: () -> ())
+	self.bar:onPauseMoved(callback)
+end
+
+-- The pause panel of a tutorial run offers to skip it, where a solo run offers to play again.
+function Hud.setTutorialPause(self: Hud, on: boolean)
+	self.pauseRestartButton.Text = if on then "Skip tutorial" else "Play again"
+end
+
+function Hud.setCombo(self: Hud, combo: number)
+	self.bar:setCombo(combo)
+end
+
+function Hud.setLayout(self: Hud, mode: HudBar.Mode)
+	self.bar:setLayout(mode)
+end
+
+-- Floats "+points" up over the board in gold after a line clear. A combo or a board clear also brings the
+-- mascot with a speech bubble, and bigger moves add sparkles.
 function Hud.showGain(self: Hud, result: GameSession.PlaceResult)
 	local linesCleared = #result.clearedRows + #result.clearedCols
 	if linesCleared == 0 then
 		return
 	end
-	local text = `+{result.points}`
-	if result.boardCleared then
-		text ..= "  Board clear!"
-	elseif result.combo >= 2 then
-		text ..= `  Combo x{result.combo}`
-	end
+	local stroke = create("UIStroke", { Color = Theme.Colors.Outline, Thickness = 3 })
 	local gain = create("TextLabel", {
 		Name = "Gain",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -212,56 +487,311 @@ function Hud.showGain(self: Hud, result: GameSession.PlaceResult)
 		BackgroundTransparency = 1,
 		FontFace = Theme.Fonts.Title,
 		TextScaled = true,
-		TextColor3 = if result.combo >= 2 or result.boardCleared then Theme.Colors.Combo else Theme.Colors.Gain,
-		Text = text,
+		TextColor3 = Theme.Colors.Reward,
+		Text = `+{result.points}`,
 		Parent = self.popups,
 	}, {
+		stroke,
 		create("UITextSizeConstraint", {
 			MinTextSize = Theme.TextSize.GainMin,
 			MaxTextSize = Theme.TextSize.GainMax,
 		}),
 	})
-	local float = TweenService:Create(
-		gain,
-		TweenInfo.new(Theme.Motion.Gain, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Position = UDim2.fromScale(0.5, 0.36), TextTransparency = 1 }
-	)
+	Clay.popIn(create("UIScale", { Parent = gain }), GAIN_POP_SCALE, Theme.Motion.ScorePop)
+	local info = TweenInfo.new(Theme.Motion.Gain, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(stroke, info, { Transparency = 1 }):Play()
+	local float = TweenService:Create(gain, info, { Position = UDim2.fromScale(0.5, 0.36), TextTransparency = 1 })
 	float.Completed:Once(function()
 		gain:Destroy()
 	end)
 	float:Play()
+
+	if result.boardCleared then
+		self.combo:show("Board clear!")
+	elseif result.combo >= 2 then
+		self.combo:show(`Combo x{result.combo}!`)
+	end
+	if linesCleared >= 2 or result.combo >= 2 or result.boardCleared then
+		self.combo:sparkle()
+	end
+end
+
+-- Shows `panel` (and hides the other) over the dimmer.
+local function openOverlay(self: Hud, panel: Frame)
+	local wasOpen = self.overlay.Enabled
+	self.gameOverPanel.Visible = panel == self.gameOverPanel
+	self.pausePanel.Visible = panel == self.pausePanel
+	self.dimToken += 1
+	self.dim.Active = true
+	self.backdrop.Enabled = true
+	self.overlay.Enabled = true
+	if wasOpen then
+		return
+	end
+	local fade = TweenInfo.new(Theme.Motion.Dim, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(self.dim, fade, { BackgroundTransparency = Theme.Transparency.Overlay }):Play()
+	panel.Position = PANEL_START
+	local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	TweenService:Create(panel, slide, { Position = PANEL_REST }):Play()
 end
 
 -- Opens the game over panel. "Play again" works by click/tap, Enter or Space, and the gamepad A button
--- (the button is selected when a gamepad is in use).
+-- (the button is selected when a gamepad is in use); "Menu" goes back to the main menu.
 function Hud.showGameOver(self: Hud, score: number, best: number, isNewBest: boolean)
-	self.finalScoreLabel.Text = `Score {score}`
-	self.finalBestLabel.Text = `Best {best}`
-	self.newBestLabel.Visible = isNewBest
-	self.backdrop.Enabled = true
-	self.overlay.Enabled = true
+	if self.finalTween then
+		self.finalTween:Cancel()
+	end
+	self.finalCounter.Value = 0
+	self.finalScoreLabel.Text = "0"
+	local count = TweenInfo.new(Theme.Motion.FinalScoreCount, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	local tween = TweenService:Create(self.finalCounter, count, { Value = score })
+	self.finalTween = tween
+	tween:Play()
+	Clay.pillLabel(self.finalBestPill).Text = `Best {Format.withCommas(best)}`
+	self.scoreCaption.Text = "SCORE"
+	self.coopNote.Visible = false
+	self.finalBestPill.Visible = true
+	self.sharesLabel.Visible = false
+	self.playAgainNote.Visible = false
+	self.restartRoot.Visible = true
+	self.restartButton.Text = "Play again"
+	Clay.setEnabled(self.restartRoot, true)
+	self.titleLabel.Text = if isNewBest then "New best!" else "No more moves!"
+	self.mascot.Image = if isNewBest then Theme.Images.MascotCheer else Theme.Images.MascotSad
+	self.layoutPanels()
+	openOverlay(self, self.gameOverPanel)
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = self.restartButton
 	end
 	if not self.keyConnection then
 		self.keyConnection = UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 			if not processed and RESTART_KEYS[input.KeyCode] then
-				self.onRestart()
+				self.callbacks.onRestart()
 			end
 		end)
 	end
 end
 
+-- Opens the game over panel for a finished Co-op run: the team's score, each player's share, and Play again (only
+-- while the partner is still in the run).
+function Hud.showCoopGameOver(self: Hud, info: CoopGameOver)
+	if self.finalTween then
+		self.finalTween:Cancel()
+	end
+	self.finalCounter.Value = 0
+	self.finalScoreLabel.Text = "0"
+	local count = TweenInfo.new(Theme.Motion.FinalScoreCount, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+	local tween = TweenService:Create(self.finalCounter, count, { Value = info.score })
+	self.finalTween = tween
+	tween:Play()
+	self.scoreCaption.Text = "TEAM SCORE"
+	self.finalBestPill.Visible = false
+	self.sharesLabel.Text = info.shares
+	self.sharesLabel.Visible = true
+	self.playAgainNote.Visible = false
+	self.coopNote.Text = info.note or ""
+	self.coopNote.Visible = info.note ~= nil
+	self.titleLabel.Text = "No more moves!"
+	self.mascot.Image = Theme.Images.MascotSad
+	self.restartRoot.Visible = info.canPlayAgain
+	self.restartButton.Text = "Play again"
+	Clay.setEnabled(self.restartRoot, true)
+	if info.rewards then
+		self:showRewards(info.rewards)
+	end
+	self.layoutPanels()
+	openOverlay(self, self.gameOverPanel)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = if info.canPlayAgain then self.restartButton else self.menuButton
+	end
+	if not self.keyConnection then
+		self.keyConnection = UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+			if not processed and RESTART_KEYS[input.KeyCode] and self.restartRoot.Visible then
+				self.callbacks.onRestart()
+			end
+		end)
+	end
+end
+
+-- The game over panel after the last tutorial lesson: "Play" starts a real run. The reward is shown by
+-- showRewards(). A tutorial's score is no record, so there is no Best.
+function Hud.showTutorialComplete(self: Hud, score: number)
+	self:showGameOver(score, 0, false)
+	self.titleLabel.Text = "Tutorial complete!"
+	self.mascot.Image = Theme.Images.MascotCheer
+	self.finalBestPill.Visible = false
+	self.restartButton.Text = "Play"
+end
+
+-- Says what pressing Play again did: the button waits (pale) once the player has pressed it, and the line under it
+-- says "Waiting for Alex…" or "Alex wants to play again"; nil leaves the line out.
+function Hud.setPlayAgain(self: Hud, enabled: boolean, note: string?)
+	self.restartButton.Text = "Play again"
+	Clay.setEnabled(self.restartRoot, enabled)
+	self.playAgainNote.Text = note or ""
+	self.playAgainNote.Visible = note ~= nil
+end
+
+-- The match clock in the bar (see HudBar.setTimer); nil outside a PVP match.
+function Hud.setTimer(self: Hud, text: string?)
+	self.bar:setTimer(text)
+end
+
+-- The pause panel of a PVP match: the clock keeps running, and the other choice is to forfeit (a loss); `false` goes
+-- back to the panel of a solo run.
+function Hud.setMatchPause(self: Hud, on: boolean)
+	self.pauseRestartRoot.Visible = not on
+	self.pauseNote.Text = if on
+		then "The clock keeps running. Forfeiting counts as a loss."
+		else "The board keeps going while you are here."
+	self.pauseNote.Visible = on
+	self.pauseMenuButton.Text = if on then "Forfeit" else "Menu"
+end
+
+-- The match pause panel's Forfeit asks for a second press: armed it says so, then goes back to "Forfeit".
+function Hud.setForfeitArmed(self: Hud, armed: boolean)
+	self.pauseMenuButton.Text = if armed then "Sure? Tap again" else "Forfeit"
+end
+
+-- The partner's name in the bar and the Co-op pause panel (nil for a solo run).
+function Hud.setPartner(self: Hud, name: string?)
+	self.bar:setPartner(name)
+	self.pauseRestartRoot.Visible = name == nil -- a Co-op run has no restart: leaving is the other choice
+	self.pauseNote.Visible = name ~= nil
+	self.pauseMenuButton.Text = if name then "Leave run" else "Menu"
+	if not name then
+		self:setTakeOver(nil)
+	end
+end
+
+-- Shows the Take over button with `text` over the board, or hides it (nil).
+function Hud.setTakeOver(self: Hud, text: string?)
+	self.takeOverRoot.Visible = text ~= nil
+	if text then
+		self.takeOverButton.Text = text
+	end
+end
+
+-- Opens the pause panel. Resume works by click/tap, Enter, Space, Backspace and the gamepad B button.
+function Hud.showPause(self: Hud)
+	openOverlay(self, self.pausePanel)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = self.resumeButton
+	end
+	if not self.pauseKeyConnection then
+		self.pauseKeyConnection = UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+			if not processed and RESUME_KEYS[input.KeyCode] then
+				self.callbacks.onResume()
+			end
+		end)
+	end
+end
+
+-- Fills in what the run earned on the open panel: the EXP bar fills from where the run started (up to full
+-- and over again on a level up), then level up and new titles.
+function Hud.showRewards(self: Hud, rewards: RunRewards)
+	self.rewardsToken += 1
+	local token = self.rewardsToken
+	local leveledUp = rewards.level > rewards.levelBefore
+	self.expLabel.Text = `Level {rewards.level}  ·  +{rewards.expGained} EXP`
+	self.levelUpLabel.Text = `Level up! You're level {rewards.level}`
+	self.levelUpLabel.Visible = leveledUp
+	self.titlesLabel.Text = (if #rewards.titles == 1 then "New title: " else "New titles: ")
+		.. table.concat(rewards.titles, ", ")
+	self.titlesLabel.Visible = #rewards.titles > 0
+	self.rewards.Visible = true
+
+	local before = rewards.expBefore / Progression.expToNext(rewards.levelBefore)
+	local after = rewards.exp / Progression.expToNext(rewards.level)
+	local info = TweenInfo.new(Theme.Motion.ExpFill, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	self.expFill.Size = UDim2.fromScale(before, 1)
+	if not leveledUp then
+		TweenService:Create(self.expFill, info, { Size = UDim2.fromScale(after, 1) }):Play()
+		return
+	end
+	local toFull = TweenService:Create(self.expFill, info, { Size = UDim2.fromScale(1, 1) })
+	toFull.Completed:Once(function()
+		if token == self.rewardsToken then
+			self.expFill.Size = UDim2.fromScale(0, 1)
+			TweenService:Create(self.expFill, info, { Size = UDim2.fromScale(after, 1) }):Play()
+		end
+	end)
+	toFull:Play()
+end
+
+function Hud.isGameOverOpen(self: Hud): boolean
+	return self.overlay.Enabled and self.gameOverPanel.Visible
+end
+
+function Hud.isPauseOpen(self: Hud): boolean
+	return self.overlay.Enabled and self.pausePanel.Visible
+end
+
+-- Offers a revive on the game over panel, e.g. { text = "Revive · R$ 25", hint = "Clears the center 4×4 · 1 of 2 left" }, or
+-- takes the offer away (nil).
+function Hud.setRevive(self: Hud, offer: { text: string, hint: string }?)
+	self.reviveRoot.Visible = offer ~= nil
+	self.reviveHint.Visible = offer ~= nil
+	self.reviveButton.Active = true
+	if offer then
+		self.reviveButton.Text = offer.text
+		self.reviveHint.Text = offer.hint
+	end
+end
+
+-- While the purchase prompt is open (or the revive is being worked out) the button waits; setRevive() brings it
+-- back.
+function Hud.setReviveBusy(self: Hud, busy: boolean)
+	self.reviveButton.Active = not busy
+	if busy then
+		self.reviveButton.Text = "Please wait…"
+	end
+end
+
+-- Closes whichever panel is open.
 function Hud.hideGameOver(self: Hud)
+	self.rewardsToken += 1
+	self.rewards.Visible = false
 	self.overlay.Enabled = false
-	self.backdrop.Enabled = false
-	if GuiService.SelectedObject == self.restartButton then
+	if self.backdrop.Enabled then
+		-- The game is back already: the fading dimmer lets input through to it.
+		self.dimToken += 1
+		local token = self.dimToken
+		self.dim.Active = false
+		local info = TweenInfo.new(Theme.Motion.Dim, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local fade = TweenService:Create(self.dim, info, { BackgroundTransparency = 1 })
+		fade.Completed:Once(function()
+			if token == self.dimToken then
+				self.backdrop.Enabled = false
+			end
+		end)
+		fade:Play()
+	end
+	self.gameOverPanel.Visible = false
+	self.pausePanel.Visible = false
+	local selected = GuiService.SelectedObject
+	if
+		selected == self.restartButton
+		or selected == self.menuButton
+		or selected == self.resumeButton
+		or selected == self.pauseRestartButton
+		or selected == self.pauseMenuButton
+		or selected == self.reviveButton
+	then
 		GuiService.SelectedObject = nil
 	end
 	if self.keyConnection then
 		self.keyConnection:Disconnect()
 		self.keyConnection = nil
 	end
+	if self.pauseKeyConnection then
+		self.pauseKeyConnection:Disconnect()
+		self.pauseKeyConnection = nil
+	end
+end
+
+function Hud.hidePause(self: Hud)
+	self:hideGameOver()
 end
 
 -- Whether Enter / Space currently restart; for the Studio debug bridge.

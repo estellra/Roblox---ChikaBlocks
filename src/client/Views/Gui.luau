@@ -2,21 +2,36 @@
 -- Builds the ScreenGuis and owns the responsive layout. Views only fill the areas handed out here.
 --   Portrait  (narrow screens): HUD, board and tray stacked top to bottom, tray slots in a row
 --   Landscape (wide screens):   board on the left; HUD above a column of tray slots on the right
+-- A one-line hint (controls for keyboard and gamepad) sits under the tray in both layouts.
+-- A PVP match uses the "match" variant of the landscape layout: under the HUD, the opponent's card (opponentArea), then
+-- the tray as a row of three, then the hint. Portrait has no room for the opponent's card yet (mobile comes later).
+-- The solo tutorial uses the "tutorial" variant of both layouts: a shorter bar (only the pause button) and, right above
+-- the tray, an area for the tutorial's speech bubble (bubbleArea).
+-- The combo cheer ("Combo x3!", "Board clear!") pops up in cheerLayer: the free part of Roblox's top bar, right above
+-- the game, so it takes no room from the board. Nothing in it takes input.
 -- The layout is re-applied whenever the safe area changes size (rotation, window resize, device switch).
 
+local Clay = require("./Clay")
 local Theme = require("./Theme")
 local create = require("./Create")
 
 export type LayoutMode = "Portrait" | "Landscape"
+export type Variant = "normal" | "match" | "tutorial"
 
 export type Gui = {
 	hudArea: Frame,
 	boardArea: Frame,
 	trayArea: Frame,
+	opponentArea: Frame, -- the opponent's card in a PVP match (landscape only)
+	bubbleArea: Frame, -- above the tray, for the tutorial's speech bubble (the tutorial variant only)
 	dragLayer: Frame, -- full-screen layer above everything in the game UI, for pieces being dragged
+	cheerLayer: Frame, -- covers the free part of the top bar, for the combo cheer
+	hint: TextLabel, -- keeps its space when empty, so the board doesn't resize as hints come and go
 	overlay: ScreenGui, -- interactive panels over the game (game over); safe area, disabled until used
 	overlayBackdrop: ScreenGui, -- full-screen dimmer under the overlay; disabled until used
 	getMode: () -> LayoutMode,
+	getVariant: () -> Variant,
+	setVariant: (variant: Variant) -> (),
 	onLayoutChanged: (callback: (mode: LayoutMode) -> ()) -> (),
 	destroy: () -> (),
 }
@@ -26,16 +41,45 @@ local LANDSCAPE_MIN_RATIO = 1.1 -- width / height of the safe area
 -- Sizes are scales of the parent (Root, or the side column in landscape).
 local PORTRAIT = {
 	hud = UDim2.fromScale(1, 0.12),
-	board = UDim2.fromScale(1, 0.6),
-	tray = UDim2.fromScale(1, 0.22),
+	board = UDim2.fromScale(1, 0.57),
+	tray = UDim2.fromScale(1, 0.2),
+	hint = UDim2.fromScale(1, 0.04),
 	slot = UDim2.fromScale(0.3, 1),
 }
 local LANDSCAPE = {
 	board = UDim2.fromScale(0.6, 1),
 	side = UDim2.fromScale(0.36, 1),
 	hud = UDim2.fromScale(1, 0.2),
-	tray = UDim2.fromScale(1, 0.76),
+	tray = UDim2.fromScale(1, 0.7),
+	hint = UDim2.fromScale(1, 0.06),
 	slot = UDim2.fromScale(1, 0.31),
+}
+-- The side column of a PVP match (shares of the side column, like LANDSCAPE's).
+local LANDSCAPE_MATCH = {
+	hud = UDim2.fromScale(1, 0.19),
+	opponent = UDim2.fromScale(1, 0.42),
+	tray = UDim2.fromScale(1, 0.25),
+	hint = UDim2.fromScale(1, 0.08),
+	slot = UDim2.fromScale(0.3, 1),
+}
+
+-- The solo tutorial (shares of Root in portrait, of the side column in landscape).
+local PORTRAIT_TUTORIAL = {
+	hud = UDim2.fromScale(1, 0.08),
+	board = UDim2.fromScale(1, 0.54),
+	bubble = UDim2.fromScale(1, 0.12),
+	tray = UDim2.fromScale(1, 0.19),
+	hint = UDim2.fromScale(1, 0.03),
+}
+-- Landscape gives the pause button and the bubble what they need in pixels and the tray all the rest, so the pieces
+-- stay about as big as in a normal run, also on a phone.
+local LANDSCAPE_TUTORIAL = {
+	hudPixels = 44,
+	bubbleShare = 0.22, -- of the side column's height, within these pixels
+	bubbleMinPixels = 58,
+	bubbleMaxPixels = 86,
+	hintShare = 0.05,
+	hintMinHeight = 360, -- a shorter screen (a phone) has no room for the controls line
 }
 
 local function area(name: string, layoutOrder: number): Frame
@@ -67,14 +111,7 @@ function Gui.create(playerGui: PlayerGui): Gui
 		Name = "Background",
 		DisplayOrder = 0,
 		ResetOnSpawn = false,
-	}, {
-		create("Frame", {
-			Name = "Fill",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Theme.Colors.Background,
-			BorderSizePixel = 0,
-		}),
-	})
+	}, { Clay.sky("Fill") })
 	background.IgnoreGuiInset = true
 	background.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 
@@ -87,8 +124,22 @@ function Gui.create(playerGui: PlayerGui): Gui
 		Parent = boardArea,
 	})
 	local trayArea = area("TrayArea", 3)
+	local opponentArea = area("OpponentArea", 2)
+	opponentArea.Visible = false
+	local bubbleArea = area("BubbleArea", 2)
 	local trayLayout = listLayout("Layout", spacing.TrayGap)
 	trayLayout.Parent = trayArea
+	local hint = create("TextLabel", {
+		Name = "Hint",
+		LayoutOrder = 4,
+		BackgroundTransparency = 1,
+		FontFace = Theme.Fonts.Body,
+		TextScaled = true,
+		TextColor3 = Theme.Colors.TextMuted,
+		Text = "",
+	}, {
+		create("UITextSizeConstraint", { MinTextSize = Theme.TextSize.HintMin, MaxTextSize = Theme.TextSize.HintMax }),
+	})
 	local sideColumn = area("SideColumn", 2)
 	listLayout("Layout", spacing.Gap).Parent = sideColumn
 	local rootLayout = listLayout("Layout", spacing.Gap)
@@ -107,6 +158,7 @@ function Gui.create(playerGui: PlayerGui): Gui
 		hudArea,
 		boardArea,
 		trayArea,
+		hint,
 		sideColumn,
 	})
 	local dragLayer = create("Frame", {
@@ -134,6 +186,20 @@ function Gui.create(playerGui: PlayerGui): Gui
 	overlayBackdrop.IgnoreGuiInset = true
 	overlayBackdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 
+	-- Under the menu and the panels (their dimmers reach over the top bar).
+	local cheerLayer = create("Frame", {
+		Name = "Layer",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+	})
+	local cheers = create("ScreenGui", {
+		Name = "Cheers",
+		DisplayOrder = 1,
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
+	}, { cheerLayer })
+
 	local overlay = create("ScreenGui", {
 		Name = "Overlay",
 		DisplayOrder = 3,
@@ -145,26 +211,69 @@ function Gui.create(playerGui: PlayerGui): Gui
 	})
 
 	local mode: LayoutMode = "Portrait"
+	local variant: Variant = "normal"
 	local slotSize = PORTRAIT.slot
 	local listeners: { (mode: LayoutMode) -> () } = {}
 
 	local function applyLayout()
 		local size = root.AbsoluteSize
 		mode = if size.Y > 0 and size.X / size.Y >= LANDSCAPE_MIN_RATIO then "Landscape" else "Portrait"
+		bubbleArea.Parent = nil -- the tutorial branches put it back
 		if mode == "Portrait" then
+			local tutorial = variant == "tutorial"
+			local sizes = if tutorial then PORTRAIT_TUTORIAL else PORTRAIT
 			rootLayout.FillDirection = Enum.FillDirection.Vertical
 			sideColumn.Visible = false
-			hudArea.Parent, hudArea.LayoutOrder, hudArea.Size = root, 1, PORTRAIT.hud
-			boardArea.LayoutOrder, boardArea.Size = 2, PORTRAIT.board
-			trayArea.Parent, trayArea.LayoutOrder, trayArea.Size = root, 3, PORTRAIT.tray
+			hudArea.Parent, hudArea.LayoutOrder, hudArea.Size = root, 1, sizes.hud
+			boardArea.LayoutOrder, boardArea.Size = 2, sizes.board
+			if tutorial then
+				bubbleArea.Parent, bubbleArea.LayoutOrder, bubbleArea.Size = root, 3, PORTRAIT_TUTORIAL.bubble
+			end
+			trayArea.Parent, trayArea.LayoutOrder, trayArea.Size = root, 4, sizes.tray
+			hint.Parent, hint.LayoutOrder, hint.Size = root, 5, sizes.hint
 			trayLayout.FillDirection = Enum.FillDirection.Horizontal
 			slotSize = PORTRAIT.slot
+			opponentArea.Visible = false
+		elseif variant == "match" then
+			rootLayout.FillDirection = Enum.FillDirection.Horizontal
+			boardArea.LayoutOrder, boardArea.Size = 1, LANDSCAPE.board
+			sideColumn.Visible, sideColumn.Size = true, LANDSCAPE.side
+			hudArea.Parent, hudArea.LayoutOrder, hudArea.Size = sideColumn, 1, LANDSCAPE_MATCH.hud
+			opponentArea.Parent, opponentArea.LayoutOrder, opponentArea.Size = sideColumn, 2, LANDSCAPE_MATCH.opponent
+			opponentArea.Visible = true
+			trayArea.Parent, trayArea.LayoutOrder, trayArea.Size = sideColumn, 3, LANDSCAPE_MATCH.tray
+			hint.Parent, hint.LayoutOrder, hint.Size = sideColumn, 4, LANDSCAPE_MATCH.hint
+			trayLayout.FillDirection = Enum.FillDirection.Horizontal
+			slotSize = LANDSCAPE_MATCH.slot
+		elseif variant == "tutorial" then
+			rootLayout.FillDirection = Enum.FillDirection.Horizontal
+			boardArea.LayoutOrder, boardArea.Size = 1, LANDSCAPE.board
+			sideColumn.Visible, sideColumn.Size = true, LANDSCAPE.side
+			local sizes = LANDSCAPE_TUTORIAL
+			local bubblePixels =
+				math.floor(math.clamp(size.Y * sizes.bubbleShare, sizes.bubbleMinPixels, sizes.bubbleMaxPixels))
+			local roomForHint = size.Y >= sizes.hintMinHeight
+			local hintShare = if roomForHint then sizes.hintShare else 0
+			local gapShare = spacing.Gap.Scale * (if roomForHint then 3 else 2)
+			hudArea.Parent, hudArea.LayoutOrder = sideColumn, 1
+			hudArea.Size = UDim2.new(1, 0, 0, sizes.hudPixels)
+			opponentArea.Visible = false
+			bubbleArea.Parent, bubbleArea.LayoutOrder = sideColumn, 2
+			bubbleArea.Size = UDim2.new(1, 0, 0, bubblePixels)
+			trayArea.Parent, trayArea.LayoutOrder = sideColumn, 3
+			trayArea.Size = UDim2.new(1, 0, 1 - hintShare - gapShare, -(sizes.hudPixels + bubblePixels))
+			hint.Parent, hint.LayoutOrder = if roomForHint then sideColumn else nil, 4
+			hint.Size = UDim2.fromScale(1, hintShare)
+			trayLayout.FillDirection = Enum.FillDirection.Vertical
+			slotSize = LANDSCAPE.slot
 		else
 			rootLayout.FillDirection = Enum.FillDirection.Horizontal
 			boardArea.LayoutOrder, boardArea.Size = 1, LANDSCAPE.board
 			sideColumn.Visible, sideColumn.Size = true, LANDSCAPE.side
 			hudArea.Parent, hudArea.LayoutOrder, hudArea.Size = sideColumn, 1, LANDSCAPE.hud
+			opponentArea.Visible = false
 			trayArea.Parent, trayArea.LayoutOrder, trayArea.Size = sideColumn, 2, LANDSCAPE.tray
+			hint.Parent, hint.LayoutOrder, hint.Size = sideColumn, 3, LANDSCAPE.hint
 			trayLayout.FillDirection = Enum.FillDirection.Vertical
 			slotSize = LANDSCAPE.slot
 		end
@@ -190,6 +299,7 @@ function Gui.create(playerGui: PlayerGui): Gui
 
 	background.Parent = playerGui
 	gameGui.Parent = playerGui
+	cheers.Parent = playerGui
 	overlayBackdrop.Parent = playerGui
 	overlay.Parent = playerGui
 	applyLayout()
@@ -198,11 +308,24 @@ function Gui.create(playerGui: PlayerGui): Gui
 		hudArea = hudArea,
 		boardArea = boardArea,
 		trayArea = trayArea,
+		opponentArea = opponentArea,
+		bubbleArea = bubbleArea,
 		dragLayer = dragLayer,
+		cheerLayer = cheerLayer,
+		hint = hint,
 		overlay = overlay,
 		overlayBackdrop = overlayBackdrop,
 		getMode = function(): LayoutMode
 			return mode
+		end,
+		getVariant = function(): Variant
+			return variant
+		end,
+		setVariant = function(newVariant: Variant)
+			if variant ~= newVariant then
+				variant = newVariant
+				applyLayout()
+			end
 		end,
 		onLayoutChanged = function(callback: (mode: LayoutMode) -> ())
 			table.insert(listeners, callback)
@@ -212,8 +335,11 @@ function Gui.create(playerGui: PlayerGui): Gui
 				connection:Disconnect()
 			end
 			table.clear(listeners)
+			bubbleArea:Destroy() -- these two are not always in the tree
+			hint:Destroy()
 			background:Destroy()
 			gameGui:Destroy()
+			cheers:Destroy()
 			overlayBackdrop:Destroy()
 			overlay:Destroy()
 		end,

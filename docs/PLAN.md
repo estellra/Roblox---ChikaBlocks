@@ -1,12 +1,12 @@
 # Kế hoạch build game: ChikaBlock
 
-> Dựa trên tài liệu thiết kế "Chikawa Blast". Tên game chính thức chưa chốt (xem [Câu hỏi còn mở](#câu-hỏi-còn-mở)).
+> Dựa trên tài liệu thiết kế "Chikawa Blast". Tên game: **ChikaBlocks** (đổi từ ChiikaBlocks theo mockup Figma ở M10).
 
 ## 1. Các quyết định đã chốt
 
 | Chủ đề | Quyết định |
 |---|---|
-| Bản quyền | **Không** dùng nhân vật hay tên Chiikawa. Tự thiết kế linh vật riêng theo phong cách cute, pastel, tròn trịa. Tên game không chứa "Chikawa". |
+| Bản quyền | **Không** dùng nhân vật Chiikawa. Tự thiết kế linh vật riêng theo phong cách cute, pastel, tròn trịa. Tên game là **ChikaBlocks** (theo mockup Figma, sau khi M9 dùng tạm ChiikaBlocks; tên trên logo mockup ghi là "working title"). Lưu ý: tên này vẫn gần "Chiikawa", nên còn rủi ro bản quyền/thương hiệu khi publish và kiếm tiền; xem lại trước khi publish. |
 | Workflow code | **Rojo + git**. Code nằm trong repo này, sync sang Studio. |
 | Lobby | **Chỉ có menu UI**. Vào game là thấy menu, bấm Play là chơi ngay. Không có sảnh 3D. |
 | Sinh block | **Công bằng, độ khó tăng dần**. Bộ khối mới luôn có ít nhất 1 khối đặt được. Không ngầm gài để người chơi thua. |
@@ -59,7 +59,7 @@ ChikaBlock/
 
 ### Khối
 - Bộ hình gồm: 1x1, thanh 2–5 ô (ngang và dọc), vuông 2x2 và 3x3, chữ L nhỏ (3 ô) và L lớn (5 ô) theo 4 hướng, chữ L 4 ô và bản lật, T, S/Z.
-- Không xoay được. Mỗi hướng xoay được tính là một khối riêng trong bộ hình.
+- Mỗi hướng xoay là một khối riêng trong bộ hình. Từ M15 người chơi xoay được khối trong khay (mỗi ván 1 lượt miễn phí, mua thêm bằng Robux); khối đối xứng không xoay được.
 
 ### Thuật toán sinh khối
 - Chọn ngẫu nhiên theo trọng số, dùng seed (`Random.new(seed)`).
@@ -85,7 +85,7 @@ ChikaBlock/
 |---|---|
 | PC | Giữ chuột lên khối để nhặt, kéo, thả để đặt. Có ghost preview và highlight các hàng sắp xóa. |
 | Mobile | Kéo thả bằng ngón tay. Khối hiện lệch lên trên ngón tay để không bị che. |
-| Gamepad | LB/RB chọn khối, D-pad hoặc cần trái di chuyển theo từng ô, A đặt, B hủy, Y xoay (khi có lượt xoay). |
+| Gamepad | LB/RB chọn khối, D-pad hoặc cần trái di chuyển theo từng ô, A đặt, B hủy, Y xoay (khi có lượt xoay). Bàn phím: R xoay ô đang chọn. Chuột và cảm ứng: nút xoay ở góc ô khay. |
 
 ### Hướng dẫn (yêu cầu: hiểu cách chơi trong 15 giây)
 - Lần chơi đầu dùng một seed cố định: nước đầu tiên chắc chắn xóa được một hàng.
@@ -107,21 +107,25 @@ Kế hoạch chi tiết: [PHASE1.md](PHASE1.md)
 - **Xong khi:** chơi được trọn một ván trong Studio, logic pass toàn bộ test. ✅ Hoàn thành (kết quả từng mốc trong [PHASE1.md](PHASE1.md)).
 
 ### Giai đoạn 2: MVP (đủ để publish)
-- [ ] Server validate nước đi và tính điểm (như mục 2).
-- [ ] Lưu highscore bằng ProfileStore.
-- [ ] Hồi sinh bằng Developer Product, xử lý `ProcessReceipt` an toàn khi bị gọi lặp.
-- [ ] UI theme pastel, menu chính, màn Game Over, popup linh vật, SFX và VFX cơ bản.
-- [ ] Tutorial lần đầu chơi. Hỗ trợ gamepad.
+- [x] Server validate nước đi và tính điểm (như mục 2). Chi tiết: [PHASE2.md](PHASE2.md).
+- [x] Lưu highscore bằng ProfileStore.
+- [x] Hồi sinh bằng Developer Product, xử lý `ProcessReceipt` an toàn khi bị gọi lặp (M8: 3 mức giá 10 / 15 / 25 R$, không giới hạn số lần).
+- [x] UI theme pastel, menu chính, màn Game Over, popup linh vật (M10, theo mockup Figma). SFX và nhạc để các giai đoạn sau.
+- [x] Tutorial lần đầu chơi. Hỗ trợ gamepad và bàn phím (M9).
 - **Xong khi:** đạt ≥95% số lần test không lỗi, người mới hiểu cách chơi trong 15 giây, kéo thả không thấy trễ.
-- → Publish bản test (friends/private) rồi public.
+- → Publish bản test (friends/private) rồi public. ✅ Đã publish; đã thử trên PC. Còn thử điện thoại, tay cầm, mua thật và người mới (M11, [QA.md](QA.md)).
 
 ### Giai đoạn 3: Giữ chân người chơi và kiếm tiền
-- [ ] Level/EXP sau mỗi ván và quà theo mốc highscore.
-- [ ] Leaderboard: Highscore, Level, Robux đã donate.
-- [ ] Donate bằng nhiều Developer Product với các mức khác nhau.
-- [ ] Xoay khối: 1 lần miễn phí mỗi ván, mua thêm bằng Robux.
+Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
+
+- [x] Level/EXP sau mỗi ván và quà theo mốc highscore và mốc level (danh hiệu, badge; cosmetic từ GĐ4). (M13; badge chờ ID)
+- [x] Leaderboard: Highscore, Level, Robux đã donate. (M14: Highscore và Level, toàn thời gian và theo tuần; M16: bảng Supporters riêng.)
+- [x] Donate bằng nhiều Developer Product với các mức khác nhau. (M16: 9 mức từ 5 đến 2.500 R$, bảng Supporters.)
+- [x] Xoay khối: 1 lần miễn phí mỗi ván, mua thêm bằng Robux. (M15: gói 5 lượt, 25 R$, lượt mua được giữ cho các ván sau.)
 - [ ] Rewarded video ad: xem quảng cáo đổi 1 lần hồi sinh hoặc 1 lần xoay.
-- [ ] AnalyticsService: theo dõi funnel tutorial, lần xóa hàng đầu tiên, game over, mua hồi sinh.
+- [x] AnalyticsService: theo dõi funnel tutorial, lần xóa hàng đầu tiên, game over, mua hồi sinh. (M12: funnel và số liệu ván; funnel `ReviveOffer`, `RotationOffer`, `DonateOffer` làm cùng M8, M15, M16. Số liệu thật chỉ có trên dashboard sau khi publish.)
+- [x] Dọn dẹp sau publish (M18, đã thử trong Studio trên PC; còn điện thoại dọc, tay cầm, script xóa với API thật): hiệu ứng chờ bộ khối mới, nút xoay đủ cỡ chạm trên điện thoại ngang, xoay khối khi đang kéo, công cụ xóa dữ liệu người chơi theo yêu cầu. Chi tiết: [PHASE3.md](PHASE3.md).
+- [ ] Hoãn lại (theo bạn): badge (chờ tạo ID), SFX và nhạc, Rewarded video ad, toàn bộ GĐ4 Cosmetic.
 
 ### Giai đoạn 4: Cosmetic
 - [ ] Theme cho bảng chơi, skin cho khối, gói VFX và SFX khi combo.
@@ -130,12 +134,16 @@ Kế hoạch chi tiết: [PHASE1.md](PHASE1.md)
 - [ ] Vật phẩm limited theo sự kiện.
 
 ### Giai đoạn 5: Coop 2 người
-- [ ] Hai người dùng chung một bảng, mỗi người 2 khối. Chỉ khi cả hai đặt hết thì mới sinh bộ khối tiếp theo.
-- [ ] Server giữ trạng thái chung. Mời bạn trong cùng server.
-- [ ] Leaderboard riêng cho Coop.
+Kế hoạch chi tiết (đã duyệt): [PHASE5.md](PHASE5.md)
+
+- [ ] Hai người dùng chung một bảng, mỗi người 2 khối, đặt tự do cùng lúc. Chỉ khi cả hai đặt hết thì mới sinh bộ khối tiếp theo.
+- [ ] Server giữ trạng thái chung. Mời bạn trong cùng server. Một người rời thì người kia chơi tiếp, điểm Coop chốt tại lúc đó.
+- [ ] Leaderboard riêng cho Coop, xếp theo cặp.
 
 ### Giai đoạn 6: PVP Ranked
-- [ ] Chốt luật PVP (xem câu hỏi mở).
+Kế hoạch chi tiết (đã duyệt): [PHASE6.md](PHASE6.md)
+
+- [x] Chốt luật PVP: đua điểm 3 phút, cùng nguồn khối, kèm hàng rác đẩy từ đáy, trái hoặc phải (quyết định BB đến BF trong [PHASE6.md](PHASE6.md)).
 - [ ] Hệ thống ELO, matchmaking (trong server, hoặc liên server bằng MemoryStore và reserved server).
 - [ ] Leaderboard rank và quà theo mùa.
 
@@ -152,10 +160,10 @@ Kế hoạch chi tiết: [PHASE1.md](PHASE1.md)
 
 Các câu hỏi này không chặn Giai đoạn 0–1, nhưng cần trả lời trước khi tới giai đoạn tương ứng:
 
-1. **Tên game mới và linh vật** (trước GĐ2): tên là gì, linh vật trông thế nào, ai vẽ asset 2D?
-2. **Ngôn ngữ UI** (trước GĐ2): đề xuất tiếng Anh mặc định, thêm tiếng Việt qua LocalizationTable.
+1. **Linh vật** (trước M10): linh vật trông thế nào, ai vẽ asset 2D? Tên game đã chốt là ChikaBlocks.
+2. **Ngôn ngữ UI:** đã chốt tiếng Anh (M9). Có thể thêm tiếng Việt qua LocalizationTable sau.
 3. **Giá Robux** (trước GĐ2–3): hồi sinh lần 1 và lần 2, xoay khối, các mức donate.
 4. **Publish dưới tài khoản cá nhân hay Group?** (trước GĐ2): nếu 2 người chia doanh thu thì nên dùng Group.
-5. **Quà theo mốc highscore** (trước GĐ3): là cosmetic, danh hiệu hay gì khác?
-6. **Luật PVP** (trước GĐ6): cùng seed và đua điểm trong 2–3 phút, hay xóa hàng để "tấn công" đẩy khối rác sang bảng đối thủ?
+5. **Quà theo mốc:** đã chốt. Mốc highscore và mốc level đều tặng danh hiệu kèm badge; thêm cosmetic từ GĐ4 (xem quyết định W trong [PHASE3.md](PHASE3.md)).
+6. **Luật PVP:** đã chốt khi lên plan GĐ6. Lai giữa hai hướng: đua điểm 3 phút với cùng nguồn khối, xóa nhiều hàng thì đẩy hàng rác sang bảng đối thủ (xem [PHASE6.md](PHASE6.md)). GĐ5 đã dựng sẵn phần dùng chung (lời mời và phòng 2 người).
 7. **Lore** (tùy chọn): viết một câu chuyện ngắn cho linh vật mới.
