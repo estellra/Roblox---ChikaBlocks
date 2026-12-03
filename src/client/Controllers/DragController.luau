@@ -381,6 +381,12 @@ local function beginPointerDrag(slot: number, input: InputObject)
 		return
 	end
 	lastInputType = inputType
+	-- A release can go missing (a touch let go off the screen or while the window loses focus), leaving a pointer drag
+	-- nothing will end: a new press takes over. Keyboard and gamepad drags have no connections and are left alone.
+	local stuck = drag
+	if stuck and #stuck.connections > 0 and input.UserInputState == Enum.UserInputState.Begin then
+		DragController.cancel()
+	end
 	if not DragController.pick(slot, isTouch) then
 		return
 	end
