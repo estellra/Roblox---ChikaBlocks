@@ -1,0 +1,114 @@
+{
+ "tile": 320,
+ "faceScale": 1.25,
+ "colors": [
+  {
+   "color": 1,
+   "name": "ginger",
+   "offset": [
+    0,
+    0
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 2,
+   "name": "blue",
+   "offset": [
+    336,
+    0
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 3,
+   "name": "siamese",
+   "offset": [
+    672,
+    0
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 4,
+   "name": "green",
+   "offset": [
+    0,
+    336
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 5,
+   "name": "pink",
+   "offset": [
+    336,
+    336
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 6,
+   "name": "purple",
+   "offset": [
+    672,
+    336
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 7,
+   "name": "grey",
+   "offset": [
+    0,
+    672
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 8,
+   "name": "black",
+   "offset": [
+    336,
+    672
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 9,
+   "name": "sleepy",
+   "offset": [
+    672,
+    672
+   ],
+   "size": [
+    320,
+    320
+   ]
+  }
+ ]
+}
