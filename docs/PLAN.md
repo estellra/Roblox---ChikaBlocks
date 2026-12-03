@@ -125,10 +125,13 @@ Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
 - [ ] Rewarded video ad: xem quảng cáo đổi 1 lần hồi sinh hoặc 1 lần xoay.
 - [x] AnalyticsService: theo dõi funnel tutorial, lần xóa hàng đầu tiên, game over, mua hồi sinh. (M12: funnel và số liệu ván; funnel `ReviveOffer`, `RotationOffer`, `DonateOffer` làm cùng M8, M15, M16. Số liệu thật chỉ có trên dashboard sau khi publish.)
 - [x] Dọn dẹp sau publish (M18, đã thử trong Studio trên PC; còn điện thoại dọc, tay cầm, script xóa với API thật): hiệu ứng chờ bộ khối mới, nút xoay đủ cỡ chạm trên điện thoại ngang, xoay khối khi đang kéo, công cụ xóa dữ liệu người chơi theo yêu cầu. Chi tiết: [PHASE3.md](PHASE3.md).
-- [ ] Hoãn lại (theo bạn): badge (chờ tạo ID), SFX và nhạc, Rewarded video ad, toàn bộ GĐ4 Cosmetic.
+- [ ] Hoãn lại (theo bạn): badge (chờ tạo ID), SFX và nhạc, Rewarded video ad, GĐ4 Cosmetic (đã làm riêng skin cho khối, xem dưới).
 
 ### Giai đoạn 4: Cosmetic
-- [ ] Theme cho bảng chơi, skin cho khối, gói VFX và SFX khi combo.
+Kế hoạch và kết quả: [PHASE4.md](PHASE4.md)
+
+- [x] Skin cho khối: "Mèo Khối" (miễn phí) và tủ đồ trong menu. Còn lượt thử hai tài khoản và thiết bị thật sau khi publish.
+- [ ] Theme cho bảng chơi, gói VFX và SFX khi combo.
 - [ ] Cửa hàng cosmetic.
 - [ ] Crate (nếu làm): bắt buộc công bố tỉ lệ rơi, kiểm tra `PolicyService` vì vật phẩm ngẫu nhiên trả phí bị cấm ở một số quốc gia.
 - [ ] Vật phẩm limited theo sự kiện.
