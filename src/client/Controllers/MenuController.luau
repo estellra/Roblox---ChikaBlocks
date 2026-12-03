@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local CoopController = require("./CoopController")
+local CosmeticController = require("./CosmeticController")
 local GameController = require("./GameController")
 local LeaderboardController = require("./LeaderboardController")
 local MenuView = require("../Views/MenuView")
@@ -54,6 +55,7 @@ function MenuController.leaveForGame()
 	leaving = true
 	LeaderboardController.close()
 	SupportController.close()
+	CosmeticController.close()
 	CoopController.dismiss()
 	QueueController.dismiss()
 	leaving = false
@@ -70,6 +72,12 @@ end
 function MenuController.openSupport()
 	MenuController.hide()
 	SupportController.open(MenuController.show)
+end
+
+-- Swaps the menu for the wardrobe; going back brings the menu back.
+function MenuController.openWardrobe()
+	MenuController.hide()
+	CosmeticController.open(MenuController.show)
 end
 
 -- Swaps the menu for the Co-op screen; going back brings the menu back. A player who hasn't had the Co-op tutorial
@@ -99,12 +107,13 @@ local function pressRanked()
 	end
 end
 
--- True on the menu, on screens opened from it (the leaderboard, the Support, Co-op and queue screens) and while the
--- Co-op tutorial popup is up.
+-- True on the menu, on screens opened from it (the leaderboard, the Support, wardrobe, Co-op and queue screens) and
+-- while the Co-op tutorial popup is up.
 function MenuController.isOpen(): boolean
 	return (menu ~= nil and menu:isOpen())
 		or LeaderboardController.isOpen()
 		or SupportController.isOpen()
+		or CosmeticController.isOpen()
 		or CoopController.isOpen()
 		or CoopController.isPrompting()
 		or QueueController.isOpen()
@@ -123,7 +132,8 @@ function MenuController.start(_self: any)
 		end,
 		MenuController.openSupport,
 		MenuController.openCoop,
-		pressRanked
+		pressRanked,
+		MenuController.openWardrobe
 	)
 	-- A locked Ranked (level too low) still offers the PVP tutorial, which needs no level; then says why it is locked.
 	view:setRankedLockedHandler(function(showNote: () -> ())

@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local GameSession = require(ReplicatedStorage.Shared.GameSession)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
@@ -79,6 +80,7 @@ export type Profile = {
 		season: string,
 		seasonGames: number,
 	}?,
+	cosmetics: Cosmetics.Wardrobe,
 }
 export type RunRewards = Hud.RunRewards
 

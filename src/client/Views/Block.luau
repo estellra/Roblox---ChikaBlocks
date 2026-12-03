@@ -1,7 +1,11 @@
 --!strict
--- The look of one block, as in the mockups: a pastel fill, an edge in a darker tone of the same color and a
--- small white shine in the top left corner. Empty board cells are plain (no edge, no shine).
+-- The look of one block. In the classic skin, as in the mockups: a pastel fill, an edge in a darker tone of the same
+-- color and a small white shine in the top left corner. In an image skin (see Cosmetics/BlockSkins) the frame is
+-- see-through and a face image, a bit bigger than the block, stands in for all three. Empty board cells are plain.
 -- Callers create the Frame (with its size and corners); decorate() adds the parts, paint() colors them.
+local TweenService = game:GetService("TweenService")
+
+local BlockSkins = require("../Cosmetics/BlockSkins")
 local Theme = require("./Theme")
 local create = require("./Create")
 
@@ -9,6 +13,28 @@ local SHINE_TRANSPARENCY = 0.4
 local EDGE_THICKNESS = 2
 
 local Block = {}
+
+local function parts(block: Frame): (UIStroke, Frame, ImageLabel)
+	return block:FindFirstChild("Edge") :: UIStroke,
+		block:FindFirstChild("Shine") :: Frame,
+		block:FindFirstChild("Face") :: ImageLabel
+end
+
+-- The image skin this block is drawn in: its own (an opponent's), or the local player's. Nil for classic.
+local function imageSkin(block: Frame): BlockSkins.ImageSkin?
+	local skin = block:GetAttribute("Skin") :: string?
+	return BlockSkins.images[skin or BlockSkins.equipped]
+end
+
+-- Applies the block's fade to whatever it shows now.
+local function applyFade(block: Frame)
+	local transparency = (block:GetAttribute("Fade") :: number?) or 0
+	local edge, shine, face = parts(block)
+	block.BackgroundTransparency = if face.Visible then 1 else transparency
+	edge.Transparency = transparency
+	shine.BackgroundTransparency = math.max(SHINE_TRANSPARENCY, transparency)
+	face.ImageTransparency = transparency
+end
 
 function Block.decorate(block: Frame)
 	create("UIStroke", {
@@ -29,31 +55,80 @@ function Block.decorate(block: Frame)
 		Visible = false,
 		Parent = block,
 	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	create("ImageLabel", {
+		Name = "Face",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = block,
+	})
 end
 
--- Colors the block as piece color `color` (1..Config.COLOR_COUNT), or as an empty cell for 0.
-function Block.paint(block: Frame, color: number)
-	local edge = block:FindFirstChild("Edge") :: UIStroke
-	local shine = block:FindFirstChild("Shine") :: Frame
-	if color == 0 then
+-- Colors the block as piece color `color` (1..Config.COLOR_COUNT, or PVP garbage), or as an empty cell for 0.
+-- `skin` draws it in someone else's block skin; without it the local player's is used.
+function Block.paint(block: Frame, color: number, skin: string?)
+	block:SetAttribute("Color", color) -- for repaint() and accent()
+	block:SetAttribute("Skin", skin)
+	local edge, shine, face = parts(block)
+	local art = if color ~= 0 then imageSkin(block) else nil
+	face.Visible = art ~= nil
+	edge.Enabled = color ~= 0 and art == nil
+	shine.Visible = edge.Enabled
+	if art then
+		local offset = art.offsets[color]
+		face.Image = art.image
+		face.ImageRectOffset = Vector2.new(offset[1], offset[2])
+		face.ImageRectSize = Vector2.new(art.tile, art.tile)
+		face.Size = UDim2.fromScale(art.faceScale, art.faceScale)
+	elseif color == 0 then
 		block.BackgroundColor3 = Theme.Colors.CellEmpty
-		edge.Enabled = false
-		shine.Visible = false
-		return
+	else
+		block.BackgroundColor3 = Theme.Colors.Pieces[color]
+		edge.Color = Theme.Colors.PieceOutlines[color]
 	end
-	block.BackgroundColor3 = Theme.Colors.Pieces[color]
-	edge.Color = Theme.Colors.PieceOutlines[color]
-	edge.Enabled = true
-	shine.Visible = true
+	applyFade(block)
 end
 
--- Fades the whole block (fill, edge and shine); 0 is solid, 1 invisible.
+-- Repaints every block already painted under `root`, after the local player's skin changed.
+function Block.repaint(root: Instance)
+	for _, child in root:GetDescendants() do
+		local color = child:GetAttribute("Color")
+		if child:IsA("Frame") and typeof(color) == "number" then
+			Block.paint(child, color, child:GetAttribute("Skin") :: string?)
+		end
+	end
+end
+
+-- Fades the whole block (fill, edge, shine and face); 0 is solid, 1 invisible.
 function Block.setTransparency(block: Frame, transparency: number)
-	block.BackgroundTransparency = transparency
-	local edge = block:FindFirstChild("Edge") :: UIStroke
-	local shine = block:FindFirstChild("Shine") :: Frame
-	edge.Transparency = transparency
-	shine.BackgroundTransparency = math.max(SHINE_TRANSPARENCY, transparency)
+	block:SetAttribute("Fade", transparency)
+	applyFade(block)
+end
+
+-- Turns a painted block white as it goes (a cleared cell).
+function Block.flash(block: Frame, info: TweenInfo)
+	local edge, _, face = parts(block)
+	if face.Visible then
+		block.BackgroundColor3 = Color3.new(1, 1, 1) -- still see-through; the tween brings it in
+	end
+	TweenService:Create(block, info, { BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0 }):Play()
+	TweenService:Create(edge, info, { Transparency = 1 }):Play()
+	TweenService:Create(face, info, { ImageTransparency = 1 }):Play()
+end
+
+-- Outlines a filled block in `color`, `thickness` wide, then settles back to its normal edge over `info`.
+function Block.accent(block: Frame, color: Color3, thickness: number, info: TweenInfo)
+	local edge = parts(block)
+	local value = block:GetAttribute("Color") :: number
+	local art = imageSkin(block)
+	edge.Color, edge.Thickness = color, thickness
+	edge.Enabled, edge.Transparency = true, 0
+	TweenService:Create(edge, info, {
+		Color = if art then Color3.fromHex(art.outlines[value]) else Theme.Colors.PieceOutlines[value],
+		Thickness = EDGE_THICKNESS,
+		Transparency = if art then 1 else 0, -- an image skin has no edge of its own
+	}):Play()
 end
 
 return Block

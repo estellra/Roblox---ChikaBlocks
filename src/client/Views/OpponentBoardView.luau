@@ -3,6 +3,7 @@
 -- match, their board in small with its colors (garbage grey), and their IN column, the garbage lines waiting for them
 -- as plain grey squares (their sides are only shown to the player they are coming for). It only draws what
 -- PvpRunController hands it from Net.PvpOpponentBoard (see PvpBoardCodec); it never knows the opponent's tray.
+-- The blocks are in the opponent's block skin (setSkin), not the local player's.
 -- While its area's "Split" attribute is set (a phone, see Gui) the name and score get a bar of their own above the
 -- board's card.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,6 +35,7 @@ export type OpponentBoardView = typeof(setmetatable(
 		scoreLabel: TextLabel,
 		blocks: { Frame },
 		shown: { number },
+		skin: string, -- the opponent's block skin id
 		queue: { Frame }, -- bottom first
 		splitConnection: RBXScriptConnection,
 	},
@@ -263,6 +265,7 @@ function OpponentBoardView.new(parent: GuiObject): OpponentBoardView
 		scoreLabel = scoreLabel,
 		blocks = blocks,
 		shown = table.create(SIZE * SIZE, 0),
+		skin = "classic",
 		queue = queue,
 	}, OpponentBoardView)
 end
@@ -272,11 +275,19 @@ function OpponentBoardView.setName(self: OpponentBoardView, name: string)
 	self.nameLabel.Text = name
 end
 
+--- The block skin the opponent wears.
+function OpponentBoardView.setSkin(self: OpponentBoardView, skin: string)
+	self.skin = skin
+	for index, block in self.blocks do
+		Block.paint(block, self.shown[index], skin)
+	end
+end
+
 --- Draws the opponent's board, score and how many garbage lines wait for them (a PvpBoardCodec.View).
 function OpponentBoardView.render(self: OpponentBoardView, view: { cells: { number }, score: number, pending: number })
 	for index, value in view.cells do
 		if self.shown[index] ~= value and self.blocks[index] then
-			Block.paint(self.blocks[index], value)
+			Block.paint(self.blocks[index], value, self.skin)
 			self.shown[index] = value
 		end
 	end

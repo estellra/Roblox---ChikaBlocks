@@ -7,6 +7,7 @@
 --           dragstats | dragpoint <slot> <x> <y> [touch] | pointer
 --           play [normal|tutorial] (leaves the menu like the Play button) | flow (menu, run mode, hints, keys)
 --           leaderboard [open|close] (opens it from the menu and lists what it shows)
+--           wardrobe [open|close|equip <id>] (the wardrobe screen; equip wears a block skin as its button does)
 --           playdrag <moves> (plays through the drag intents) | stats (leak checks)
 --           touchdrop <slot> <x> <y> (drops through the touch path, reports where the finger had to be)
 --           dragturn <slot> [times] (holds a piece over the board and turns it) | waitfx (the tray's waiting effect)
@@ -46,6 +47,8 @@ local DragController = require("./DragController")
 local DragMath = require("../Util/DragMath")
 local GameController = require("./GameController")
 local GamepadController = require("./GamepadController")
+local CosmeticController = require("./CosmeticController")
+local Net = require(ReplicatedStorage.Shared.Net)
 local LeaderboardController = require("./LeaderboardController")
 local SupportController = require("./SupportController")
 local MenuController = require("./MenuController")
@@ -318,6 +321,18 @@ local function handle(rng: Random, command: string, ...: any): string
 			LeaderboardController.close()
 		end
 		return `open={LeaderboardController.isOpen()} menuOpen={MenuController.isOpen()}\n{LeaderboardController.describe()}`
+	elseif command == "wardrobe" then
+		local action, id = ...
+		if action == "open" then
+			MenuController.openWardrobe()
+		elseif action == "close" then
+			CosmeticController.close()
+		elseif action == "equip" then
+			Net.EquipCosmetic:FireServer("BlockSkin", id)
+			task.wait(1) -- the server's answer
+		end
+		local worn = Players.LocalPlayer:GetAttribute("BlockSkin")
+		return `open={CosmeticController.isOpen()} menuOpen={MenuController.isOpen()} worn={worn}`
 	elseif command == "support" then
 		local action = ...
 		if action == "open" then

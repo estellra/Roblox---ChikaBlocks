@@ -543,6 +543,9 @@ local function enter(state: any)
 	end
 	if opponentView then
 		opponentView:setName(opponentName())
+		local opponent = Players:GetPlayerByUserId((info :: MatchInfo).userIds[opponentSeat(run)] or 0)
+		local skin = if opponent then opponent:GetAttribute("BlockSkin") else nil
+		opponentView:setSkin(if typeof(skin) == "string" then skin else "classic") -- a bot has no attribute
 		opponentView:reset()
 		if typeof(state.opponent) == "table" then
 			opponentView:render(state.opponent)

@@ -363,8 +363,7 @@ function BoardView.playMoveEffects(self: BoardView, result: GameSession.PlaceRes
 			TweenInfo.new(Theme.Motion.Clear, Enum.EasingStyle.Back, Enum.EasingDirection.In, 0, false, delay)
 		local fadeInfo =
 			TweenInfo.new(Theme.Motion.Clear, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, delay)
-		TweenService:Create(block, fadeInfo, { BackgroundColor3 = Color3.new(1, 1, 1) }):Play()
-		TweenService:Create(block:FindFirstChild("Edge") :: UIStroke, fadeInfo, { Transparency = 1 }):Play()
+		Block.flash(block, fadeInfo)
 		local shrink = TweenService:Create(scale, shrinkInfo, { Scale = 0 })
 		shrink.Completed:Once(function()
 			cell:Destroy()
@@ -398,12 +397,8 @@ function BoardView.accent(self: BoardView, result: GameSession.PlaceResult, colo
 		local index = Board.index(result.x + cell.x, result.y + cell.y)
 		local value = self.shown[index]
 		if value ~= 0 and value ~= nil then
-			local edge = self.blocks[index]:FindFirstChild("Edge") :: UIStroke
-			local thickness = edge.Thickness
-			edge.Color = color
-			edge.Thickness = ACCENT_THICKNESS
 			local info = TweenInfo.new(Theme.Motion.Accent, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			TweenService:Create(edge, info, { Color = Theme.Colors.PieceOutlines[value], Thickness = thickness }):Play()
+			Block.accent(self.blocks[index], color, ACCENT_THICKNESS, info)
 		end
 	end
 end

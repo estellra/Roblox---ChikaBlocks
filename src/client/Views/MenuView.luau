@@ -1,6 +1,6 @@
 --!strict
 -- Main menu, as in the mockups: the two-line logo and the mascot, a Best pill and a level pill, Play and
--- Leaderboard (with Co-op beside it when that is on), a Tutorial button, a small Support us button in
+-- Leaderboard (with the wardrobe, "Tủ đồ", beside it), Ranked and Co-op when those are on, a Tutorial button, a small Support us button in
 -- the other top corner, and blocks floating on the sky behind. Landscape puts the logo
 -- and mascot beside the buttons; portrait stacks them.
 -- Play works by click/tap, Enter or Space, and the gamepad A button (Play is selected for gamepads).
@@ -56,6 +56,7 @@ export type MenuView = typeof(setmetatable(
 		leaderboardButton: TextButton,
 		coopButton: TextButton,
 		rankedButton: TextButton,
+		wardrobeButton: TextButton,
 		rankedNote: TextLabel, -- why Ranked is locked, shown for a few seconds after pressing it
 		rankedLock: string?,
 		rankedLockedHandler: ((showNote: () -> ()) -> ())?, -- a locked Ranked pressed (see setRankedLockedHandler)
@@ -63,6 +64,7 @@ export type MenuView = typeof(setmetatable(
 		leaderboardRoot: Frame,
 		coopRoot: Frame,
 		rankedRoot: Frame,
+		wardrobeRoot: Frame,
 		modeRow: Frame,
 		secondaryRow: Frame,
 		showRanked: boolean,
@@ -118,7 +120,8 @@ function MenuView.new(
 	onHowToPlay: () -> (),
 	onSupport: () -> (),
 	onCoop: () -> (),
-	onRanked: (() -> ())?
+	onRanked: (() -> ())?,
+	onWardrobe: () -> ()
 ): MenuView
 	local colors, fonts = Theme.Colors, Theme.Fonts
 	local lip = Theme.Spacing.ButtonLip
@@ -206,7 +209,7 @@ function MenuView.new(
 		textSize = 30,
 	})
 	-- Ranked (gold) and Co-op side by side once they are on (see setModes), and Leaderboard on its own row under them
-	-- (mockup 06-menu-ranked-button). The text shrinks to fit a half-width button.
+	-- (mockup 06-menu-ranked-button). The wardrobe shares Leaderboard's row. The text shrinks to fit a half-width button.
 	local function secondaryButton(name: string, label: string, order: number, style: Clay.ButtonStyle?): Frame
 		local root = Clay.button({
 			name = name,
@@ -223,6 +226,8 @@ function MenuView.new(
 	local leaderboardRoot = secondaryButton("Leaderboard", "Leaderboard", 1)
 	local rankedRoot = secondaryButton("Ranked", "Ranked", 1, "reward")
 	local coopRoot = secondaryButton("Coop", "Co-op", 2)
+	local wardrobeRoot = secondaryButton("Wardrobe", "Tủ đồ", 4)
+	Clay.face(wardrobeRoot).FontFace = fonts.Label -- the title font has no Vietnamese letters
 	rankedRoot.Visible = false
 	coopRoot.Visible = false
 	local function row(name: string, order: number, children: { Instance }): Frame
@@ -245,7 +250,7 @@ function MenuView.new(
 	end
 	local modeRow = row("ModeRow", 3, { rankedRoot, coopRoot })
 	modeRow.Visible = false
-	local secondaryRow = row("SecondaryRow", 5, { leaderboardRoot })
+	local secondaryRow = row("SecondaryRow", 5, { leaderboardRoot, wardrobeRoot })
 	local rankedNote = create("TextLabel", {
 		Name = "RankedNote",
 		LayoutOrder = 4,
@@ -349,6 +354,7 @@ function MenuView.new(
 	local coopButton = Clay.face(coopRoot)
 	local rankedButton = Clay.face(rankedRoot)
 	local supportButton = Clay.face(supportRoot)
+	local wardrobeButton = Clay.face(wardrobeRoot)
 	local helpButton = Clay.face(helpRoot)
 	local self = setmetatable({
 		backdrop = backdrop,
@@ -368,6 +374,7 @@ function MenuView.new(
 		leaderboardButton = leaderboardButton,
 		coopButton = coopButton,
 		rankedButton = rankedButton,
+		wardrobeButton = wardrobeButton,
 		rankedNote = rankedNote,
 		rankedLock = nil,
 		rankedLockedHandler = nil,
@@ -375,6 +382,7 @@ function MenuView.new(
 		leaderboardRoot = leaderboardRoot,
 		coopRoot = coopRoot,
 		rankedRoot = rankedRoot,
+		wardrobeRoot = wardrobeRoot,
 		modeRow = modeRow,
 		secondaryRow = secondaryRow,
 		showRanked = false,
@@ -445,6 +453,14 @@ function MenuView.new(
 	table.insert(self.connections, supportButton.Activated:Connect(onSupport))
 	table.insert(
 		self.connections,
+		wardrobeButton.Activated:Connect(function()
+			if self.ready then
+				onWardrobe()
+			end
+		end)
+	)
+	table.insert(
+		self.connections,
 		content:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 			self:layout()
 		end)
@@ -452,6 +468,7 @@ function MenuView.new(
 
 	backdrop.Parent = playerGui
 	gui.Parent = playerGui
+	self:arrangeModes() -- Leaderboard and the wardrobe share their row from the start
 	self:layout()
 	return self
 end
@@ -506,25 +523,31 @@ function MenuView.setModes(self: MenuView, ranked: boolean, coop: boolean)
 	self:arrangeModes()
 end
 
--- Lays the mode buttons out: Ranked and Co-op on their row and Leaderboard under them, or on a short screen all three
--- on one row (Leaderboard then reads "Top" to fit the narrower button). Each takes an equal share of the row.
+-- Lays the mode buttons out: Ranked and Co-op on their row and Leaderboard and the wardrobe under them, or on a short
+-- screen all of them on one row (Leaderboard then reads "Top" to fit the narrower button). Each takes an equal share
+-- of its row.
 function MenuView.arrangeModes(self: MenuView)
 	local short = self.short
 	local leaderboardRoot = self.leaderboardRoot
+	local wardrobeRoot = self.wardrobeRoot
 	leaderboardRoot.Parent = if short then self.modeRow else self.secondaryRow
+	wardrobeRoot.Parent = leaderboardRoot.Parent
 	leaderboardRoot.LayoutOrder = 3
 	self.leaderboardButton.Text = if short then "Top" else "Leaderboard"
 	self.rankedRoot.Visible = self.showRanked
 	self.coopRoot.Visible = self.showCoop
 	self.modeRow.Visible = short or self.showRanked or self.showCoop
 	self.secondaryRow.Visible = not short
-	local count = (if self.showRanked then 1 else 0) + (if self.showCoop then 1 else 0) + (if short then 1 else 0)
-	local size = if count > 1
-		then UDim2.new(1 / count, -math.floor(10 * (count - 1) / count), 1, 0)
-		else UDim2.fromScale(1, 1)
+	local function share(count: number): UDim2
+		return if count > 1
+			then UDim2.new(1 / count, -math.floor(10 * (count - 1) / count), 1, 0)
+			else UDim2.fromScale(1, 1)
+	end
+	local size = share((if self.showRanked then 1 else 0) + (if self.showCoop then 1 else 0) + (if short then 2 else 0))
 	self.rankedRoot.Size = size
 	self.coopRoot.Size = size
-	leaderboardRoot.Size = if short then size else UDim2.fromScale(1, 1)
+	leaderboardRoot.Size = if short then size else share(2)
+	wardrobeRoot.Size = leaderboardRoot.Size
 end
 
 -- Paints the Ranked button locked (pale, like the other unavailable buttons) with `reason`, or normal again (nil).
@@ -597,6 +620,7 @@ function MenuView.hide(self: MenuView)
 		or selected == self.rankedButton
 		or selected == self.helpButton
 		or selected == self.supportButton
+		or selected == self.wardrobeButton
 	then
 		GuiService.SelectedObject = nil
 	end
