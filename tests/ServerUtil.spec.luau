@@ -20,6 +20,13 @@ return function(t: TestKit.TestKit)
 			t.expect(Validate.integer(4.5, 0, 5)).toBe(nil)
 			t.expect(Validate.integer(-1, 0, 5)).toBe(nil)
 		end)
+
+		t.it("accepts strings up to a length", function()
+			t.expect(Validate.string("abc", 3)).toBe("abc")
+			t.expect(Validate.string("abcd", 3)).toBe(nil)
+			t.expect(Validate.string(3, 3)).toBe(nil)
+			t.expect(Validate.string(nil, 3)).toBe(nil)
+		end)
 	end)
 
 	t.describe("RateLimiter", function()

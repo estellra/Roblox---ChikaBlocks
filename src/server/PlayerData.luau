@@ -31,6 +31,8 @@ export type PlayerData = {
 	pvpHintsOff: boolean, -- no tips during matches (they show until the tutorial is completed)
 	-- Ranked PVP (see PvpRating). Never the opponent's id and no match history.
 	pvp: PvpData,
+	-- Cosmetics (see Shared.Cosmetics): ids owned among the items that aren't free, and slot -> id worn.
+	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
 }
 
 -- A ranked match in progress, written when it starts with the change each result would bring, so leaving can't dodge
@@ -125,6 +127,7 @@ PlayerData.TEMPLATE = table.freeze({
 		lastSeason = false,
 		medals = table.freeze({}),
 	}),
+	cosmetics = table.freeze({ owned = table.freeze({}), equipped = table.freeze({}) }), -- no migration: empty is right
 })
 
 -- Brings saved data up to the current version in place. Run before Reconcile.

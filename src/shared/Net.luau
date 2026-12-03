@@ -49,6 +49,7 @@
 --   PvpTutorialSkip(playing)                     don't offer the PVP tutorial again (its Skip, or "Don't ask again");
 --                                                playing true: they go on to play it, so it isn't counted as a skip
 --   PvpHints(on)                                 the in-match tips for players who haven't done the PVP tutorial: on or off
+--   EquipCosmetic(slot, id)                      wear an owned cosmetic (see Cosmetics); answered with Profile
 -- Server -> client
 --   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive". A tutorial
 --                                                run's state also has tutorial = { lesson, done }
@@ -60,7 +61,7 @@
 --                                                and set the new tray. After "done", RunRewards says what the player
 --                                                earned (expGained 0 when the reward had been given before)
 --   Profile(profile)                             { best, gamesPlayed, tutorialDone, coopTutorialDone, level, exp, rotations,
---                                                donated, title? }
+--                                                donated, title?, cosmetics = { owned, equipped } }
 --   RunRewards(runId, rewards)                   after a game over or a completed tutorial: EXP gained, level before and after,
 --                                                titles unlocked during the run (see GameService)
 --   ReviveOffer(runId, offer)                    after a game over: { tokens, price? }, the revives already paid for and
@@ -129,7 +130,7 @@
 --   PvpOpponentBoard(board)                      (unreliable) the opponent's board as a 39-byte buffer (PvpBoardCodec),
 --                                                after each of their moves and again every second
 -- Who is free to be invited is published on each Player as attributes: CoopBusy ("room", "tutorial", "loading" or
--- nil when free) and Level.
+-- nil when free) and Level. BlockSkin is the id of the block skin they wear.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -211,6 +212,7 @@ return {
 	PvpTutorialNext = remoteEvent("PvpTutorialNext"),
 	PvpTutorialSkip = remoteEvent("PvpTutorialSkip"),
 	PvpHints = remoteEvent("PvpHints"),
+	EquipCosmetic = remoteEvent("EquipCosmetic"),
 	PvpQueueState = remoteEvent("PvpQueueState"),
 	PvpEvent = remoteEvent("PvpEvent"),
 	PvpOpponentBoard = unreliableEvent("PvpOpponentBoard"),

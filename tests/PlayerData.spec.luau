@@ -13,6 +13,7 @@ local function fresh(): PlayerData.PlayerData
 	data.reviveTokens = { 0, 0, 0 }
 	data.rotations = 0
 	data.robuxDonated = 0
+	data.cosmetics = { owned = {}, equipped = {} }
 	return data
 end
 
@@ -55,6 +56,7 @@ return function(t: TestKit.TestKit)
 					lastSeason = false,
 					medals = {},
 				},
+				cosmetics = { owned = {}, equipped = {} },
 			})
 			t.expect(table.isfrozen(PlayerData.TEMPLATE)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.pvp)).toBe(true)

@@ -46,6 +46,7 @@ export type Profile = {
 	donated: number, -- Robux given through donation products
 	title: string?,
 	rank: Rank, -- ranked PVP
+	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
 }
 
 -- The player's rank, for the menu and the queue screen.
@@ -149,6 +150,7 @@ local function profileOf(player: Player, data: PlayerData.PlayerData): Profile
 			season = data.pvp.season,
 			seasonGames = data.pvp.seasonGames,
 		},
+		cosmetics = data.cosmetics,
 	}
 end
 

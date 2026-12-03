@@ -20,4 +20,12 @@ function Validate.integer(value: unknown, min: number, max: number): number?
 	return if n and n == math.floor(n) then n else nil
 end
 
+-- A string of at most `maxLength` bytes.
+function Validate.string(value: unknown, maxLength: number): string?
+	if typeof(value) ~= "string" or #(value :: string) > maxLength then
+		return nil
+	end
+	return value :: string
+end
+
 return Validate

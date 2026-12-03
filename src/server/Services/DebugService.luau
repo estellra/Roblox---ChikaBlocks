@@ -157,6 +157,9 @@ function DebugService.start(_self: any)
 			data.robuxDonated = 0
 			data.coopBest, data.coopGamesPlayed = 0, 0
 			data.coopTutorialDone, data.coopTutorialRewarded = false, false
+			table.clear(data.cosmetics.owned)
+			table.clear(data.cosmetics.equipped)
+			player:SetAttribute("BlockSkin", "classic")
 			data.pvpTutorialDone, data.pvpTutorialRewarded, data.pvpHintsOff = false, false, false
 			table.clear(data.purchaseIds)
 			data.weekly.week, data.weekly.bestScore, data.weekly.exp = "", 0, 0
