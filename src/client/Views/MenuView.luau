@@ -1,6 +1,6 @@
 --!strict
 -- Main menu, as in the mockups: the two-line logo and the mascot, a Best pill and a level pill, Play and
--- Leaderboard (with the wardrobe, "Tủ đồ", beside it), Ranked and Co-op when those are on, a Tutorial button, a small Support us button in
+-- Leaderboard (with Wardrobe beside it), Ranked and Co-op when those are on, a Tutorial button, a small Support us button in
 -- the other top corner, and blocks floating on the sky behind. Landscape puts the logo
 -- and mascot beside the buttons; portrait stacks them.
 -- Play works by click/tap, Enter or Space, and the gamepad A button (Play is selected for gamepads).
@@ -226,8 +226,7 @@ function MenuView.new(
 	local leaderboardRoot = secondaryButton("Leaderboard", "Leaderboard", 1)
 	local rankedRoot = secondaryButton("Ranked", "Ranked", 1, "reward")
 	local coopRoot = secondaryButton("Coop", "Co-op", 2)
-	local wardrobeRoot = secondaryButton("Wardrobe", "Tủ đồ", 4)
-	Clay.face(wardrobeRoot).FontFace = fonts.Label -- the title font has no Vietnamese letters
+	local wardrobeRoot = secondaryButton("Wardrobe", "Wardrobe", 4)
 	rankedRoot.Visible = false
 	coopRoot.Visible = false
 	local function row(name: string, order: number, children: { Instance }): Frame
@@ -524,8 +523,8 @@ function MenuView.setModes(self: MenuView, ranked: boolean, coop: boolean)
 end
 
 -- Lays the mode buttons out: Ranked and Co-op on their row and Leaderboard and the wardrobe under them, or on a short
--- screen all of them on one row (Leaderboard then reads "Top" to fit the narrower button). Each takes an equal share
--- of its row.
+-- screen all of them on one row (Leaderboard then reads "Top" and Wardrobe "Skins" to fit the narrower buttons). Each
+-- takes an equal share of its row.
 function MenuView.arrangeModes(self: MenuView)
 	local short = self.short
 	local leaderboardRoot = self.leaderboardRoot
@@ -534,6 +533,7 @@ function MenuView.arrangeModes(self: MenuView)
 	wardrobeRoot.Parent = leaderboardRoot.Parent
 	leaderboardRoot.LayoutOrder = 3
 	self.leaderboardButton.Text = if short then "Top" else "Leaderboard"
+	self.wardrobeButton.Text = if short then "Skins" else "Wardrobe"
 	self.rankedRoot.Visible = self.showRanked
 	self.coopRoot.Visible = self.showCoop
 	self.modeRow.Visible = short or self.showRanked or self.showCoop

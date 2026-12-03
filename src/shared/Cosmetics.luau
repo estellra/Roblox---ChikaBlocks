@@ -12,12 +12,12 @@ export type Wardrobe = { owned: { [string]: boolean }, equipped: { [string]: str
 local Cosmetics = {}
 
 -- The slots that have items, in the order the wardrobe lists them.
-Cosmetics.SLOTS = { { id = "BlockSkin" :: Slot, name = "Khối" } }
+Cosmetics.SLOTS = { { id = "BlockSkin" :: Slot, name = "Blocks" } }
 
 -- Ids are saved in player data: never reuse one for something else.
 Cosmetics.ITEMS = {
-	{ id = "classic", slot = "BlockSkin", name = "Cổ điển", source = "free" },
-	{ id = "meoKhoi", slot = "BlockSkin", name = "Mèo Khối", source = "free" },
+	{ id = "classic", slot = "BlockSkin", name = "Classic", source = "free" },
+	{ id = "meoKhoi", slot = "BlockSkin", name = "Block Cats", source = "free" },
 } :: { Item }
 
 -- What a slot wears when nothing else was chosen.

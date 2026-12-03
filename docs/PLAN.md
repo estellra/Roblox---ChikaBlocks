@@ -130,7 +130,7 @@ Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
 ### Giai đoạn 4: Cosmetic
 Kế hoạch và kết quả: [PHASE4.md](PHASE4.md)
 
-- [x] Skin cho khối: "Mèo Khối" (miễn phí) và tủ đồ trong menu. Còn lượt thử hai tài khoản và thiết bị thật sau khi publish.
+- [x] Skin cho khối: "Block Cats" (miễn phí) và tủ đồ trong menu. Còn lượt thử hai tài khoản và thiết bị thật sau khi publish.
 - [ ] Theme cho bảng chơi, gói VFX và SFX khi combo.
 - [ ] Cửa hàng cosmetic.
 - [ ] Crate (nếu làm): bắt buộc công bố tỉ lệ rơi, kiểm tra `PolicyService` vì vật phẩm ngẫu nhiên trả phí bị cấm ở một số quốc gia.

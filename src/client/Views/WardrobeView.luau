@@ -1,5 +1,5 @@
 --!strict
--- The wardrobe ("Tủ đồ") over the menu, in the same style as the Support screen: a cream card on the sky with one tab
+-- The wardrobe over the menu, in the same style as the Support screen: a cream card on the sky with one tab
 -- per cosmetic slot and a grid of cards, each with a preview and a button to wear it. It only draws what
 -- CosmeticController hands it; pressing a card's button calls `onEquip(slot, id)` and the server does the rest.
 -- Closing works by the X button, Escape or Backspace, and the gamepad B button.
@@ -13,10 +13,9 @@ local Clay = require("./Clay")
 local Theme = require("./Theme")
 local create = require("./Create")
 
-local TITLE = "Tủ đồ"
-local USE = "Dùng"
-local IN_USE = "Đang dùng"
-local FONT = Theme.Fonts.Label -- for every text here: the title font has no Vietnamese letters
+local TITLE = "Wardrobe"
+local USE = "Use"
+local IN_USE = "In use"
 local CLOSE_SIZE = 44
 local OPEN_START_SCALE = 0.94 -- the card grows from this as the screen opens
 local TAB_HEIGHT = 44 + Theme.Spacing.ButtonLip
@@ -89,7 +88,6 @@ local function newCard(item: Cosmetics.Item, order: number): Card
 		size = UDim2.new(1, 0, 0, TAB_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
-	Clay.face(button).FontFace = FONT
 	local frame = create("Frame", {
 		Name = item.id,
 		LayoutOrder = order,
@@ -110,7 +108,7 @@ local function newCard(item: Cosmetics.Item, order: number): Card
 			LayoutOrder = 2,
 			Size = UDim2.new(1, 0, 0, 24),
 			BackgroundTransparency = 1,
-			FontFace = FONT,
+			FontFace = Theme.Fonts.Label,
 			TextSize = Theme.TextSize.Label,
 			TextColor3 = Theme.Colors.Text,
 			TextTruncate = Enum.TextTruncate.AtEnd,
@@ -146,7 +144,7 @@ function WardrobeView.new(
 		LayoutOrder = 1,
 		Size = UDim2.new(1, -(CLOSE_SIZE + 8) * 2, 0, 44), -- clear of the close button, and centered
 		BackgroundTransparency = 1,
-		FontFace = FONT,
+		FontFace = Theme.Fonts.Title,
 		TextSize = Theme.TextSize.Title,
 		TextColor3 = colors.Text,
 		Text = TITLE,
@@ -175,7 +173,6 @@ function WardrobeView.new(
 			size = UDim2.fromOffset(120, TAB_HEIGHT),
 			textSize = Theme.TextSize.Label,
 		})
-		Clay.face(tab).FontFace = FONT
 		tab.Parent = tabRow
 		tabs[slot.id] = tab
 	end
