@@ -5,6 +5,12 @@
 -- tray as for a solo run; what is only a match's lives here and in PvpView / OpponentBoardView: the VS screen, the
 -- countdown, the clock, the garbage queue, being stuck with the tray locked, the opponent's card, forfeiting, and the
 -- result with Play again (or, after a ranked match, its rank change and Queue again).
+--
+-- The PVP tutorial (M33) is played here too: the server sends each of its lessons as a match of kind "tutorial"
+-- against Blocky, with where the tutorial is (state.tutorial) and a "tutorial" event when a move passes or fails a
+-- lesson. Its overlay (the bubble, Skip, the hand) is PvpTutorialController's; this keeps the lesson's state, shows "No
+-- clock" for the lessons without one, and ends on the tutorial's own result panel. In real matches it also shows a
+-- tip the first time the player sends garbage, takes some in, or gets stuck, until they have completed the tutorial.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,6 +25,8 @@ local OpponentBoardView = require("../Views/OpponentBoardView")
 local PvpBoardCodec = require(ReplicatedStorage.Shared.PvpBoardCodec)
 local PvpSession = require(ReplicatedStorage.Shared.PvpSession)
 local PvpSync = require("../Util/PvpSync")
+local PvpTutorial = require(ReplicatedStorage.Shared.PvpTutorial)
+local PvpTutorialHooks = require("../Util/PvpTutorialHooks")
 local PvpView = require("../Views/PvpView")
 local Theme = require("../Views/Theme")
 
@@ -28,6 +36,7 @@ local CLOCK_SECONDS = 0.1 -- how often the clock, the countdown and the locks ar
 local CONFIRM_TIMEOUT_SECONDS = 2 -- ask for the full state if a move is still unanswered by then
 local STATE_GAP_SECONDS = 1 -- the full state is asked for at most this often
 local NOTE_SECONDS = 2.5 -- how long "+1 garbage from Mia" stays under the tray
+local HINT_SECONDS = 3 -- how long an in-match tip stays under the tray
 local RESULT_DELAY_SECONDS = 0.6 -- from the end of a match to its result panel, so the last move can be seen
 
 type MatchInfo = {
@@ -36,6 +45,14 @@ type MatchInfo = {
 	userIds: { number },
 	ranked: { rated: boolean, ratings: { number }, tiers: { string } }?, -- a ranked match, by seat
 }
+
+-- Where the PVP tutorial is: its lesson, whether the next board is on its way, and whether it is over (its result
+-- panel is up).
+export type Tutorial = { lesson: number, total: number, swapping: boolean, done: boolean }
+
+-- A lesson passed or failed ({ event = "next" | "retry", lesson }), or the tutorial refused ({ event = "refused",
+-- reason }).
+export type TutorialStep = { event: string, lesson: number?, reason: string? }
 
 local PvpRunController = {}
 
@@ -51,8 +68,13 @@ local stateAskedAt = -math.huge
 local clockToken = 0
 local vsShownFor: number? = nil -- the match whose VS screen has been shown
 local lastCanDrag = false
+local tutorial: Tutorial? = nil -- the PVP tutorial on screen
+local tutorialChangedListeners: { () -> () } = {}
+local tutorialStepListeners: { (step: TutorialStep) -> () } = {}
+local hintsShown: { [string]: boolean } = {} -- the in-match tips shown this match
 
 local DEPS: PvpSync.Deps = { PvpSession = PvpSession }
+local showTutorialResult: (ended: any) -> () -- defined with showResult, used by onEnd
 
 local function now(): number
 	return workspace:GetServerTimeNow()
@@ -82,11 +104,11 @@ local function requestState(reason: string)
 	Net.PvpRequestState:FireServer()
 end
 
-local function showNote(text: string)
+local function showNote(text: string, seconds: number?)
 	note = text
 	noteToken += 1
 	local token = noteToken
-	task.delay(NOTE_SECONDS, function()
+	task.delay(seconds or NOTE_SECONDS, function()
 		if token == noteToken then
 			note = nil
 		end
@@ -120,12 +142,36 @@ local function leaveRoom()
 	Net.CoopLeave:FireServer()
 end
 
+local function notifyTutorial()
+	for _, listener in tutorialChangedListeners do
+		task.spawn(listener)
+	end
+end
+
+-- A tip for a player who hasn't completed the PVP tutorial, the first time `kind` happens in a real match.
+local function hint(kind: PvpTutorial.HintKind)
+	local profile = GameController.getProfile() :: any
+	if
+		tutorial
+		or hintsShown[kind]
+		or not profile
+		or profile.pvpTutorialCompleted ~= false
+		or profile.pvpHints == false
+	then
+		return
+	end
+	hintsShown[kind] = true
+	showNote(PvpTutorial.matchHint(kind), HINT_SECONDS)
+end
+
 local function detach()
 	if not sync then
 		return
 	end
 	sync = nil
 	info = nil
+	local wasTutorial = tutorial ~= nil
+	tutorial = nil
 	clockToken += 1
 	noteToken += 1
 	note = nil
@@ -133,6 +179,9 @@ local function detach()
 		view:setActive(false)
 	end
 	GameController.detachSource()
+	if wasTutorial then
+		notifyTutorial()
+	end
 end
 
 local function renderRematch()
@@ -175,7 +224,7 @@ local function showResult(ended: any)
 		else "Match cancelled"
 	local kindText = if run.kind == "ranked"
 		then "higher score wins"
-		elseif run.kind == "bot" then "practice match, no rank change"
+		elseif run.kind == "bot" or run.kind == "tutorial" then "practice match, no rank change"
 		else "friendly duel, no rank change"
 	local reason = ended.reason
 	local how = if reason == "time"
@@ -217,6 +266,59 @@ local function showResult(ended: any)
 	end
 end
 
+-- The panel at the end of the PVP tutorial: how the match lesson went and why, what completing it earned, Ranked's own
+-- rules, then Play Ranked or Menu.
+showTutorialResult = function(ended: any)
+	local ui = view
+	if not ui then
+		return
+	end
+	local scores = if typeof(ended.scores) == "table" then ended.scores else { 0, 0 }
+	local sent = if typeof(ended.sent) == "table" then ended.sent[1] or 0 else 0
+	local blocked = if typeof(ended.blocked) == "table" then ended.blocked[1] or 0 else 0
+	local title, why = PvpTutorial.matchSummary({
+		scores = { scores[1] or 0, scores[2] or 0 },
+		sent = sent,
+		blocked = blocked,
+		taken = if typeof(ended.taken) == "number" then ended.taken else 0,
+		stuck = if typeof(ended.stuck) == "number" then ended.stuck else 0,
+	})
+	local results = ended.results
+	local mine = if typeof(results) == "table" then results[1] else nil
+	local rewards = ended.rewards
+	local reward = "Tutorial complete"
+	if typeof(rewards) == "table" and typeof(rewards.expGained) == "number" then
+		reward = `Tutorial complete · +{rewards.expGained} EXP`
+		if typeof(rewards.level) == "number" and typeof(rewards.levelBefore) == "number" then
+			if rewards.level > rewards.levelBefore then
+				reward ..= ` · Level {rewards.level}!`
+			end
+		end
+	end
+	ui:hideVs()
+	ui:setCountdown(nil)
+	ui:setStuck(false)
+	ui:setTrayLock(nil)
+	ui:showResult({
+		title = title,
+		mood = if mine == "win" then "win" elseif mine == "loss" then "loss" else "draw",
+		subtitle = why,
+		youName = "You",
+		opponentName = PvpTutorial.BLOCKY_NAME,
+		scores = { scores[1] or 0, scores[2] or 0 },
+		garbage = `Garbage sent {sent} · blocked {blocked}`,
+		canPlayAgain = true,
+		playAgainText = "Play Ranked",
+		reward = reward,
+		notesTitle = "Ranked rules",
+		notes = PvpTutorial.rankedRules(),
+	})
+	local views = GameController.getViews()
+	if views then
+		views.hud:hidePause()
+	end
+end
+
 -- Refreshes everything that follows the clock: the VS screen and the countdown, the match clock, the tray's lock, and
 -- whether the tray can be used (the board is redrawn when that changes).
 local function tick()
@@ -247,7 +349,7 @@ local function tick()
 					then (if ranked.rated
 						then "Ranked match"
 						else "Ranked match · unrated (you two already played twice today)")
-					elseif run.kind == "bot" then "Practice match · no rank change"
+					elseif run.kind == "bot" or run.kind == "tutorial" then "Practice match · no rank change"
 					else "Friendly duel · no rank change",
 				you = {
 					name = "You",
@@ -261,10 +363,10 @@ local function tick()
 					initial = string.upper(string.sub(name, 1, 1)),
 					subtitle = if ranked
 						then rankLine(them)
-						elseif run.kind == "bot" then "Practice bot"
+						elseif run.kind == "bot" or run.kind == "tutorial" then "Practice bot"
 						elseif typeof(level) == "number" then `Level {level}`
 						else "",
-					subtitleColor = if run.kind == "bot" then Theme.Colors.Title else nil,
+					subtitleColor = if run.kind == "bot" or run.kind == "tutorial" then Theme.Colors.Title else nil,
 					color = Theme.Colors.ButtonSecondary,
 					tier = if ranked then ranked.tiers[them] else nil,
 				},
@@ -279,13 +381,18 @@ local function tick()
 	else
 		ui:setCountdown(nil)
 	end
-	if run.ended == nil then -- the clock stops where the match ended
+	local lesson = tutorial
+	if lesson and not PvpTutorial.isMatch(lesson.lesson) then
+		views.hud:setTimer("No clock") -- the tutorial's lessons before its match
+	elseif run.ended == nil then -- the clock stops where the match ended
 		views.hud:setTimer(clockText(math.min(run.endAt - math.max(at, run.startAt), PVP.MATCH_SECONDS)))
 	end
 
 	local locked = run.ended == nil and session:isLocked(at)
 	ui:setStuck(locked)
-	ui:setTrayLock(if locked then math.ceil(session.lockedUntil - at) else nil)
+	-- A passed tutorial lesson's card and its Next button hang over the tray: the countdown ring would cover them.
+	local covered = lesson ~= nil and lesson.swapping
+	ui:setTrayLock(if locked and not covered then math.ceil(session.lockedUntil - at) else nil)
 
 	if run.ended == nil and run:overdue(at, CONFIRM_TIMEOUT_SECONDS) then
 		requestState("a move was not answered")
@@ -317,6 +424,10 @@ local source: GameController.Source = {
 		return if sync then sync.matchId else 0
 	end,
 	canDrag = function(slot: number): boolean
+		local lesson = tutorial
+		if lesson and (lesson.swapping or lesson.done) then
+			return false -- the tutorial's next board is on its way
+		end
 		return sync ~= nil and slot >= 1 and slot <= Config.PIECES_PER_SET and sync:canDrag(now())
 	end,
 	tryPlace = function(slot: unknown, x: unknown, y: unknown)
@@ -360,7 +471,9 @@ local source: GameController.Source = {
 		leaveRoom()
 		detach()
 	end,
-	playAgain = function() end,
+	playAgain = function()
+		PvpTutorialHooks.openRules() -- the pause panel's Rules (see Hud.setMatchPause)
+	end,
 	takeOver = function() end,
 	isMatch = true,
 	rotationText = rotationText,
@@ -373,10 +486,40 @@ local source: GameController.Source = {
 	slotCount = Config.PIECES_PER_SET,
 }
 
+-- The PVP tutorial as GameController sees it: a match it can't forfeit (Menu leaves it: the pause panel says "Leave
+-- tutorial"), marked isTutorial so nothing is bought; its pause panel keeps Rules (playAgain, copied from `source`).
+local function leaveTutorial()
+	local run = sync
+	if run then
+		Net.PvpForfeit:FireServer(run.matchId) -- in the tutorial this leaves it; nothing is lost
+	end
+	detach()
+end
+
+local tutorialSource: GameController.Source = table.clone(source)
+tutorialSource.forfeit = nil
+tutorialSource.isTutorial = true
+tutorialSource.leave = leaveTutorial
+tutorialSource.finished = function(): boolean
+	return tutorial ~= nil and tutorial.done
+end
+
 -- A match starts (or starts again after Play again): the screen is the match's from now on.
 local function enter(state: any)
 	local run = PvpSync.new(DEPS, state)
 	sync = run
+	local lesson = state.tutorial
+	if state.kind == "tutorial" and typeof(lesson) == "table" and typeof(lesson.lesson) == "number" then
+		tutorial = {
+			lesson = lesson.lesson,
+			total = if typeof(lesson.total) == "number" then lesson.total else #PvpTutorial.LESSONS,
+			swapping = lesson.swapping == true,
+			done = false,
+		}
+	else
+		tutorial = nil
+	end
+	hintsShown = {}
 	info = {
 		kind = state.kind,
 		names = state.names or {},
@@ -390,9 +533,9 @@ local function enter(state: any)
 	MenuController.leaveForGame()
 	local views = GameController.getViews()
 	if views then
-		views.gui.setVariant("match")
+		views.gui.setVariant(if tutorial then "matchTutorial" else "match")
 	end
-	GameController.attachSource(source, nil)
+	GameController.attachSource(if tutorial then tutorialSource else source, nil)
 	if view then
 		view:hideResult()
 		view:setActive(true)
@@ -408,6 +551,9 @@ local function enter(state: any)
 	GameController.sourceReplaced()
 	startClock(run)
 	tick()
+	if tutorial then
+		notifyTutorial()
+	end
 end
 
 local function valid(state: any): boolean
@@ -431,6 +577,10 @@ local function onState(state: any)
 		return
 	end
 	run:reset(state)
+	local lesson = tutorial
+	if lesson and typeof(state.tutorial) == "table" then
+		lesson.swapping = state.tutorial.swapping == true
+	end
 	if view then
 		view:setPending(run.session.pending)
 	end
@@ -460,7 +610,16 @@ local function onResult(message: any)
 		if refill and #refill.garbage > 0 then
 			ui:pushBoard(refill.garbage[1].side)
 			showNote(`+{#refill.garbage} garbage from {opponentName()}`)
+			hint("garbage")
 		end
+	end
+	if applied.stuck then
+		hint("stuck")
+	elseif typeof(message.sent) == "number" and message.sent > 0 then
+		hint("sent")
+	end
+	if tutorial then
+		notifyTutorial() -- the bubble follows the board (the combo, the garbage, being stuck)
 	end
 end
 
@@ -477,12 +636,45 @@ local function onEnd(ended: any)
 		return
 	end
 	run:onEnd(ended)
+	local lesson = tutorial
+	if lesson then
+		lesson.done = true
+		notifyTutorial()
+	end
 	GameController.sourceChanged(nil, true)
 	task.delay(RESULT_DELAY_SECONDS, function()
 		if sync == run and run.ended == ended then
-			showResult(ended)
+			if lesson then
+				showTutorialResult(ended)
+			else
+				showResult(ended)
+			end
 		end
 	end)
+end
+
+-- A move passed or failed a tutorial lesson (its next board comes with "start"), or the tutorial couldn't start.
+local function onTutorialStep(matchId: any, step: any)
+	if typeof(step) ~= "table" or typeof(step.event) ~= "string" then
+		return
+	end
+	if step.event ~= "refused" then
+		local run, lesson = sync, tutorial
+		if not run or not lesson or matchId ~= run.matchId then
+			return
+		end
+		lesson.swapping = true
+		GameController.sourceChanged(nil, true) -- the tray can't be used until the next board
+	end
+	local copy: TutorialStep = {
+		event = step.event,
+		lesson = if typeof(step.lesson) == "number" then step.lesson else nil,
+		reason = if typeof(step.reason) == "string" then step.reason else nil,
+	}
+	for _, listener in tutorialStepListeners do
+		task.spawn(listener, copy)
+	end
+	notifyTutorial()
 end
 
 local function onVotes(matchId: any, newVotes: any)
@@ -507,6 +699,8 @@ local function onEvent(kind: unknown, ...: any)
 		onEnd(...)
 	elseif kind == "votes" then
 		onVotes(...)
+	elseif kind == "tutorial" then
+		onTutorialStep(...)
 	end
 end
 
@@ -523,6 +717,41 @@ local function onOpponentBoard(data: unknown)
 	opponentView:render(board)
 end
 
+-- Where the PVP tutorial on screen is, or nil when none is.
+function PvpRunController.getTutorial(): Tutorial?
+	return tutorial
+end
+
+-- The PVP tutorial's session on screen (the player's side), for its overlay; nil when none.
+function PvpRunController.getTutorialSession(): any
+	return if tutorial and sync then sync.session else nil
+end
+
+-- Calls `callback` when the tutorial on screen changes: a lesson's board arrives, a move, a step, its end, or it is gone.
+function PvpRunController.onTutorialChanged(callback: () -> ())
+	table.insert(tutorialChangedListeners, callback)
+end
+
+-- Calls `callback` when a move passes or fails a lesson, or the server refuses to start the tutorial.
+function PvpRunController.onTutorialStep(callback: (step: TutorialStep) -> ())
+	table.insert(tutorialStepListeners, callback)
+end
+
+-- Asks for the lesson after the one just passed (the tutorial's Next button).
+function PvpRunController.nextLesson()
+	local run = sync
+	if tutorial and run then
+		Net.PvpTutorialNext:FireServer(run.matchId)
+	end
+end
+
+-- Leaves the tutorial on screen (Skip, Leave tutorial): the server is told, and the screen goes back to solo.
+function PvpRunController.leaveTutorial()
+	if tutorial then
+		leaveTutorial()
+	end
+end
+
 -- Whether a match is on this player's screen.
 function PvpRunController.isActive(): boolean
 	return sync ~= nil
@@ -536,7 +765,11 @@ function PvpRunController.describe(): string
 	end
 	local game = run.session.game
 	local at = now()
-	return `match={run.matchId} kind={run.kind} seat={run.seat} vs={opponentName()} score={game.score} moves={game.moveCount} unconfirmed={#run.unconfirmed} pending={table.concat(
+	local lesson = tutorial
+	local tutorialText = if lesson
+		then ` tutorial={lesson.lesson}/{lesson.total} swapping={lesson.swapping} done={lesson.done}`
+		else ""
+	return `match={run.matchId} kind={run.kind}{tutorialText} seat={run.seat} vs={opponentName()} score={game.score} moves={game.moveCount} unconfirmed={#run.unconfirmed} pending={table.concat(
 		run.session.pending,
 		","
 	)} startsIn={string.format("%.1f", run.startAt - at)} endsIn={string.format("%.1f", run.endAt - at)} locked={run.session:isLocked(
@@ -548,6 +781,16 @@ end
 
 -- Presses the result panel's buttons for the Studio debug bridge: "again" or "menu".
 function PvpRunController.press(button: string)
+	if tutorial then
+		-- The tutorial's panel: Play Ranked opens the queue (which says if the player's level is too low), Menu the menu.
+		leaveTutorial()
+		if button == "again" then
+			MenuController.openRanked()
+		else
+			MenuController.show()
+		end
+		return
+	end
 	if button == "again" then
 		local run = sync
 		if run and run.ended and run.kind == "ranked" then
@@ -597,6 +840,12 @@ function PvpRunController.start(_self: any)
 	-- Leaving the room (or being put out of it) ends the match on this screen, unless its result is still showing.
 	CoopController.onRoomChanged(function(room)
 		if not sync then
+			return
+		end
+		if tutorial then
+			if room ~= nil then
+				detach() -- a room (an invitation accepted) replaces the tutorial; the server has ended it
+			end
 			return
 		end
 		if room == nil then

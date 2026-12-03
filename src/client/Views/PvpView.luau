@@ -65,6 +65,9 @@ export type Result = {
 	canPlayAgain: boolean,
 	playAgainText: string, -- "Play again", or "Queue again" after a ranked match
 	rating: RatingChange?, -- a ranked match
+	reward: string?, -- what it earned, under the scores ("Tutorial complete · +50 EXP"), the PVP tutorial's (M33)
+	notesTitle: string?, -- a short list under it, with its heading ("Ranked rules")
+	notes: { string }?,
 }
 
 export type Callbacks = { onPlayAgain: () -> (), onMenu: () -> () }
@@ -100,6 +103,11 @@ export type PvpView = typeof(setmetatable(
 		ratingDelta: TextLabel,
 		resultGui: ScreenGui,
 		resultPanel: Frame,
+		resultFit: UIScale,
+		rewardLabel: TextLabel,
+		notesFrame: Frame,
+		notesTitle: TextLabel,
+		notesText: TextLabel,
 		mascot: ImageLabel,
 		resultTitle: TextLabel,
 		resultSubtitle: TextLabel,
@@ -589,6 +597,26 @@ function PvpView.new(
 		ratingText,
 		ratingDelta,
 	})
+	local rewardLabel = label("Reward", "", fonts.Title, 17, colors.Title, 5)
+	rewardLabel.Visible = false
+	local notesTitle = label("Heading", "", fonts.Title, 17, colors.Text, 1)
+	local notesText = label("Lines", "", fonts.Body, 15, colors.TextMuted, 2)
+	notesText.TextWrapped = true
+	notesText.TextXAlignment = Enum.TextXAlignment.Left
+	notesText.Size = UDim2.fromScale(1, 0)
+	notesText.AutomaticSize = Enum.AutomaticSize.Y
+	local notesFrame = create("Frame", {
+		Name = "Notes",
+		LayoutOrder = 6,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, {
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+		notesTitle,
+		notesText,
+	})
 	local rematchNote = label("Rematch", "", fonts.Label, 15, colors.Title, 7)
 	rematchNote.Visible = false
 	local lip = Theme.Spacing.ButtonLip
@@ -606,6 +634,8 @@ function PvpView.new(
 		order = 9,
 		size = UDim2.new(1, 0, 0, 56 + lip),
 	})
+	-- Shrinks the panel to fit short or narrow screens (a phone), never grows it.
+	local resultFit = create("UIScale", { Name = "Fit" })
 	local resultPanel = create("Frame", {
 		Name = "Panel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -615,6 +645,7 @@ function PvpView.new(
 		BackgroundColor3 = colors.Panel,
 		BorderSizePixel = 0,
 	}, {
+		resultFit,
 		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
 		create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel }),
 		create("UIPadding", {
@@ -633,7 +664,9 @@ function PvpView.new(
 		resultSubtitle,
 		scores,
 		garbageLabel,
+		rewardLabel,
 		ratingRow,
+		notesFrame,
 		rematchNote,
 		playAgainRoot,
 		menuRoot,
@@ -701,6 +734,11 @@ function PvpView.new(
 		ratingDelta = ratingDelta,
 		resultGui = resultGui,
 		resultPanel = resultPanel,
+		resultFit = resultFit,
+		rewardLabel = rewardLabel,
+		notesFrame = notesFrame,
+		notesTitle = notesTitle,
+		notesText = notesText,
 		mascot = mascot,
 		resultTitle = resultTitle,
 		resultSubtitle = resultSubtitle,
@@ -714,6 +752,31 @@ function PvpView.new(
 		menuRoot = menuRoot,
 		connections = {},
 	}, PvpView)
+	-- Shrinks the panel to the screen. Rescaling changes its size, which would call this again at once (and its
+	-- wrapped text may settle a pixel differently at each scale), so it runs deferred, once per frame at most, and
+	-- only for a real change.
+	local fitQueued = false
+	local function fit()
+		fitQueued = false
+		local scale = resultFit.Scale
+		local size = resultPanel.AbsoluteSize / scale
+		local room = resultGui.AbsoluteSize - Vector2.new(16, 24)
+		local wanted = 1
+		if size.X > 0 and size.Y > 0 and room.X > 0 and room.Y > 0 then
+			wanted = math.min(1, room.X / size.X, room.Y / size.Y)
+		end
+		if math.abs(wanted - scale) > 0.01 then
+			resultFit.Scale = wanted
+		end
+	end
+	local function queueFit()
+		if not fitQueued then
+			fitQueued = true
+			task.defer(fit)
+		end
+	end
+	table.insert(self.connections, resultPanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
+	table.insert(self.connections, resultGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
 	table.insert(self.connections, Clay.face(playAgainRoot).Activated:Connect(callbacks.onPlayAgain))
 	table.insert(self.connections, Clay.face(menuRoot).Activated:Connect(callbacks.onMenu))
 	return self
@@ -867,6 +930,13 @@ function PvpView.showResult(self: PvpView, result: Result)
 			self.ratingDelta.TextColor3 = Theme.Colors.TextMuted
 		end
 	end
+	self.rewardLabel.Text = result.reward or ""
+	self.rewardLabel.Visible = result.reward ~= nil
+	local notes = result.notes
+	self.notesFrame.Visible = notes ~= nil and #notes > 0
+	self.notesTitle.Text = result.notesTitle or ""
+	self.notesTitle.Visible = result.notesTitle ~= nil
+	self.notesText.Text = if notes then "• " .. table.concat(notes, "\n• ") else ""
 	Clay.face(self.playAgainRoot).Text = result.playAgainText
 	self.playAgainRoot.Visible = result.canPlayAgain
 	Clay.setEnabled(self.playAgainRoot, true)

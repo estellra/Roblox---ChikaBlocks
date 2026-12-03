@@ -17,6 +17,7 @@ local CoopPromptView = require("../Views/CoopPromptView")
 local CoopView = require("../Views/CoopView")
 local GameController = require("./GameController")
 local Net = require(ReplicatedStorage.Shared.Net)
+local PvpTutorialHooks = require("../Util/PvpTutorialHooks")
 
 local STATUS_SECONDS = 6 -- how long "Alex declined" stays up
 local SENT_TIMEOUT_SECONDS = 3 -- an invitation the server hasn't confirmed by then was dropped (sent too fast)
@@ -283,9 +284,24 @@ function CoopController.isPrompting(): boolean
 	return prompt ~= nil and prompt:isOpen()
 end
 
--- Accept or Decline on an invitation card. Accepting a Co-op invitation offers the tutorial first.
+-- Accept or Decline on an invitation card. Accepting a Co-op invitation offers the Co-op tutorial first, and a Duel
+-- invitation the PVP tutorial (M33).
 local function answer(inviteId: number, accept: boolean)
 	local theirs = invites[inviteId]
+	if accept and theirs and theirs.duel then
+		local offered = PvpTutorialHooks.offer(
+			function()
+				reply(inviteId, true)
+			end,
+			nameOf(theirs.fromUserId) or "your friend",
+			function()
+				reply(inviteId, false)
+			end
+		)
+		if offered then
+			return
+		end
+	end
 	if accept and theirs and not theirs.duel and CoopController.shouldOfferTutorial() then
 		promptFrom = theirs.fromUserId
 		offer(
@@ -491,7 +507,13 @@ function CoopController.start(_self: any)
 			invite(userId, "coop")
 		end,
 		onDuel = function(userId: number)
-			invite(userId, "pvp")
+			-- A player who hasn't had the PVP tutorial is offered it before their first Duel (M33).
+			local function duel()
+				invite(userId, "pvp")
+			end
+			if not PvpTutorialHooks.offer(duel) then
+				duel()
+			end
 		end,
 		onCancel = cancelInvite,
 		onLeave = function()

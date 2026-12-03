@@ -58,6 +58,7 @@ export type MenuView = typeof(setmetatable(
 		rankedButton: TextButton,
 		rankedNote: TextLabel, -- why Ranked is locked, shown for a few seconds after pressing it
 		rankedLock: string?,
+		rankedLockedHandler: ((showNote: () -> ()) -> ())?, -- a locked Ranked pressed (see setRankedLockedHandler)
 		noteToken: number,
 		leaderboardRoot: Frame,
 		coopRoot: Frame,
@@ -369,6 +370,7 @@ function MenuView.new(
 		rankedButton = rankedButton,
 		rankedNote = rankedNote,
 		rankedLock = nil,
+		rankedLockedHandler = nil,
 		noteToken = 0,
 		leaderboardRoot = leaderboardRoot,
 		coopRoot = coopRoot,
@@ -416,8 +418,17 @@ function MenuView.new(
 			if not self.ready then
 				return
 			end
-			if self.rankedLock then
-				self:showRankedNote(self.rankedLock)
+			local lock = self.rankedLock
+			if lock then
+				local function showNote()
+					self:showRankedNote(lock)
+				end
+				local handler = self.rankedLockedHandler
+				if handler then
+					handler(showNote)
+				else
+					showNote()
+				end
 			elseif onRanked then
 				onRanked()
 			end
@@ -530,6 +541,12 @@ function MenuView.setRankedLock(self: MenuView, reason: string?)
 end
 
 -- Shows `text` under the mode buttons for a few seconds.
+-- What a press on the locked Ranked button does instead of showing why it is locked: `handler` gets the note to show
+-- (the PVP tutorial may be offered first, M33). Nil goes back to the note alone.
+function MenuView.setRankedLockedHandler(self: MenuView, handler: ((showNote: () -> ()) -> ())?)
+	self.rankedLockedHandler = handler
+end
+
 function MenuView.showRankedNote(self: MenuView, text: string)
 	self.noteToken += 1
 	local token = self.noteToken

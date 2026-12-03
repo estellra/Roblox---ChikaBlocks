@@ -21,6 +21,11 @@
 --           queue [open|keep|practice|close] (the ranked queue screen)
 --           pvp [again|menu] (the PVP match on this screen; again / menu press the result panel's buttons. Start one
 --           against the bot with ServerStorage.ChikaServerDebug "pvpbot")
+--           pvptutorial [state|ranked|practice|offer|play|skip|again|close|start|next|quit|rules|rulesclose|hints|move|finish <seconds>]
+--           (the PVP tutorial: "ranked" presses the menu's Ranked button, "practice" the queue's Practice, "offer" brings
+--           up the popup, then its buttons; "start" asks for the tutorial, "quit" is its Skip; "rules" opens the rules
+--           page, "hints" flips the match tips; "move" plays the hand's move (or any move), "finish" plays moves until
+--           the tutorial is over or the time runs out. Lessons can be jumped with ChikaServerDebug "pvp" nil n "lesson")
 --           coop run | coop play [moves] | coop again | coop leave | coop takeover | coop rotate [slot] | coop revive
 --           (the Co-op run on this screen: its state, play random moves of the player's own, Play again, Menu / Leave
 --           run, Take over. Pair with the practice partner first: ServerStorage.ChikaServerDebug "coopbot")
@@ -45,6 +50,8 @@ local LeaderboardController = require("./LeaderboardController")
 local SupportController = require("./SupportController")
 local MenuController = require("./MenuController")
 local PvpRunController = require("./PvpRunController")
+local PvpTutorial = require(ReplicatedStorage.Shared.PvpTutorial)
+local PvpTutorialController = require("./PvpTutorialController")
 local QueueController = require("./QueueController")
 local TutorialController = require("./TutorialController")
 local Theme = require("../Views/Theme")
@@ -368,6 +375,61 @@ local function handle(rng: Random, command: string, ...: any): string
 			task.wait(0.5)
 		end
 		return PvpRunController.describe()
+	elseif command == "pvptutorial" then
+		local action, first = ...
+		-- The move the hand shows, else the first that fits, played through GameController like a drop.
+		local function move(): boolean
+			local tutorial = PvpRunController.getTutorial()
+			local side = PvpRunController.getTutorialSession()
+			if not tutorial or not side or tutorial.swapping or tutorial.done then
+				return false
+			end
+			local game = side.game
+			local hint = PvpTutorial.suggestion(tutorial.lesson, game)
+			if hint then
+				return GameController.tryPlace(hint.slot, hint.x, hint.y) ~= nil
+			end
+			for slot, piece in game.tray do
+				if piece then
+					for y = Config.GRID_SIZE - piece.height, 0, -1 do
+						for x = 0, Config.GRID_SIZE - piece.width do
+							if game:canPlace(slot, x, y) and GameController.tryPlace(slot, x, y) then
+								return true
+							end
+						end
+					end
+				end
+			end
+			return false
+		end
+		if action == "ranked" then
+			MenuController.show()
+			if not PvpTutorialController.offer() then
+				MenuController.openRanked()
+			end
+		elseif action == "practice" then
+			QueueController.press("practice")
+		elseif action == "offer" then
+			PvpTutorialController.offer()
+		elseif action == "start" then
+			QueueController.press("how")
+		elseif action == "move" then
+			move()
+		elseif action == "finish" then
+			local deadline = os.clock() + (tonumber(first) or 240)
+			while os.clock() < deadline do
+				local tutorial = PvpRunController.getTutorial()
+				if not tutorial or tutorial.done then
+					break
+				end
+				move()
+				task.wait(0.6)
+			end
+		elseif action and action ~= "state" then
+			PvpTutorialController.press(action)
+		end
+		task.wait(0.5)
+		return `{PvpTutorialController.describe()}\n{PvpRunController.describe()}\nmenuOpen={MenuController.isOpen()}`
 	elseif command == "coop" then
 		local action, first, second = ...
 		local me = Players.LocalPlayer

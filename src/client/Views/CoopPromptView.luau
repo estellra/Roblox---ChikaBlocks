@@ -2,7 +2,8 @@
 -- The popup that offers the Co-op tutorial before a first Co-op game: Play tutorial, Skip, and a "Don't ask again"
 -- box. When it comes up on accepting an invitation it says that playing the tutorial declines it. It sits over
 -- everything, invitation cards included. Escape, Backspace and the gamepad B button close it without choosing.
--- It only draws and reports presses; CoopController decides what they mean.
+-- It only draws and reports presses; CoopController decides what they mean. The PVP tutorial's popup is another one of
+-- these with its own title and body (PvpTutorialController).
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -15,6 +16,8 @@ local MARGIN = 8 -- pixels kept free above and below the panel when it has to sh
 local BUTTON_HEIGHT = 52 + Theme.Spacing.ButtonLip -- the face is above the minimum touch size; the lip comes on top
 local CHECK_SIZE = 26
 local OPEN_START_SCALE = 0.94
+local DEFAULT_TITLE = "New to Co-op?"
+local DEFAULT_BODY = "Play the tutorial first (2 min)"
 local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Escape] = true,
 	[Enum.KeyCode.Backspace] = true,
@@ -23,6 +26,8 @@ local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 
 export type Request = {
 	declines: string?, -- who invited: playing the tutorial declines their invitation
+	title: string?, -- default "New to Co-op?"
+	body: string?, -- default "Play the tutorial first (2 min)"
 	onPlay: (neverAgain: boolean) -> (),
 	onSkip: (neverAgain: boolean) -> (),
 	onClose: () -> (),
@@ -37,6 +42,8 @@ export type CoopPromptView = typeof(setmetatable(
 		gui: ScreenGui,
 		panel: Frame,
 		pop: UIScale,
+		title: TextLabel,
+		body: TextLabel,
 		note: TextLabel,
 		check: TextLabel,
 		playFace: TextButton,
@@ -103,6 +110,8 @@ function CoopPromptView.new(playerGui: PlayerGui): CoopPromptView
 	backdrop.IgnoreGuiInset = true
 	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 
+	local title = line("Title", 1, DEFAULT_TITLE, fonts.Title, Theme.TextSize.Title, colors.Text)
+	local body = line("Body", 2, DEFAULT_BODY, fonts.Body, 18, colors.TextMuted)
 	local note = line("Note", 3, "", fonts.Body, 15, colors.Title)
 
 	local playRoot = Clay.button({
@@ -195,8 +204,8 @@ function CoopPromptView.new(playerGui: PlayerGui): CoopPromptView
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			Padding = UDim.new(0, 10),
 		}),
-		line("Title", 1, "New to Co-op?", fonts.Title, Theme.TextSize.Title, colors.Text),
-		line("Body", 2, "Play the tutorial first (2 min)", fonts.Body, 18, colors.TextMuted),
+		title,
+		body,
 		note,
 		playRoot,
 		skipRoot,
@@ -217,6 +226,8 @@ function CoopPromptView.new(playerGui: PlayerGui): CoopPromptView
 		gui = gui,
 		panel = panel,
 		pop = pop,
+		title = title,
+		body = body,
 		note = note,
 		check = check,
 		playFace = Clay.face(playRoot),
@@ -249,6 +260,8 @@ end
 
 function CoopPromptView.open(self: CoopPromptView, request: Request)
 	self.request = request
+	self.title.Text = request.title or DEFAULT_TITLE
+	self.body.Text = request.body or DEFAULT_BODY
 	self.neverAgain = false
 	self.check.Text = ""
 	self.note.Text = if request.declines then `Playing the tutorial declines {request.declines}'s invite.` else ""

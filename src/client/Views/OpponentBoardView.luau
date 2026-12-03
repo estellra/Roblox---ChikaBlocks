@@ -3,6 +3,8 @@
 -- match, their board in small with its colors (garbage grey), and their IN column, the garbage lines waiting for them
 -- as plain grey squares (their sides are only shown to the player they are coming for). It only draws what
 -- PvpRunController hands it from Net.PvpOpponentBoard (see PvpBoardCodec); it never knows the opponent's tray.
+-- While its area's "Split" attribute is set (a phone, see Gui) the name and score get a bar of their own above the
+-- board's card.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Block = require("./Block")
@@ -17,6 +19,9 @@ local HEADER_SHARE = 0.17 -- of the card's inner height
 local CIRCLE_SIZE = 22
 local IN_SIZE = 22 -- the IN column's squares
 local COLUMN_GAP = 10 -- between the small board and the IN column
+-- Split: the name bar, the gap under it, and its circle, text and IN squares
+local BAR_HEIGHT, BAR_GAP = 42, 6
+local SPLIT_CIRCLE_SIZE, SPLIT_TEXT_SIZE, SPLIT_IN_SIZE = 28, 24, 24
 
 local OpponentBoardView = {}
 OpponentBoardView.__index = OpponentBoardView
@@ -30,6 +35,7 @@ export type OpponentBoardView = typeof(setmetatable(
 		blocks: { Frame },
 		shown: { number },
 		queue: { Frame }, -- bottom first
+		splitConnection: RBXScriptConnection,
 	},
 	OpponentBoardView
 ))
@@ -38,11 +44,13 @@ local function inSlot(order: number): Frame
 	return create("Frame", {
 		Name = `In{order}`,
 		LayoutOrder = order,
-		Size = UDim2.fromOffset(IN_SIZE, IN_SIZE),
+		-- IN_SIZE at most; smaller on a short card, so the column and its caption stay inside it.
+		Size = UDim2.new(0, IN_SIZE, 1 / QUEUE, -QUEUE),
 		BackgroundColor3 = Theme.Colors.Pieces[Config.PVP.GARBAGE_COLOR],
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 	}, {
+		create("UIAspectRatioConstraint", { AspectRatio = 1, AspectType = Enum.AspectType.FitWithinMaxSize }),
 		create("UICorner", { CornerRadius = UDim.new(0.2, 0) }),
 		create("UIStroke", { Color = Theme.Colors.TextMuted, Thickness = 1.5 }),
 	})
@@ -201,23 +209,54 @@ function OpponentBoardView.new(parent: GuiObject): OpponentBoardView
 	local card = create("Frame", {
 		Name = "Opponent",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = colors.Panel,
-		BorderSizePixel = 0,
 		Parent = parent,
 	}, {
-		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
-		create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel }),
-		create("UIPadding", {
-			PaddingTop = UDim.new(0, 10),
-			PaddingBottom = UDim.new(0, 12),
-			PaddingLeft = UDim.new(0, 14),
-			PaddingRight = UDim.new(0, 14),
-		}),
 		header,
 		body,
 	})
 
+	-- One panel for everything, or (split) a panel for the header and one for the board.
+	local function panel(frame: GuiObject): (UIStroke, UIPadding)
+		frame.BackgroundColor3 = colors.Panel
+		frame.BorderSizePixel = 0
+		create("UICorner", { CornerRadius = Theme.Radius.Panel, Parent = frame })
+		local stroke = create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel, Parent = frame })
+		return stroke, create("UIPadding", { Parent = frame })
+	end
+	local cardStroke, cardPadding = panel(card)
+	local headerStroke, headerPadding = panel(header)
+	local bodyStroke, bodyPadding = panel(body)
+	local function pad(padding: UIPadding, x: number, top: number, bottom: number)
+		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, x), UDim.new(0, x)
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0, top), UDim.new(0, bottom)
+	end
+	local function applySplit()
+		local split = parent:GetAttribute("Split") == true
+		card.BackgroundTransparency = if split then 1 else 0
+		header.BackgroundTransparency = if split then 0 else 1
+		body.BackgroundTransparency = header.BackgroundTransparency
+		cardStroke.Enabled = not split
+		headerStroke.Enabled, bodyStroke.Enabled = split, split
+		pad(cardPadding, if split then 0 else 14, if split then 0 else 10, if split then 0 else 12)
+		pad(headerPadding, if split then 12 else 0, 0, 0)
+		pad(bodyPadding, if split then 14 else 0, if split then 10 else 0, if split then 10 else 0)
+		header.Size = if split then UDim2.new(1, 0, 0, BAR_HEIGHT) else UDim2.fromScale(1, HEADER_SHARE)
+		body.Position = if split then UDim2.fromOffset(0, BAR_HEIGHT + BAR_GAP) else UDim2.fromScale(0, HEADER_SHARE)
+		body.Size = if split then UDim2.new(1, 0, 1, -(BAR_HEIGHT + BAR_GAP)) else UDim2.fromScale(1, 1 - HEADER_SHARE)
+		local circleSize = if split then SPLIT_CIRCLE_SIZE else CIRCLE_SIZE
+		circle.Size = UDim2.fromOffset(circleSize, circleSize)
+		nameLabel.TextSize = if split then SPLIT_TEXT_SIZE else 20
+		scoreLabel.TextSize = nameLabel.TextSize
+		local inSize = if split then SPLIT_IN_SIZE else IN_SIZE
+		column.Size = UDim2.new(0, inSize + 4, 1, 0)
+		for _, slot in queue do
+			slot.Size = UDim2.new(0, inSize, 1 / QUEUE, -QUEUE)
+		end
+	end
+	applySplit()
+
 	return setmetatable({
+		splitConnection = parent:GetAttributeChangedSignal("Split"):Connect(applySplit),
 		card = card,
 		circle = circle,
 		nameLabel = nameLabel,
@@ -253,6 +292,7 @@ function OpponentBoardView.reset(self: OpponentBoardView)
 end
 
 function OpponentBoardView.destroy(self: OpponentBoardView)
+	self.splitConnection:Disconnect()
 	self.card:Destroy()
 end
 

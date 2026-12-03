@@ -18,6 +18,9 @@ local ARROW_LENGTH = 13
 local SKIP_WIDTH, SKIP_HEIGHT, SKIP_MARGIN = 68, 44, 8
 local BUBBLE_MAX_WIDTH = 300
 local BUBBLE_MIN_HEIGHT, BUBBLE_MAX_HEIGHT = 46, 72
+local WIDE_BUBBLE_MAX_WIDTH = 420 -- for a bubble that grows with its words (see `grows`)
+local BUBBLE_PADDING = 16 -- above and below the words of a grown bubble, together
+local ACTION_WIDTH, ACTION_HEIGHT = 112, 40
 local MASCOT_MIN_WIDTH = 260 -- a narrower bubble (phones) gives the mascot's room to the text
 local ROOMY_WIDTH, ROOMY_HEIGHT = 240, 56 -- smaller than either, the text is a size down
 local TAIL_SIZE = 14 -- the side of the square turned a quarter-half to make the tail
@@ -34,6 +37,8 @@ export type Hint = {
 	targets: () -> { Rect }, -- the cells the piece would fill
 }
 
+export type Action = { text: string, press: () -> () } -- a button under the bubble's words
+
 type Bubble = {
 	frame: Frame, -- anchored at the middle of its bottom edge, so it pops out of the tail
 	pop: UIScale,
@@ -45,6 +50,7 @@ type Bubble = {
 	subtitle: TextLabel,
 	progress: Frame,
 	fill: Frame,
+	action: TextButton,
 }
 
 local TutorialView = {}
@@ -57,6 +63,10 @@ export type TutorialView = typeof(setmetatable(
 		skipHeight: () -> number, -- the screen height Skip is centered on (the pause button's)
 		aim: (() -> Vector2)?, -- what the tail points at, screen pixels; nil: straight down from the middle
 		key: string, -- of the message on show: a new one pops
+		-- The bubble is as tall as its words need, over the board's or the card's edge if it must; with a button it
+		-- hangs down over the tray (locked meanwhile) instead. Off, its height stays within its area.
+		grows: boolean,
+		press: (() -> ())?, -- the button on show
 		bubble: Bubble,
 		skip: TextButton,
 		hand: ImageLabel,
@@ -113,6 +123,26 @@ local function buildBubble(): Bubble
 		BorderSizePixel = 0,
 		Visible = false,
 	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), fill })
+	local action = create("TextButton", {
+		Name = "Action",
+		LayoutOrder = 4,
+		Size = UDim2.fromOffset(ACTION_WIDTH, ACTION_HEIGHT),
+		BackgroundColor3 = Theme.Colors.Panel,
+		BorderSizePixel = 0,
+		FontFace = Theme.Fonts.Label,
+		TextSize = 16,
+		TextColor3 = Theme.Colors.Text,
+		Text = "",
+		Visible = false,
+		ZIndex = 3,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", {
+			Color = Theme.Colors.Outline,
+			Thickness = Theme.Stroke.Pill,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, -- not the text
+		}),
+	})
 	local text = create("Frame", {
 		Name = "Text",
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -124,6 +154,7 @@ local function buildBubble(): Bubble
 		title,
 		subtitle,
 		progress,
+		action,
 	})
 	-- The tail is a turned square straddling the bottom edge, drawn over the bubble's border so the two outlines
 	-- join; the cover hides the half of it that is inside.
@@ -173,6 +204,7 @@ local function buildBubble(): Bubble
 		subtitle = subtitle,
 		progress = progress,
 		fill = fill,
+		action = action,
 	}
 end
 
@@ -270,6 +302,8 @@ function TutorialView.new(layer: GuiObject, onSkip: () -> ()): TutorialView
 		end,
 		aim = nil,
 		key = "",
+		grows = false,
+		press = nil,
 		bubble = bubble,
 		skip = skip,
 		hand = hand,
@@ -281,6 +315,17 @@ function TutorialView.new(layer: GuiObject, onSkip: () -> ()): TutorialView
 	}, TutorialView)
 	self.connection = layer:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		self:relayout()
+	end)
+	bubble.action.Activated:Connect(function()
+		if self.press then
+			self.press()
+		end
+	end)
+	-- A grown bubble follows its words' height (known only once they are laid out).
+	bubble.text:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		if self.grows then
+			task.defer(self.relayout, self)
+		end
 	end)
 	return self
 end
@@ -349,11 +394,9 @@ function TutorialView.relayout(self: TutorialView)
 	local position, size = self.area()
 	local origin = toLayer(self, position)
 	local bubble = self.bubble
-	local width = math.min(size.X, BUBBLE_MAX_WIDTH)
+	local width = math.min(size.X, if self.grows then WIDE_BUBBLE_MAX_WIDTH else BUBBLE_MAX_WIDTH)
 	local height = math.clamp(size.Y - TAIL_DEPTH, BUBBLE_MIN_HEIGHT, BUBBLE_MAX_HEIGHT)
 	local center = origin.X + size.X / 2
-	bubble.frame.Position = UDim2.fromOffset(center, origin.Y + size.Y - TAIL_DEPTH)
-	bubble.frame.Size = UDim2.fromOffset(width, height)
 
 	local aim = self.aim
 	local left = center - width / 2
@@ -373,9 +416,23 @@ function TutorialView.relayout(self: TutorialView)
 	bubble.title.TextSize = if roomy then 18 else 15
 	bubble.subtitle.TextSize = if roomy then 14 else 12
 
+	local button = bubble.action.Visible
+	bubble.tail.Visible, bubble.cover.Visible = not button, not button
+	local bottom = origin.Y + size.Y - TAIL_DEPTH
+	if self.grows then
+		local words = bubble.text.AbsoluteSize.Y / math.max(bubble.pop.Scale, 0.01)
+		height = math.max(size.Y - TAIL_DEPTH, math.ceil(words) + BUBBLE_PADDING) -- all of its area, or more
+		if button then
+			bottom = math.min(math.max(bottom, origin.Y + height), self.layer.AbsoluteSize.Y)
+		end
+	end
+	-- Written once a pass: sizing the frame twice re-lays the words out, which would call this again, forever.
+	bubble.frame.Position = UDim2.fromOffset(center, bottom)
+	bubble.frame.Size = UDim2.fromOffset(width, height)
+
 	self.skip.Position = UDim2.fromOffset(
 		self.layer.AbsoluteSize.X - SKIP_WIDTH - SKIP_MARGIN,
-		math.max(self.skipHeight() - self.layer.AbsolutePosition.Y - SKIP_HEIGHT / 2, 0)
+		self.skipHeight() - self.layer.AbsolutePosition.Y - SKIP_HEIGHT / 2 -- above the layer with a raised bar
 	)
 end
 
@@ -393,8 +450,20 @@ function TutorialView.pointAt(self: TutorialView, aim: (() -> Vector2)?)
 end
 
 -- Shows the bubble; `progress` (0 to 1) adds the bar under the text. It pops when `key` differs from the last one.
-function TutorialView.showBubble(self: TutorialView, key: string, title: string, subtitle: string, progress: number?)
+function TutorialView.showBubble(
+	self: TutorialView,
+	key: string,
+	title: string,
+	subtitle: string,
+	progress: number?,
+	action: Action?
+)
 	local bubble = self.bubble
+	bubble.action.Visible = action ~= nil
+	local list = bubble.text:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	list.Padding = UDim.new(0, if action then 8 else 0)
+	bubble.action.Text = if action then action.text else ""
+	self.press = if action then action.press else nil
 	bubble.title.Text, bubble.subtitle.Text = title, subtitle
 	bubble.progress.Visible = progress ~= nil
 	bubble.fill.Size = UDim2.fromScale(math.clamp(progress or 0, 0, 1), 1)
@@ -407,7 +476,13 @@ function TutorialView.showBubble(self: TutorialView, key: string, title: string,
 	end
 end
 
+function TutorialView.actionButton(self: TutorialView): TextButton
+	return self.bubble.action
+end
+
 function TutorialView.hideBubble(self: TutorialView)
+	self.press = nil
+	self.bubble.action.Visible = false
 	self.bubble.frame.Visible = false
 end
 

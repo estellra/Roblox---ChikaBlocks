@@ -25,6 +25,10 @@ export type PlayerData = {
 	-- The Co-op tutorial. Read "done" through coopTutorialDone(): having played Co-op counts too.
 	coopTutorialDone: boolean, -- completed, skipped or "Don't ask again"
 	coopTutorialRewarded: boolean, -- got the EXP for completing it (skipping doesn't set this)
+	-- The PVP tutorial (M33). Read "done" through pvpTutorialDone(): having played a ranked match counts too.
+	pvpTutorialDone: boolean, -- completed, skipped or "Don't ask again"
+	pvpTutorialRewarded: boolean, -- got the EXP for completing it (skipping doesn't set this)
+	pvpHintsOff: boolean, -- no tips during matches (they show until the tutorial is completed)
 	-- Ranked PVP (see PvpRating). Never the opponent's id and no match history.
 	pvp: PvpData,
 }
@@ -105,6 +109,9 @@ PlayerData.TEMPLATE = table.freeze({
 	coopGamesPlayed = 0,
 	coopTutorialDone = false, -- no migration: coopTutorialDone() counts players who have a Co-op game
 	coopTutorialRewarded = false,
+	pvpTutorialDone = false, -- no migration: pvpTutorialDone() counts players who have played ranked
+	pvpTutorialRewarded = false,
+	pvpHintsOff = false,
 	pvp = table.freeze({
 		rating = 1000, -- Config.PVP.RATING.START (shared code can't be required from here; a test checks they match)
 		peak = 1000,
@@ -180,6 +187,30 @@ function PlayerData.claimCoopTutorialReward(data: PlayerData): boolean
 		return false
 	end
 	data.coopTutorialRewarded = true
+	return true
+end
+
+-- Whether the player is past the PVP tutorial, so they aren't asked about it again: they completed or dismissed it,
+-- or they have played a ranked match.
+function PlayerData.pvpTutorialDone(data: PlayerData): boolean
+	return data.pvpTutorialDone or data.pvp.games > 0
+end
+
+-- Completed, skipped or "Don't ask again". Returns whether this changed anything.
+function PlayerData.markPvpTutorialDone(data: PlayerData): boolean
+	if data.pvpTutorialDone then
+		return false
+	end
+	data.pvpTutorialDone = true
+	return true
+end
+
+-- Claims the reward for completing the PVP tutorial; true only the first time, when the caller grants it.
+function PlayerData.claimPvpTutorialReward(data: PlayerData): boolean
+	if data.pvpTutorialRewarded then
+		return false
+	end
+	data.pvpTutorialRewarded = true
 	return true
 end
 

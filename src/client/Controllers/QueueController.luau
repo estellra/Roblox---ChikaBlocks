@@ -12,6 +12,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require("../Views/Format")
 local GameController = require("./GameController")
 local Net = require(ReplicatedStorage.Shared.Net)
+local PvpTutorialHooks = require("../Util/PvpTutorialHooks")
 local QueueView = require("../Views/QueueView")
 
 local PVP = Config.PVP
@@ -198,13 +199,23 @@ function QueueController.describe(): string
 		else "not started"
 end
 
---- Presses a button for the Studio debug bridge: "keep", "practice" or "close".
+--- Presses a button for the Studio debug bridge: "keep", "practice", "how", "rules" or "close". Practice offers the
+--- PVP tutorial first to a player who hasn't had it.
 function QueueController.press(button: string)
 	if button == "keep" then
 		offerDismissed = true
 		render()
 	elseif button == "practice" then
-		Net.PvpPractice:FireServer()
+		local function practice()
+			Net.PvpPractice:FireServer()
+		end
+		if not PvpTutorialHooks.offer(practice) then
+			practice()
+		end
+	elseif button == "how" then
+		PvpTutorialHooks.start()
+	elseif button == "rules" then
+		PvpTutorialHooks.openRules()
 	elseif button == "close" then
 		QueueController.close()
 	end
@@ -213,7 +224,11 @@ end
 function QueueController.start(_self: any)
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 	view = QueueView.new(playerGui, {
-		onClose = QueueController.close,
+		onClose = function()
+			if not PvpTutorialHooks.isRulesOpen() then -- Escape on the rules page over it closes only that
+				QueueController.close()
+			end
+		end,
 		onKeepWaiting = function()
 			QueueController.press("keep")
 		end,
@@ -224,6 +239,12 @@ function QueueController.start(_self: any)
 			pcall(function()
 				SocialService:PromptGameInvite(Players.LocalPlayer)
 			end)
+		end,
+		onHowItWorks = function()
+			QueueController.press("how")
+		end,
+		onRules = function()
+			QueueController.press("rules")
 		end,
 	})
 	Net.PvpQueueState.OnClientEvent:Connect(onQueueState)

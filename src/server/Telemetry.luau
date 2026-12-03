@@ -42,6 +42,18 @@ local TUTORIAL_STEPS =
 -- tutorial's first run id). Apart from "CoopInvite", which is about invitations between players.
 local COOP_TUTORIAL_STEPS = table.freeze({ "Lesson1", "Lesson2", "Lesson3", "Lesson4", "Lesson5", "Completed" })
 
+-- Funnel "TutorialPvp": each lesson of the PVP tutorial as it starts, then its completion (the session is the
+-- tutorial's own id). Apart from "PvpQueue", which is about ranked matches.
+local PVP_TUTORIAL_STEPS = table.freeze({
+	"Lesson1",
+	"Lesson2",
+	"Lesson3",
+	"Lesson4",
+	"Lesson5",
+	"Lesson6",
+	"Completed",
+})
+
 -- Funnel "ReviveOffer": the offer shown on the game over panel, Revive pressed, the purchase granted (not for a
 -- revive already paid for), the run revived.
 local REVIVE_STEPS = table.freeze({ "Offered", "Requested", "Paid", "Revived" })
@@ -87,6 +99,7 @@ Telemetry.DONATE_STEPS = DONATE_STEPS
 Telemetry.COOP_INVITE_STEPS = COOP_INVITE_STEPS
 Telemetry.TUTORIAL_STEPS = TUTORIAL_STEPS
 Telemetry.COOP_TUTORIAL_STEPS = COOP_TUTORIAL_STEPS
+Telemetry.PVP_TUTORIAL_STEPS = PVP_TUTORIAL_STEPS
 
 export type Telemetry = typeof(setmetatable({} :: { sink: Sink }, Telemetry))
 
@@ -124,6 +137,16 @@ end
 -- The player dismissed the Co-op tutorial: in `lesson`, or (nil) at the popup that offers it.
 function Telemetry.coopTutorialSkipped(self: Telemetry, player: any, lesson: number?)
 	self.sink.custom(player, "CoopTutorialSkipped", 1, { if lesson then COOP_TUTORIAL_STEPS[lesson] else "Popup" })
+end
+
+-- One step of the PVP tutorial funnel: the lesson's number, or the last step once it is completed.
+function Telemetry.pvpTutorialStep(self: Telemetry, player: any, session: string, step: number)
+	self.sink.funnel(player, "TutorialPvp", session, step, PVP_TUTORIAL_STEPS[step])
+end
+
+-- The player dismissed the PVP tutorial: in `lesson`, or (nil) at the popup that offers it.
+function Telemetry.pvpTutorialSkipped(self: Telemetry, player: any, lesson: number?)
+	self.sink.custom(player, "PvpTutorialSkipped", 1, { if lesson then PVP_TUTORIAL_STEPS[lesson] else "Popup" })
 end
 
 -- One step of the revive funnel; `attempt` identifies the offer (the run and how many revives it had used).

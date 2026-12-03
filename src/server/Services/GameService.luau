@@ -37,6 +37,9 @@ export type Profile = {
 	gamesPlayed: number,
 	tutorialDone: boolean,
 	coopTutorialDone: boolean, -- no popup offering the Co-op tutorial
+	pvpTutorialDone: boolean, -- no popup offering the PVP tutorial
+	pvpTutorialCompleted: boolean, -- played to the end (the in-match tips stop)
+	pvpHints: boolean, -- the in-match tips are on
 	level: number,
 	exp: number,
 	rotations: number, -- bought rotations left
@@ -129,6 +132,9 @@ local function profileOf(player: Player, data: PlayerData.PlayerData): Profile
 		gamesPlayed = data.gamesPlayed,
 		tutorialDone = data.tutorialDone,
 		coopTutorialDone = PlayerData.coopTutorialDone(data),
+		pvpTutorialDone = PlayerData.pvpTutorialDone(data),
+		pvpTutorialCompleted = data.pvpTutorialRewarded,
+		pvpHints = not data.pvpHintsOff,
 		level = data.level,
 		exp = data.exp,
 		rotations = data.rotations,

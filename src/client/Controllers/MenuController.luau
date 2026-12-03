@@ -10,6 +10,7 @@ local CoopController = require("./CoopController")
 local GameController = require("./GameController")
 local LeaderboardController = require("./LeaderboardController")
 local MenuView = require("../Views/MenuView")
+local PvpTutorialHooks = require("../Util/PvpTutorialHooks")
 local QueueController = require("./QueueController")
 local SupportController = require("./SupportController")
 
@@ -91,6 +92,13 @@ function MenuController.openRanked()
 	QueueController.open(MenuController.show)
 end
 
+-- The menu's Ranked button: a player who hasn't had the PVP tutorial is offered it first (M33).
+local function pressRanked()
+	if not PvpTutorialHooks.offer(MenuController.openRanked) then
+		MenuController.openRanked()
+	end
+end
+
 -- True on the menu, on screens opened from it (the leaderboard, the Support, Co-op and queue screens) and while the
 -- Co-op tutorial popup is up.
 function MenuController.isOpen(): boolean
@@ -115,8 +123,14 @@ function MenuController.start(_self: any)
 		end,
 		MenuController.openSupport,
 		MenuController.openCoop,
-		MenuController.openRanked
+		pressRanked
 	)
+	-- A locked Ranked (level too low) still offers the PVP tutorial, which needs no level; then says why it is locked.
+	view:setRankedLockedHandler(function(showNote: () -> ())
+		if not PvpTutorialHooks.offer(showNote) then
+			showNote()
+		end
+	end)
 	local function refreshModes()
 		view:setModes(QueueController.isAvailable(), CoopController.isAvailable())
 		view:setRankedLock(QueueController.lockReason())

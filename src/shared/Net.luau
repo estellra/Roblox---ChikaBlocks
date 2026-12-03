@@ -42,6 +42,13 @@
 --   PvpRematch(matchId)                          Play again after a friendly or practice match; needs both players
 --   PvpQueue(join)                               join (true) or leave (false) the ranked queue
 --   PvpPractice()                                play a practice match against the bot (from the queue screen)
+--   PvpTutorialStart()                           play the PVP tutorial (see PvpTutorial, M33); ignored unless the player has
+--                                                done the solo one and is in no room, queue or match. While it is on,
+--                                                PvpPlace, PvpRotate and PvpRequestState go to it, and PvpForfeit leaves it
+--   PvpTutorialNext(matchId)                     the player has read what the passed lesson taught: send the next one
+--   PvpTutorialSkip(playing)                     don't offer the PVP tutorial again (its Skip, or "Don't ask again");
+--                                                playing true: they go on to play it, so it isn't counted as a skip
+--   PvpHints(on)                                 the in-match tips for players who haven't done the PVP tutorial: on or off
 -- Server -> client
 --   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive". A tutorial
 --                                                run's state also has tutorial = { lesson, done }
@@ -105,6 +112,11 @@
 --   PvpEvent("end", info)                        the match is over: { matchId, kind, reason, results, scores, sent,
 --                                                blocked } by seat (see PvpMatches.EndInfo)
 --   PvpEvent("votes", matchId, votes)            who has pressed Play again, by seat
+--   PvpEvent("tutorial", matchId, step)          the PVP tutorial's move passed its lesson or starts it over: { event
+--                                                ("next" or "retry"), lesson }; the next lesson's "start" follows (after PvpTutorialNext for "next"). A
+--                                                tutorial's lessons are matches of kind "tutorial" whose state also carries
+--                                                tutorial = { lesson, total, swapping }, and the last one's "end" carries
+--                                                taken, stuck and rewards (what completing it earned, nil after the first time)
 --                                                Everything about a match goes through PvpEvent, one remote, so it arrives
 --                                                in the order it was sent
 --   PvpQueueState(state)                         the player's place in the ranked queue: { queued, since?, others,
@@ -195,6 +207,10 @@ return {
 	PvpRematch = remoteEvent("PvpRematch"),
 	PvpQueue = remoteEvent("PvpQueue"),
 	PvpPractice = remoteEvent("PvpPractice"),
+	PvpTutorialStart = remoteEvent("PvpTutorialStart"),
+	PvpTutorialNext = remoteEvent("PvpTutorialNext"),
+	PvpTutorialSkip = remoteEvent("PvpTutorialSkip"),
+	PvpHints = remoteEvent("PvpHints"),
 	PvpQueueState = remoteEvent("PvpQueueState"),
 	PvpEvent = remoteEvent("PvpEvent"),
 	PvpOpponentBoard = unreliableEvent("PvpOpponentBoard"),

@@ -39,6 +39,9 @@ return function(t: TestKit.TestKit)
 				coopGamesPlayed = 0,
 				coopTutorialDone = false,
 				coopTutorialRewarded = false,
+				pvpTutorialDone = false,
+				pvpTutorialRewarded = false,
+				pvpHintsOff = false,
 				pvp = {
 					rating = 1000,
 					peak = 1000,

@@ -2,7 +2,8 @@
 -- The ranked queue screen over the menu (mockups 08-queue-searching and 09-queue-empty-options), in the style of the
 -- Co-op screen: a cream card with the player's rank, three bouncing dots and "Finding an opponent…", how long they have
 -- waited and how many others could be matched here, and Cancel. After a while with nobody to play it offers Keep
--- waiting, Practice vs bot and Invite friends. A player who can't queue sees why instead. It only draws what
+-- waiting, Practice vs bot and Invite friends. A player who can't queue sees why instead. At the bottom, always: How PVP
+-- works (the PVP tutorial) and Rules (the PVP rules page), from M33. It only draws what
 -- QueueController hands it (setState) and reports presses.
 -- Closing works by the X button, Escape or Backspace, and the gamepad B button.
 local GuiService = game:GetService("GuiService")
@@ -44,6 +45,8 @@ export type Callbacks = {
 	onKeepWaiting: () -> (),
 	onPractice: () -> (),
 	onInviteFriends: () -> (),
+	onHowItWorks: (() -> ())?, -- the PVP tutorial
+	onRules: (() -> ())?, -- the PVP rules page
 }
 
 local QueueView = {}
@@ -201,6 +204,24 @@ function QueueView.new(playerGui: PlayerGui, callbacks: Callbacks): QueueView
 	local keepRoot = button("KeepWaiting", "Keep waiting", "secondary", 8, 1)
 	local practiceRoot = button("Practice", "Practice vs bot", "primary", 9, 1)
 	local friendsRoot = button("InviteFriends", "Invite friends", "secondary", 10, 1)
+	local howRoot = button("HowItWorks", "How PVP works", "secondary", 1, 0.5)
+	local rulesRoot = button("Rules", "Rules", "secondary", 2, 0.5)
+	local helpRow = create("Frame", {
+		Name = "Help",
+		LayoutOrder = 11,
+		Size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
+		BackgroundTransparency = 1,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			HorizontalFlex = Enum.UIFlexAlignment.Fill,
+			Padding = UDim.new(0, 10),
+		}),
+		howRoot,
+		rulesRoot,
+	})
 
 	local closeButton = Clay.iconButton({ name = "Close", image = Theme.Images.Close })
 	closeButton.AnchorPoint = Vector2.new(1, 0)
@@ -252,6 +273,7 @@ function QueueView.new(playerGui: PlayerGui, callbacks: Callbacks): QueueView
 		keepRoot,
 		practiceRoot,
 		friendsRoot,
+		helpRow,
 	})
 	local gui = create("ScreenGui", {
 		Name = "Queue",
@@ -291,6 +313,22 @@ function QueueView.new(playerGui: PlayerGui, callbacks: Callbacks): QueueView
 	table.insert(self.connections, Clay.face(keepRoot).Activated:Connect(callbacks.onKeepWaiting))
 	table.insert(self.connections, Clay.face(practiceRoot).Activated:Connect(callbacks.onPractice))
 	table.insert(self.connections, Clay.face(friendsRoot).Activated:Connect(callbacks.onInviteFriends))
+	table.insert(
+		self.connections,
+		Clay.face(howRoot).Activated:Connect(function()
+			if callbacks.onHowItWorks then
+				callbacks.onHowItWorks()
+			end
+		end)
+	)
+	table.insert(
+		self.connections,
+		Clay.face(rulesRoot).Activated:Connect(function()
+			if callbacks.onRules then
+				callbacks.onRules()
+			end
+		end)
+	)
 	backdrop.Parent = playerGui
 	gui.Parent = playerGui
 	return self

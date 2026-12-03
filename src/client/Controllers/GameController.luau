@@ -516,9 +516,10 @@ function GameController.start(_self: any)
 		}),
 	}
 	local hud, tray = views.hud, views.tray
-	-- A match lays the tray out as a row, as the portrait layout does, whatever the screen.
+	-- A match (and the PVP tutorial) lays the tray out as a row, as the portrait layout does, whatever the screen.
 	local function trayMode(mode: Gui.LayoutMode): Gui.LayoutMode
-		return if gui.getVariant() == "match" then "Portrait" else mode
+		local variant = gui.getVariant()
+		return if variant == "match" or variant == "matchTutorial" then "Portrait" else mode
 	end
 	hud:setLayout(gui.getMode())
 	tray:setLayout(trayMode(gui.getMode()))
@@ -814,7 +815,7 @@ function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
 		views.hud:setPartner(if tray then tray.partnerName else nil)
 		views.hud:setMatchPause(newSource.isMatch == true)
 		if newSource.isTutorial then
-			views.hud:setCoopTutorialPause()
+			views.hud:setCoopTutorialPause(newSource.isMatch == true) -- the PVP tutorial keeps Rules
 		end
 		views.hud:setRevive(nil)
 	end

@@ -219,6 +219,12 @@ local Config = {
 		-- After this long without an opponent the queue screen offers practice against the bot and inviting friends.
 		QUEUE_OFFER_SECONDS = 20,
 
+		-- The PVP tutorial (see PvpTutorial and docs/PHASE7.md, M33), played against Blocky. Its last lesson is a match
+		-- as long as a real one (MATCH_SECONDS) in which Blocky places TUTORIAL_BOT_RATE pieces a second (the practice bot
+		-- places 0.6). Completing it the first time gives TUTORIAL_REWARD_EXP.
+		TUTORIAL_REWARD_EXP = 50,
+		TUTORIAL_BOT_RATE = 0.4,
+
 		-- The Rank board (M28): one OrderedDataStore per season, "Rank_<season>" ("Rank_all" with seasons off). A player shows on it once they have
 		-- played RANK_MIN_GAMES ranked games that season. When a season is over, its final top TOP_REWARD get a "Top 10"
 		-- medal (first place "Champion"); servers read that board FINAL_TOP_DELAY_SECONDS after the season ends, so the

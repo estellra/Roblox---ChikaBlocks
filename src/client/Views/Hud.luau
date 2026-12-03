@@ -648,10 +648,16 @@ function Hud.setTimer(self: Hud, text: string?)
 	self.bar:setTimer(text)
 end
 
--- The pause panel of a PVP match: the clock keeps running, and the other choice is to forfeit (a loss); `false` goes
--- back to the panel of a solo run.
+-- The pause panel of a PVP match: the clock keeps running, the middle choice opens the PVP rules (M33: the restart
+-- button, which a match has no use for, renamed) and the last is to forfeit (a loss); `false` goes back to the panel of
+-- a solo run.
 function Hud.setMatchPause(self: Hud, on: boolean)
-	self.pauseRestartRoot.Visible = not on
+	self.pauseRestartRoot.Visible = true
+	if on then
+		self.pauseRestartButton.Text = "Rules"
+	elseif self.pauseRestartButton.Text == "Rules" then
+		self.pauseRestartButton.Text = "Play again"
+	end
 	self.pauseNote.Text = if on
 		then "The clock keeps running. Forfeiting counts as a loss."
 		else "The board keeps going while you are here."
@@ -675,9 +681,10 @@ function Hud.setPartner(self: Hud, name: string?)
 	end
 end
 
--- The pause panel of the Co-op tutorial, after setPartner(): nothing goes on without the player, so no note.
-function Hud.setCoopTutorialPause(self: Hud)
-	self.pauseRestartRoot.Visible = false -- the tutorial's Skip is on screen; there is nothing to play again
+-- The pause panel of the Co-op tutorial, after setPartner(): nothing goes on without the player, so no note. The PVP
+-- tutorial (`keepRules`, after setMatchPause(true)) keeps the middle button, which opens the PVP rules.
+function Hud.setCoopTutorialPause(self: Hud, keepRules: boolean?)
+	self.pauseRestartRoot.Visible = keepRules == true -- the tutorial's Skip is on screen; there is nothing to play again
 	self.pauseNote.Visible = false
 	self.pauseMenuButton.Text = "Leave tutorial"
 end

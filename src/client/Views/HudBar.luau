@@ -136,7 +136,7 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 		TextColor3 = colors.Text,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "3:00",
-	}, { create("UITextSizeConstraint", { MinTextSize = SCORE_MIN, MaxTextSize = SCORE_MAX }) })
+	}, { create("UITextSizeConstraint", { MinTextSize = 14, MaxTextSize = SCORE_MAX }) })
 	local timeBlock = create("Frame", {
 		Name = "TimeBlock",
 		AnchorPoint = Vector2.new(1, 0.5),

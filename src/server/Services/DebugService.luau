@@ -21,7 +21,10 @@
 -- again); pvpbot nil nil afk / back / leave as for coopbot; pvpbot nil <points> queue puts a bot with those rank points
 -- in the ranked queue instead. pvp [userId] describes the player's match; pvp nil <n>
 -- garbage puts n garbage lines in their queue; pvp nil nil cornered leaves them one move from being stuck; pvp nil nil
--- end ends the match now, as if the clock had run out.
+-- end ends the match now, as if the clock had run out. pvp nil <n> tutorial starts the PVP tutorial at lesson n; pvp nil
+-- <n> lesson jumps to lesson n; pvp nil nil tutorialend ends its match lesson now.
+-- pvpflags [userId] <pvp.games> <"000".."111"> sets the ranked games played and the PVP tutorial flags (done, rewarded,
+-- hints off), to try the popup, the reward and the in-match tips again; it answers with what they were, to put back.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -154,6 +157,7 @@ function DebugService.start(_self: any)
 			data.robuxDonated = 0
 			data.coopBest, data.coopGamesPlayed = 0, 0
 			data.coopTutorialDone, data.coopTutorialRewarded = false, false
+			data.pvpTutorialDone, data.pvpTutorialRewarded, data.pvpHintsOff = false, false, false
 			table.clear(data.purchaseIds)
 			data.weekly.week, data.weekly.bestScore, data.weekly.exp = "", 0, 0
 			GameService.getRuns():setBest(player, 0)
@@ -181,6 +185,30 @@ function DebugService.start(_self: any)
 			return `was {was} | now coopGames={data.coopGamesPlayed} flags={flag(data.coopTutorialDone)}{flag(
 				data.coopTutorialRewarded
 			)} level={data.level} exp={data.exp}`
+		elseif command == "pvpflags" then
+			local data = DataService.get(player)
+			if not data then
+				return "no data loaded"
+			end
+			local function flag(on: boolean): string
+				return if on then "1" else "0"
+			end
+			local function flags(): string
+				return `pvpGames={data.pvp.games} flags={flag(data.pvpTutorialDone)}{flag(data.pvpTutorialRewarded)}{flag(
+					data.pvpHintsOff
+				)}`
+			end
+			local was = flags()
+			if value then
+				data.pvp.games = value
+			end
+			if extra then
+				data.pvpTutorialDone = string.sub(extra, 1, 1) == "1"
+				data.pvpTutorialRewarded = string.sub(extra, 2, 2) == "1"
+				data.pvpHintsOff = string.sub(extra, 3, 3) == "1"
+			end
+			GameService.sendProfile(player)
+			return `was {was} | now {flags()} level={data.level} exp={data.exp}`
 		elseif command == "coopbot" then
 			return CoopService.bot(player, extra or "start", value)
 		elseif command == "pvpbot" then

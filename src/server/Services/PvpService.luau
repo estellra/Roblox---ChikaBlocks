@@ -12,6 +12,10 @@
 -- MemoryStore shared by servers); its loss is written into the players' data when it starts, so leaving can't dodge it
 -- (settled before the data is released, or the next time it loads). For the Studio debug bridge the practice bot can
 -- also be put in the queue (see bot()), so one Studio window is enough to play a ranked match.
+--
+-- The PVP tutorial (M33, see PvpTutorial) runs in PvpTutorialRuns, apart from the matches and the rooms: while a
+-- player has one, their PvpPlace, PvpRotate, PvpRequestState and PvpForfeit go to it, and anything else they start
+-- (the queue, practice, a solo run, a room) ends it first.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -33,7 +37,12 @@ local RateLimiter = require("../Util/RateLimiter")
 local Seasons = require("../Seasons")
 local Net = require(ReplicatedStorage.Shared.Net)
 local PvpBoardCodec = require(ReplicatedStorage.Shared.PvpBoardCodec)
+local PlayerData = require("../PlayerData")
+local Progression = require(ReplicatedStorage.Shared.Progression)
 local PvpMatches = require("../PvpMatches")
+local PvpTutorial = require(ReplicatedStorage.Shared.PvpTutorial)
+local PvpTutorialRuns = require("../PvpTutorialRuns")
+local Rng = require(ReplicatedStorage.Shared.Rng)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local PvpSession = require(ReplicatedStorage.Shared.PvpSession)
 local RoomService = require("./RoomService")
@@ -68,6 +77,11 @@ local tickets: { [any]: { id: string, since: number } } = {} -- the queue ticket
 local seasonShift = 0 -- months added to the clock's season, for the Studio debug bridge
 local RANK_WRITE_GAP_SECONDS = 20 -- the Rank board is written at most this often per player
 local practiceLimiter = RateLimiter.new(1, 2, os.clock)
+local tutorialRuns: PvpTutorialRuns.PvpTutorialRuns
+local tutorialLimiter = RateLimiter.new(1, 2, os.clock)
+local tutorialSkipLimiter = RateLimiter.new(2, 2, os.clock)
+local hintsLimiter = RateLimiter.new(2, 2, os.clock)
+local tutorialSessionOf: { [Player]: string } = {} -- each player's PVP tutorial, for its funnel
 
 local function enabled(): boolean
 	return PVP.ENABLED or IS_STUDIO
@@ -102,7 +116,7 @@ local function nameOf(who: any): string
 	if isPlayer(who) then
 		return (who :: Player).DisplayName
 	end
-	return (who :: any).DisplayName or "Bot"
+	return (who :: any).DisplayName or PvpTutorial.BLOCKY_NAME
 end
 
 local function userIdOf(who: any): number
@@ -341,6 +355,159 @@ local function startMatch(room: Rooms.Room, kind: string)
 	end
 end
 
+-- The PVP tutorial ---------------------------------------------------------------------------------------------
+
+local tutorialLessonLogged: { [Player]: number } = {} -- the furthest lesson logged in the funnel, by player
+
+-- A tutorial lesson's state as the client wants it (a match of kind "tutorial" against Blocky).
+local function wireTutorialState(player: Player, state: PvpTutorialRuns.State): any
+	return {
+		matchId = state.matchId,
+		kind = "tutorial",
+		seat = 1,
+		startAt = serverTime(state.startAt),
+		endAt = serverTime(state.endAt),
+		you = wireSnapshot(state.you),
+		opponent = state.opponent,
+		ended = state.ended,
+		userIds = { player.UserId, 0 },
+		names = { player.DisplayName, PvpTutorial.BLOCKY_NAME },
+		tutorial = state.tutorial,
+	}
+end
+
+-- Sends Blocky's board to the player in the tutorial.
+local function sendTutorialBoard(player: any)
+	local view = tutorialRuns:board(player)
+	if view then
+		fire(player, Net.PvpOpponentBoard, PvpBoardCodec.encode(view))
+	end
+end
+
+-- Logs the funnel step of a lesson that starts, once per lesson.
+local function logLesson(player: Player, lesson: number)
+	local session = tutorialSessionOf[player]
+	if session and lesson > (tutorialLessonLogged[player] or 0) then
+		tutorialLessonLogged[player] = lesson
+		telemetry():pvpTutorialStep(player, session, lesson)
+	end
+end
+
+-- Ends the player's tutorial, if they have one (they left it, skipped it, or started something else).
+local function endTutorial(player: any)
+	if tutorialRuns and tutorialRuns:has(player) then
+		tutorialRuns:stop(player)
+		tutorialSessionOf[player] = nil
+		tutorialLessonLogged[player] = nil
+	end
+end
+
+-- The match lesson is over: the tutorial counts as done, and the first time it grants its EXP (level EXP only: not
+-- score, so no board counts it). Returns what it earned, as a run's rewards, or nil.
+local function completeTutorial(player: Player): any?
+	local session = tutorialSessionOf[player]
+	if session then
+		telemetry():pvpTutorialStep(player, session, PvpTutorial.MATCH_LESSON + 1) -- Completed
+	end
+	local data = DataService.get(player)
+	if not data then
+		return nil
+	end
+	PlayerData.markPvpTutorialDone(data)
+	local rewards = nil
+	if PlayerData.claimPvpTutorialReward(data) then
+		local levelBefore, expBefore = data.level, data.exp
+		Progression.addExp(data, PVP.TUTORIAL_REWARD_EXP)
+		local titles = {}
+		for _, milestone in RewardService.sync(player, data) do
+			table.insert(titles, milestone.title)
+		end
+		rewards = {
+			expGained = PVP.TUTORIAL_REWARD_EXP,
+			levelBefore = levelBefore,
+			expBefore = expBefore,
+			level = data.level,
+			exp = data.exp,
+			titles = titles,
+		}
+	end
+	GameService.sendProfile(player)
+	RoomService.refresh(player) -- the level may have gone up
+	return rewards
+end
+
+-- A move in the tutorial, answered as a match's move is; a lesson passed or failed is said after it.
+local function tutorialPlace(
+	player: Player,
+	matchId: unknown,
+	moveIndex: unknown,
+	slot: unknown,
+	x: unknown,
+	y: unknown
+)
+	local outcome = tutorialRuns:place(player, matchId, moveIndex, slot, x, y)
+	if outcome.kind == "accepted" then
+		local stuck = outcome.stuck
+		fire(player, Net.PvpEvent, "result", {
+			matchId = outcome.matchId,
+			moveIndex = outcome.moveIndex,
+			score = outcome.score,
+			sent = outcome.sent,
+			cancelled = outcome.cancelled,
+			pending = outcome.pending,
+			refill = outcome.refill,
+			stuck = if stuck then { set = stuck.set, lockedUntil = serverTime(stuck.lockedUntil) } else nil,
+		})
+		sendTutorialBoard(player)
+		if outcome.step then
+			fire(player, Net.PvpEvent, "tutorial", outcome.matchId, outcome.step)
+		end
+	elseif outcome.kind == "resync" then
+		fire(player, Net.PvpEvent, "state", wireTutorialState(player, outcome.state))
+	end
+end
+
+-- What PvpTutorialRuns.tick() found to do.
+local function onTutorialEvent(event: PvpTutorialRuns.Event)
+	local player = event.key
+	if event.kind == "start" then
+		logLesson(player, event.state.tutorial.lesson)
+		fire(player, Net.PvpEvent, "start", wireTutorialState(player, event.state))
+	elseif event.kind == "board" then
+		sendTutorialBoard(player)
+	elseif event.kind == "incoming" then
+		fire(player, Net.PvpEvent, "incoming", event.matchId, event.pending)
+	elseif event.kind == "end" then
+		local wire: any = table.clone(event.info)
+		wire.rewards = completeTutorial(player)
+		fire(player, Net.PvpEvent, "end", wire)
+	end
+end
+
+--- Starts the PVP tutorial for a player who has done the solo one and is in nothing else (no room, queue or match):
+--- from lesson 1, or `lesson` for the Studio debug bridge. Returns whether it started and, if not, why.
+function PvpService.startTutorial(player: Player, lesson: number?): (boolean, string?)
+	if not enabled() then
+		return false, "off"
+	end
+	local data = DataService.get(player)
+	if not data then
+		return false, "loading"
+	elseif not data.tutorialDone then
+		return false, "tutorial"
+	elseif RoomService.roomOf(player) ~= nil or matchmaker:isQueued(player) then
+		return false, "busy"
+	end
+	GameService.abandonRun(player, "pvp") -- one thing at a time: the solo run is over
+	local state = tutorialRuns:start(player, lesson)
+	tutorialSessionOf[player] = HttpService:GenerateGUID(false)
+	tutorialLessonLogged[player] = nil
+	logLesson(player, state.tutorial.lesson)
+	fire(player, Net.PvpEvent, "start", wireTutorialState(player, state))
+	sendTutorialBoard(player)
+	return true, nil
+end
+
 -- Applies a move from `player` (a client, or the practice bot) and tells the clients what happened.
 function PvpService.place(player: any, matchId: unknown, moveIndex: unknown, slot: unknown, x: unknown, y: unknown)
 	local outcome = matches:place(player, matchId, moveIndex, slot, x, y)
@@ -413,6 +580,9 @@ end
 
 -- A "pvp" room was formed: by the queue (no invitation: ranked), by a Duel invitation (friendly), or with the bot.
 local function onRoomFormed(room: Rooms.Room, inviteId: number?)
+	for _, member in room.players do
+		endTutorial(member) -- a room (Co-op or PVP) replaces the PVP tutorial
+	end
 	if room.mode ~= "pvp" then
 		return
 	end
@@ -565,6 +735,17 @@ function PvpService.init(_self: any)
 			return Random.new():NextInteger(1, 2 ^ 31 - 1)
 		end,
 	})
+	tutorialRuns = PvpTutorialRuns.new({
+		PvpSession = PvpSession,
+		PvpTutorial = PvpTutorial,
+		Rng = Rng,
+		settings = PVP,
+		gridSize = SIZE,
+		clock = os.clock,
+		newSeed = function(): number
+			return Random.new():NextInteger(1, 2 ^ 31 - 1)
+		end,
+	})
 end
 
 function PvpService.start(_self: any)
@@ -576,13 +757,23 @@ function PvpService.start(_self: any)
 
 	Net.PvpPlace.OnServerEvent:Connect(
 		function(player: Player, matchId: unknown, moveIndex: unknown, slot: unknown, x: unknown, y: unknown)
-			if enabled() then
+			if not enabled() then
+				return
+			elseif tutorialRuns:has(player) then
+				tutorialPlace(player, matchId, moveIndex, slot, x, y)
+			else
 				PvpService.place(player, matchId, moveIndex, slot, x, y)
 			end
 		end
 	)
 	Net.PvpRotate.OnServerEvent:Connect(function(player: Player, matchId: unknown, moveIndex: unknown, slot: unknown)
 		if not enabled() then
+			return
+		elseif tutorialRuns:has(player) then
+			local outcome = tutorialRuns:rotate(player, matchId, moveIndex, slot)
+			if outcome.kind == "resync" then
+				fire(player, Net.PvpEvent, "state", wireTutorialState(player, outcome.state))
+			end
 			return
 		end
 		local outcome = matches:rotate(player, matchId, moveIndex, slot)
@@ -591,12 +782,23 @@ function PvpService.start(_self: any)
 		end
 	end)
 	Net.PvpRequestState.OnServerEvent:Connect(function(player: Player)
+		if enabled() and tutorialRuns:has(player) then
+			local tutorialState = tutorialRuns:state(player)
+			if tutorialState then
+				fire(player, Net.PvpEvent, "state", wireTutorialState(player, tutorialState))
+			end
+			return
+		end
 		local state = if enabled() then matches:state(player) else nil
 		if state then
 			fire(player, Net.PvpEvent, "state", wireState(state, player))
 		end
 	end)
 	Net.PvpForfeit.OnServerEvent:Connect(function(player: Player, matchId: unknown)
+		if tutorialRuns:has(player) then
+			endTutorial(player) -- leaving the tutorial: not done, and nothing lost
+			return
+		end
 		local info = if enabled() then matches:forfeit(player, matchId) else nil
 		if info then
 			sendEnd(info)
@@ -613,6 +815,7 @@ function PvpService.start(_self: any)
 			return
 		end
 		if join then
+			endTutorial(player)
 			joinQueue(player)
 		else
 			leaveQueue(player, "cancelled")
@@ -621,11 +824,53 @@ function PvpService.start(_self: any)
 	end)
 	Net.PvpPractice.OnServerEvent:Connect(function(player: Player)
 		if enabled() and practiceLimiter:allow(player) then
+			endTutorial(player)
 			PvpService.practice(player)
+		end
+	end)
+	Net.PvpTutorialStart.OnServerEvent:Connect(function(player: Player)
+		if not tutorialLimiter:allow(player) then
+			return
+		end
+		leaveQueue(player, "cancelled") -- "How PVP works" and the popup on Practice come from the queue screen
+		local ok, refusal = PvpService.startTutorial(player)
+		if not ok then
+			fire(player, Net.PvpEvent, "tutorial", 0, { event = "refused", reason = refusal })
+		end
+	end)
+	Net.PvpTutorialNext.OnServerEvent:Connect(function(player: Player, matchId: unknown)
+		if enabled() and tutorialRuns:has(player) then
+			tutorialRuns:advance(player, matchId) -- validates and rate limits
+		end
+	end)
+	-- Skip inside the tutorial, or "Don't ask again" on the popup. Leaving it is PvpForfeit.
+	Net.PvpTutorialSkip.OnServerEvent:Connect(function(player: Player, playing: unknown)
+		if not tutorialSkipLimiter:allow(player) then
+			return
+		end
+		local lesson = tutorialRuns:where(player)
+		if playing ~= true then
+			endTutorial(player)
+		end
+		local data = DataService.get(player)
+		if data and PlayerData.markPvpTutorialDone(data) then
+			-- `playing` only says whether to count it: somebody who ticks the box and plays the tutorial skips nothing.
+			if playing ~= true then
+				telemetry():pvpTutorialSkipped(player, lesson)
+			end
+			GameService.sendProfile(player)
+		end
+	end)
+	Net.PvpHints.OnServerEvent:Connect(function(player: Player, on: unknown)
+		local data = DataService.get(player)
+		if typeof(on) == "boolean" and data and hintsLimiter:allow(player) and data.pvpHintsOff == on then
+			data.pvpHintsOff = not on
+			GameService.sendProfile(player)
 		end
 	end)
 	-- A player is in one thing at a time: starting a solo run leaves the queue.
 	Net.StartGame.OnServerEvent:Connect(function(player: Player)
+		endTutorial(player)
 		leaveQueue(player, "cancelled")
 	end)
 
@@ -670,6 +915,12 @@ function PvpService.start(_self: any)
 		tickets[player] = nil
 		queueLimiter:forget(player)
 		practiceLimiter:forget(player)
+		tutorialRuns:remove(player)
+		tutorialSessionOf[player] = nil
+		tutorialLessonLogged[player] = nil
+		tutorialLimiter:forget(player)
+		tutorialSkipLimiter:forget(player)
+		hintsLimiter:forget(player)
 	end)
 	task.spawn(function()
 		while true do
@@ -691,11 +942,18 @@ function PvpService.start(_self: any)
 		for _, info in matches:sweep() do
 			sendEnd(info)
 		end
+		for _, event in tutorialRuns:tick() do
+			onTutorialEvent(event)
+		end
 		local now = os.clock()
 		if now >= nextResend then
 			nextResend = now + PVP.OPPONENT_BOARD_RESEND_SECONDS
 			for _, player in Players:GetPlayers() do
-				sendBoard(player)
+				if tutorialRuns:has(player) then
+					sendTutorialBoard(player)
+				else
+					sendBoard(player)
+				end
 			end
 			for bot in bots do
 				sendBoard(bot)
@@ -779,7 +1037,8 @@ end
 
 local function newBot(rate: number?, points: number?): (any, Bot)
 	botCount += 1
-	local bot = { UserId = BOT_FIRST_USER_ID - botCount, Name = "PvpBot", DisplayName = "Bot", IsBot = true }
+	local bot =
+		{ UserId = BOT_FIRST_USER_ID - botCount, Name = "PvpBot", DisplayName = PvpTutorial.BLOCKY_NAME, IsBot = true }
 	local state: Bot = { rate = math.max(0.2, rate or BOT_RATE), afk = false, rating = points or PVP.RATING.START }
 	bots[bot] = state
 	return bot, state
@@ -853,10 +1112,45 @@ function PvpService.bot(player: Player, action: string, rate: number?): string
 end
 
 -- For the Studio debug bridge: "garbage <n>" puts n garbage lines in the player's queue, "cornered" leaves them one
--- move from being stuck (see PvpMatches.corner), "end" ends the match as if the clock had run out; anything else
--- describes the player's match.
+-- move from being stuck (see PvpMatches.corner), "end" ends the match as if the clock had run out; "tutorial <n>"
+-- starts the PVP tutorial at lesson n (default 1), "lesson <n>" jumps to lesson n of the one going, "tutorialend" ends
+-- its match lesson now; anything else describes the player's match or tutorial.
 function PvpService.debug(player: Player, command: string?, value: number?): string
-	if command == "garbage" then
+	if command == "tutorial" then
+		local ok, refusal = PvpService.startTutorial(player, value)
+		return if ok then `the PVP tutorial started at lesson {value or 1}` else `refused: {refusal}`
+	elseif command == "lesson" then
+		local state = tutorialRuns:jump(player, math.floor(value or 1))
+		if not state then
+			return "no PVP tutorial going, or no such lesson"
+		end
+		logLesson(player, state.tutorial.lesson)
+		fire(player, Net.PvpEvent, "start", wireTutorialState(player, state))
+		sendTutorialBoard(player)
+		return `jumped to lesson {state.tutorial.lesson}`
+	elseif command == "tutorialend" then
+		local info = tutorialRuns:finishNow(player)
+		if not info then
+			return "not in the PVP tutorial's match lesson"
+		end
+		onTutorialEvent({ kind = "end", key = player, info = info })
+		return `ended: {table.concat(info.results, "/")} {table.concat(info.scores, "-")}`
+	elseif tutorialRuns:has(player) and command == nil then
+		local state = tutorialRuns:peek(player) :: PvpTutorialRuns.State
+		local you = tutorialRuns:sessionOf(player)
+		local blocky = tutorialRuns:board(player) :: PvpTutorialRuns.BoardView
+		local tray = {}
+		for slot, piece in you.game.tray do
+			tray[slot] = if piece then piece.id else "-"
+		end
+		return `tutorial lesson={state.tutorial.lesson}/{state.tutorial.total} swapping={state.tutorial.swapping} match={state.matchId} score={you.game.score} combo={you.game.combo.combo} moves={you.game.moveCount} pending={table.concat(
+			you.pending,
+			","
+		)} tray={table.concat(tray, ",")} lockedFor={math.max(0, you.lockedUntil - os.clock())} endsIn={math.max(
+			0,
+			state.endAt - os.clock()
+		)} blocky={blocky.score}/{blocky.pending} ended={state.ended ~= nil} runs={tutorialRuns:count()}`
+	elseif command == "garbage" then
 		local pending = matches:addGarbage(player, math.clamp(math.floor(value or 1), 1, PVP.GARBAGE_QUEUE_MAX))
 		if not pending then
 			return "no match going"
