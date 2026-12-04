@@ -17,6 +17,7 @@ local MAX_CUE_SECONDS = 6 -- a cue is cleaned up by then even if it never loaded
 local FADE = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a track coming in or going out
 local DUCK_FADE = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local DUCK = 0.5 -- the music's share under a Pause or Game Over panel
+local HISTORY = 100 -- cues remembered for the Studio debug bridge (`sounds`)
 
 local Audio = {}
 
@@ -34,6 +35,7 @@ local groups: { [Channel]: SoundGroup } = {
 }
 local warned: { [string]: boolean } = {}
 local voices = 0
+local history: { string } = {}
 local trackName: string? = nil
 local track: Sound? = nil
 local trackAsset: Theme.SoundAsset? = nil
@@ -57,6 +59,10 @@ end
 
 -- Plays a cue from Theme.Sounds once. `pitch` (1 = as recorded) raises or lowers it, e.g. for bigger combos.
 function Audio.play(cue: string, pitch: number?)
+	table.insert(history, if pitch and pitch ~= 1 then `{cue}@{string.format("%.2f", pitch)}` else cue)
+	if #history > HISTORY then
+		table.remove(history, 1)
+	end
 	local asset = assetOf(Theme.Sounds, cue)
 	if not asset or voices >= MAX_VOICES or groups.sfx.Volume <= 0 then
 		return
@@ -136,6 +142,16 @@ end
 
 function Audio.getVolume(channel: Channel): number
 	return groups[channel].Volume
+end
+
+-- The cues asked for lately, oldest first (with their pitch when not 1), and the track playing; for the debug bridge,
+-- since placeholder cues make no sound. `clear` forgets them.
+function Audio.history(clear: boolean?): ({ string }, string?)
+	local list = table.clone(history)
+	if clear then
+		table.clear(history)
+	end
+	return list, trackName
 end
 
 return Audio

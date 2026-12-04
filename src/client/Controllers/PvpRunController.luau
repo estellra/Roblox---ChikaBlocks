@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Audio = require("../Util/Audio")
 local CoopController = require("./CoopController")
 local Format = require("../Views/Format")
 local GameController = require("./GameController")
@@ -67,6 +68,8 @@ local noteToken = 0
 local stateAskedAt = -math.huge
 local clockToken = 0
 local vsShownFor: number? = nil -- the match whose VS screen has been shown
+local tickedSecond: number? = nil -- the last second of the clock's final stretch that ticked
+local TICK_FROM_SECONDS = 10 -- the clock ticks every second from here to the end
 local lastCanDrag = false
 local tutorial: Tutorial? = nil -- the PVP tutorial on screen
 local tutorialChangedListeners: { () -> () } = {}
@@ -385,7 +388,13 @@ local function tick()
 	if lesson and not PvpTutorial.isMatch(lesson.lesson) then
 		views.hud:setTimer("No clock") -- the tutorial's lessons before its match
 	elseif run.ended == nil then -- the clock stops where the match ended
-		views.hud:setTimer(clockText(math.min(run.endAt - math.max(at, run.startAt), PVP.MATCH_SECONDS)))
+		local left = run.endAt - math.max(at, run.startAt)
+		views.hud:setTimer(clockText(math.min(left, PVP.MATCH_SECONDS)))
+		local second = math.ceil(left)
+		if left > 0 and second <= TICK_FROM_SECONDS and second ~= tickedSecond then
+			tickedSecond = second
+			Audio.play("tick")
+		end
 	end
 
 	local locked = run.ended == nil and session:isLocked(at)
@@ -441,6 +450,9 @@ local source: GameController.Source = {
 		end
 		Net.PvpPlace:FireServer(run.matchId, moveIndex, slot, x, y)
 		GameController.sourceChanged(result.move, true)
+		if result.attack > 0 then
+			Audio.play("garbageSend")
+		end
 		return result.move
 	end,
 	rotate = function(slot: unknown, _bought: number)
@@ -520,6 +532,9 @@ local function enter(state: any)
 		tutorial = nil
 	end
 	hintsShown = {}
+	if state.kind ~= "tutorial" then
+		Audio.play("matchFound") -- each of the tutorial's lessons comes as a match of its own
+	end
 	info = {
 		kind = state.kind,
 		names = state.names or {},
@@ -611,6 +626,7 @@ local function onResult(message: any)
 		ui:setPending(run.session.pending)
 		local refill = applied.refill
 		if refill and #refill.garbage > 0 then
+			Audio.play("garbageHit")
 			ui:pushBoard(refill.garbage[1].side)
 			showNote(`+{#refill.garbage} garbage from {opponentName()}`)
 			hint("garbage")
@@ -667,6 +683,9 @@ local function onTutorialStep(matchId: any, step: any)
 			return
 		end
 		lesson.swapping = true
+		if step.event == "next" then
+			Audio.play("lessonDone")
+		end
 		GameController.sourceChanged(nil, true) -- the tray can't be used until the next board
 	end
 	local copy: TutorialStep = {

@@ -12,6 +12,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require("./Format")
@@ -827,8 +828,12 @@ end
 function PvpView.setCountdown(self: PvpView, number: number?)
 	self.countdown.Visible = number ~= nil
 	if number and number ~= self.countShown then
+		Audio.play("countdown")
 		self.countLabel.Text = tostring(number)
 		Clay.popIn(self.countPop, COUNT_POP_SCALE, Theme.Motion.ScorePop)
+	end
+	if number == nil and self.countShown == 1 then
+		Audio.play("go") -- the count ran out: the match is on
 	end
 	self.countShown = number
 end
@@ -900,6 +905,11 @@ end
 
 --- The result panel.
 function PvpView.showResult(self: PvpView, result: Result)
+	if result.mood == "win" then
+		Audio.play("win")
+	elseif result.mood == "loss" then
+		Audio.play("lose")
+	end
 	self.mascot.Image = if result.mood == "win"
 		then Theme.Images.MascotCheer
 		elseif result.mood == "loss" then Theme.Images.MascotSad

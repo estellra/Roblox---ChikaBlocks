@@ -138,6 +138,11 @@ local settingsRequestedListeners: { (closed: () -> ()) -> () } = {}
 local pieceTurnedListeners: { (slot: number) -> () } = {}
 local tutorialStepListeners: { (step: TutorialSync.Step) -> () } = {}
 
+-- How high `clear` plays by lines cleared at once (1, 2, 3 or more), and `combo` from x2 up to its top at x6.
+local CLEAR_PITCH = { 1, 1.12, 1.25 }
+local COMBO_PITCH_STEP = 0.06
+local COMBO_PITCH_TOP = 6
+
 local function notify<T...>(listeners: { (T...) -> () }, ...: T...)
 	for _, listener in listeners do
 		task.spawn(listener, ...)
@@ -145,6 +150,22 @@ local function notify<T...>(listeners: { (T...) -> () }, ...: T...)
 end
 
 -- The client never deals: new sets arrive from the server with MoveResult.
+-- The sounds of one move, as it is shown: the player's own (predicted, so it plays once and at once) or the Co-op
+-- partner's, which is quieter. Clears, combos and a cleared board sound the same for either.
+local function playMoveSounds(result: GameSession.PlaceResult, mine: boolean)
+	Audio.play(if mine then "place" else "partnerPlace")
+	local lines = #result.clearedRows + #result.clearedCols
+	if lines == 0 then
+		return
+	end
+	Audio.play("clear", CLEAR_PITCH[math.min(lines, #CLEAR_PITCH)])
+	if result.boardCleared then
+		Audio.play("boardClear")
+	elseif result.combo >= 2 then
+		Audio.play("combo", 1 + (math.min(result.combo, COMBO_PITCH_TOP) - 2) * COMBO_PITCH_STEP)
+	end
+end
+
 local function noSet(_board: any, _score: number, _reason: any): { Pieces.Piece }?
 	return nil
 end
@@ -257,11 +278,13 @@ local function presentGameOver(delaySeconds: number)
 			return
 		end
 		if source then
+			Audio.play("gameOver")
 			views.hud:showCoopGameOver(source.gameOver())
 			applyReviveOffer() -- either player may pay for it; the offer comes from the server
 			return
 		end
 		local isNewBest = bestBeforeRun > 0 and session.score > bestBeforeRun
+		Audio.play(if isNewBest then "newBest" else "gameOver")
 		views.hud:showGameOver(session.score, best, isNewBest)
 		applyReviveOffer()
 		if runRewards then
@@ -328,6 +351,9 @@ end
 -- A move changed the lesson. The server's board is already the new one; the client lets the player see their move
 -- (and what the card says about it) before loading it, and takes no input meanwhile.
 local function onTutorialStep(step: TutorialSync.Step, set: { string }?)
+	if step.event ~= "retry" then
+		Audio.play("lessonDone")
+	end
 	if step.event == "done" then
 		tutorial = { lesson = step.lesson, done = true, swapping = false }
 		notify(tutorialStepListeners, step)
@@ -376,6 +402,7 @@ local function onGameState(state: RunState, reason: string)
 		runRewards = nil
 	elseif reason == "revive" then
 		runRewards = nil -- the run goes on; the next game over brings its own rewards
+		Audio.play("revive")
 	elseif IS_STUDIO then
 		warn(`[ChikaBlock] resynced with the server at move {state.session.moveCount}`)
 	end
@@ -686,6 +713,7 @@ function GameController.tryRotate(slot: unknown): boolean
 		Net.RotatePiece:FireServer(runId, moveIndex, slot)
 	end
 	ui.tray:markTurned(result.slot)
+	Audio.play("rotate")
 	render()
 	notify(pieceTurnedListeners, result.slot)
 	return true
@@ -801,6 +829,7 @@ function GameController.tryPlace(slot: unknown, x: unknown, y: unknown): GameSes
 		if views then
 			views.board:playMoveEffects(result) -- needs the board as drawn before this move
 		end
+		playMoveSounds(result, true)
 		render()
 		if views then
 			views.hud:showGain(result)
@@ -856,6 +885,7 @@ function GameController.detachSource()
 		for slot = 1, Config.COOP.SET_SIZE do
 			views.tray:setLocked(slot, false) -- every piece of a solo run can be picked up
 		end
+		views.tray:renderQuietly()
 	end
 	render()
 	notify(sessionReplacedListeners)
@@ -897,6 +927,7 @@ function GameController.sourceChanged(result: GameSession.PlaceResult?, mine: bo
 	end
 	if result then
 		ui.board:playMoveEffects(result) -- needs the board as drawn before this move
+		playMoveSounds(result, mine)
 	end
 	render()
 	if result then

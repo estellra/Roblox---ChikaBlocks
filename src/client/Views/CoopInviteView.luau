@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local Theme = require("./Theme")
 local create = require("./Create")
@@ -120,6 +121,13 @@ end
 -- Adds an invitation from `name` that runs out `seconds` from now. Another notice for the same id replaces it.
 -- `duel` says it is an invitation to a Duel (a friendly PVP match) rather than to Co-op.
 function CoopInviteView.add(self: CoopInviteView, id: number, name: string, seconds: number, duel: boolean?)
+	local known = false
+	for _, toast in self.toasts do
+		known = known or toast.id == id
+	end
+	if not known then
+		Audio.play("invite")
+	end
 	self:remove(id)
 	local colors, fonts = Theme.Colors, Theme.Fonts
 

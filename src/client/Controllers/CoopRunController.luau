@@ -19,6 +19,7 @@ local CoopSync = require("../Util/CoopSync")
 local CoopTutorial = require(ReplicatedStorage.Shared.CoopTutorial)
 local CoopTutorialSync = require("../Util/CoopTutorialSync")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Audio = require("../Util/Audio")
 local DragController = require("./DragController")
 local Format = require("../Views/Format")
 local GameController = require("./GameController")
@@ -461,6 +462,9 @@ local function onLesson(state: any)
 	local step: CoopTutorialSync.Step = { event = event, lesson = state.tutorial.lesson }
 	local contribution = table.clone(run:session().contribution)
 	lessonToken += 1
+	if event ~= "retry" then
+		Audio.play("lessonDone")
+	end
 	if event == "done" then
 		lessons.done = true
 		CoopController.noteTutorialDone()
@@ -525,6 +529,7 @@ local function onState(state: any, reason: unknown)
 	end
 	if reason == "revive" then
 		rewards = nil -- the run goes on; its next game over brings what it has earned by then
+		Audio.play("revive")
 	end
 	userIds = state.userIds
 	votes = { false, false }

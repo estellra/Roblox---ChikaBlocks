@@ -750,6 +750,7 @@ function Hud.showRewards(self: Hud, rewards: RunRewards)
 	local toFull = TweenService:Create(self.expFill, info, { Size = UDim2.fromScale(1, 1) })
 	toFull.Completed:Once(function()
 		if token == self.rewardsToken then
+			Audio.play("levelUp") -- as the bar fills up
 			self.expFill.Size = UDim2.fromScale(0, 1)
 			TweenService:Create(self.expFill, info, { Size = UDim2.fromScale(after, 1) }):Play()
 		end

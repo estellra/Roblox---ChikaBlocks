@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local PieceView = require("./PieceView")
@@ -56,6 +57,7 @@ export type TrayView = typeof(setmetatable(
 		rotateButtons: { TextButton }, -- the touch areas; each holds the visible disc
 		rotatable: { boolean }, -- slots whose piece can be turned, as far as the game says
 		turning: number?, -- the slot the next render() spins instead of popping
+		quiet: boolean, -- the next render() draws the pieces without the deal sound
 		slotFades: { number }, -- the transparency each slot is at or fading to
 		shown: { Piece | false },
 		waits: { Frame }, -- the glow that breathes in an empty slot
@@ -262,6 +264,7 @@ function TrayView.new(parent: GuiObject, onRotate: (slot: number) -> ()): TrayVi
 		rotateButtons = rotateButtons,
 		rotatable = table.create(SLOT_CAPACITY, false),
 		turning = nil,
+		quiet = false,
 		slotFades = table.create(SLOT_CAPACITY, Theme.Transparency.TraySlot),
 		waits = waits,
 		waitTweens = {},
@@ -337,6 +340,7 @@ local function refreshRotate(self: TrayView, index: number)
 end
 
 function TrayView.render(self: TrayView, tray: { Piece | false })
+	local dealt = false
 	for index, piece in tray do
 		if self.shown[index] == piece then
 			continue
@@ -364,6 +368,7 @@ function TrayView.render(self: TrayView, tray: { Piece | false })
 				local info =
 					TweenInfo.new(Theme.Motion.Deal, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay)
 				TweenService:Create(pop, info, { Scale = 1 }):Play()
+				dealt = true
 			end
 		end
 		self.shown[index] = piece
@@ -371,6 +376,15 @@ function TrayView.render(self: TrayView, tray: { Piece | false })
 		refreshRotate(self, index)
 	end
 	self.turning = nil
+	if dealt and not self.quiet then
+		Audio.play("deal")
+	end
+	self.quiet = false
+end
+
+-- The next render() shows pieces that were there all along (the solo run's, back from a Co-op run): no deal sound.
+function TrayView.renderQuietly(self: TrayView)
+	self.quiet = true
 end
 
 -- The next render() shows the piece in `slot` turning into place, rather than arriving.

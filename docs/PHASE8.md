@@ -153,3 +153,53 @@ Làm ngày 2026-12-04, đã chạy thử trong Studio (Rojo sync, một client, 
 - Tay cầm thật (A trên thanh, cần trái, B); cảm ứng và Device Simulator (điện thoại dọc / ngang: nút ⚙ cạnh Tutorial, panel Pause thêm một nút).
 - Vào lại server khác vẫn giữ mức đã chọn (cần bản publish).
 
+## Kết quả M35
+
+Làm ngày 2026-12-05, đã chạy thử trong Studio (Rojo sync, một client, PC). Chưa commit.
+
+### Đã làm
+
+| Cue | Gắn ở |
+|---|---|
+| `pick`, `invalid` | `DragController.pick`; `drop` khi khối không đặt được mà đang ở trên bảng (thả lại vào khay hay hủy bằng phím thì im) |
+| `place`, `partnerPlace`, `clear`, `combo`, `boardClear` | `GameController.playMoveSounds`, gọi cạnh `playMoveEffects` (nước solo đoán trước, và `sourceChanged` của Co-op / PVP). `clear` cao 1 / 1,12 / 1,25 theo số đường; `combo` từ x2 (1,00) tới x6 (1,24) |
+| `rotate` | `GameController.tryRotate` khi xoay được (mọi chế độ, cả khi đang kéo) |
+| `deal` | `TrayView.render` khi có khối mới hiện ra (một lần cho cả bộ). Vẽ lại khay solo khi rời Co-op / PVP thì im (`renderQuietly`) |
+| `gameOver`, `newBest` | `GameController.presentGameOver` (Co-op chỉ có `gameOver`). Không đặt trong `Hud.showGameOver` vì màn hoàn thành tutorial cũng gọi hàm đó |
+| `levelUp` | `Hud.showRewards`, lúc thanh EXP đầy |
+| `revive` | Trạng thái ván (solo và Co-op) gửi với lý do `revive` (Co-op: cả hai người nghe) |
+| `lessonDone` | Bước tutorial `next` và `done` của solo và Co-op; `next` của PVP (bài cuối PVP là trận thử, kết thúc bằng `win` / `lose`) |
+| `invite` | `CoopInviteView.add` khi là lời mời mới (Co-op và Duel) |
+| `matchFound` | Mỗi trận PVP bắt đầu, trừ các bài của tutorial PVP |
+| `countdown`, `go` | `PvpView.setCountdown`: mỗi số 3-2-1, và `go` khi hết đếm |
+| `tick` | `PvpRunController.tick`: mỗi giây từ 10 giây cuối (không có ở bài tutorial không tính giờ) |
+| `garbageSend`, `garbageHit` | Nước PVP đoán trước có `attack > 0`; kết quả server có rác vào bảng |
+| `win`, `lose` | `PvpView.showResult` theo kết quả (hòa thì im) |
+
+- `Audio.history` và lệnh debug `sounds [clear]`: 100 cue gần nhất (kèm cao độ) và bài nhạc đang phát, vì cue placeholder không kêu.
+
+### Khác plan
+
+- `matchFound` phát cho mọi trận PVP (Ranked, Duel, bot), không chỉ Ranked: trận nào cũng mở bằng màn VS.
+- Hòa và trận bị hủy không có tiếng kết quả.
+
+### Test
+
+- `lune run tests/run.luau`: **529 pass, 0 fail**. `stylua --check`: sạch. `selene src`: 0 lỗi, 2 cảnh báo có sẵn. `rojo build`: được.
+- Studio, PC, đọc bằng lệnh `sounds`:
+  - Solo: vào ván `deal`; 12 nước kéo thả `pick place` (×12), `clear`, `deal` mỗi bộ mới; xoay khi đang kéo `pick rotate`; thả lên ô đã có khối `pick invalid`; chơi tự động tới hết: combo x2 → x6 với cao độ 1,00 → 1,24, rồi `gameOver`.
+  - Lên level (đẩy EXP gần mốc bằng `addexp`): `gameOver levelUp`. Hồi sinh bằng giao dịch giả (`fakepurchase` với mã mới): `revive deal`.
+  - Co-op với `coopbot`: `deal`, `place`, `partnerPlace`, `gameOver`. Rời run về menu: không còn `deal` thừa (lỗi tìm được và đã sửa).
+  - Lời mời giả (`coop invite`): `invite`.
+  - PVP với bot: `matchFound deal countdown countdown countdown go`, nhạc `pvp`; nhận rác (`pvp nil 2 garbage`): `garbageHit`; 10 giây cuối: 10 lần `tick`, rồi `lose` (bot thắng).
+  - Tutorial PVP: bài 1 `place clear lessonDone`, bài 2 (xóa 2 hàng) `place clear@1.12 garbageSend lessonDone`, bài mới `deal`.
+  - Tutorial Co-op (`cooptutorial finish`): đi hết 5 bài; lịch sử khi đó giữ 40 cue nên chỉ còn thấy `lessonDone` cuối (đã tăng lên 100). Tutorial solo: `place clear lessonDone deal`.
+  - Output: chỉ có cảnh báo placeholder của từng cue và cảnh báo `ContentId 203785492` có từ trước.
+- Dữ liệu `PlayerData_Dev` của tài khoản thử đã đổi: lên level 8 (do `addexp`), thêm một giao dịch hồi sinh giả (`m35-…`) đã dùng cho ván thử.
+
+### Chưa kiểm được
+
+- `boardClear` (chưa dọn sạch bảng lần nào khi thử; đi cùng nhánh với `combo`). `newBest` (ván thử không vượt kỷ lục). Hồi sinh Co-op (cần mua thật hoặc hai người).
+- Nghe thật: chưa có asset. Âm lượng từng cue và độ cao của `clear` / `combo` cần chỉnh lại khi có tiếng.
+- Tay cầm, cảm ứng, hai tài khoản thật.
+

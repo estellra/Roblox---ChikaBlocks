@@ -30,6 +30,7 @@
 --           coop run | coop play [moves] | coop again | coop leave | coop takeover | coop rotate [slot] | coop revive
 --           (the Co-op run on this screen: its state, play random moves of the player's own, Play again, Menu / Leave
 --           run, Take over. Pair with the practice partner first: ServerStorage.ChikaServerDebug "coopbot")
+--           sounds [clear] (the sound cues asked for lately, oldest first, and the music track; clear empties the list)
 -- Screen positions are in GUI space (as AbsolutePosition); `inset` is GuiService:GetGuiInset().
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -37,6 +38,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Audio = require("../Util/Audio")
 local Board = require(ReplicatedStorage.Shared.Board)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
@@ -333,6 +335,9 @@ local function handle(rng: Random, command: string, ...: any): string
 		end
 		local worn = Players.LocalPlayer:GetAttribute("BlockSkin")
 		return `open={CosmeticController.isOpen()} menuOpen={MenuController.isOpen()} worn={worn}`
+	elseif command == "sounds" then
+		local cues, track = Audio.history((...) == "clear")
+		return `music={track or "none"} cues={table.concat(cues, " ")}`
 	elseif command == "support" then
 		local action = ...
 		if action == "open" then
