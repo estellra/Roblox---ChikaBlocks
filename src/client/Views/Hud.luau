@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local GameSession = require(ReplicatedStorage.Shared.GameSession)
 local Progression = require(ReplicatedStorage.Shared.Progression)
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local ComboPopup = require("./ComboPopup")
 local Format = require("./Format")
@@ -57,6 +58,7 @@ export type Callbacks = {
 	onResume: () -> (),
 	onRevive: (() -> ())?, -- the Revive button (M8); nothing shows until setRevive() is given an offer
 	onTakeOver: (() -> ())?, -- the Take over button of a Co-op run
+	onSettings: () -> (), -- the pause panel's Settings button
 }
 
 -- What the game over panel says about a finished Co-op run.
@@ -102,6 +104,8 @@ export type Hud = typeof(setmetatable(
 		resumeButton: TextButton,
 		pauseRestartButton: TextButton,
 		pauseMenuButton: TextButton,
+		pauseSettingsButton: TextButton,
+		pauseKeysHeld: boolean, -- the Settings panel is over the pause panel and takes the keys
 		pauseNote: TextLabel, -- Co-op: the run keeps going while the player is in the pause panel
 		callbacks: Callbacks,
 		keyConnection: RBXScriptConnection?, -- Enter / Space restart while game over is open
@@ -338,6 +342,8 @@ function Hud.new(
 		Clay.button({ name = "PlayAgain", text = "Play again", style = "secondary", order = 4, size = buttonSize })
 	local pauseMenuRoot =
 		Clay.button({ name = "Menu", text = "Menu", style = "secondary", order = 5, size = buttonSize })
+	local pauseSettingsRoot =
+		Clay.button({ name = "Settings", text = "Settings", style = "secondary", order = 6, size = buttonSize })
 	local pauseNote =
 		label("PauseNote", "The board keeps going while you are here.", fonts.Body, 15, colors.TextMuted, 2)
 	pauseNote.TextWrapped = true
@@ -348,6 +354,7 @@ function Hud.new(
 		resumeRoot,
 		pauseRestartRoot,
 		pauseMenuRoot,
+		pauseSettingsRoot,
 	})
 
 	-- Over the board, for a Co-op player who is stuck while the partner is away.
@@ -366,6 +373,7 @@ function Hud.new(
 	local restartButton, menuButton = Clay.face(restartRoot), Clay.face(menuRoot)
 	local resumeButton = Clay.face(resumeRoot)
 	local pauseRestartButton, pauseMenuButton = Clay.face(pauseRestartRoot), Clay.face(pauseMenuRoot)
+	local pauseSettingsButton = Clay.face(pauseSettingsRoot)
 
 	return setmetatable({
 		bar = bar,
@@ -406,6 +414,8 @@ function Hud.new(
 		resumeButton = resumeButton,
 		pauseRestartButton = pauseRestartButton,
 		pauseMenuButton = pauseMenuButton,
+		pauseSettingsButton = pauseSettingsButton,
+		pauseKeysHeld = false,
 		pauseNote = pauseNote,
 		callbacks = callbacks,
 		keyConnection = nil,
@@ -428,6 +438,7 @@ function Hud.new(
 			resumeButton.Activated:Connect(callbacks.onResume),
 			pauseRestartButton.Activated:Connect(callbacks.onRestart),
 			pauseMenuButton.Activated:Connect(callbacks.onMenu),
+			pauseSettingsButton.Activated:Connect(callbacks.onSettings),
 			gameOverPanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitGameOver),
 			pausePanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPause),
 			overlay:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -518,6 +529,7 @@ end
 
 -- Shows `panel` (and hides the other) over the dimmer.
 local function openOverlay(self: Hud, panel: Frame)
+	Audio.setDucked(true)
 	local wasOpen = self.overlay.Enabled
 	self.gameOverPanel.Visible = panel == self.gameOverPanel
 	self.pausePanel.Visible = panel == self.pausePanel
@@ -699,13 +711,14 @@ end
 
 -- Opens the pause panel. Resume works by click/tap, Enter, Space, Backspace and the gamepad B button.
 function Hud.showPause(self: Hud)
+	Audio.play("open")
 	openOverlay(self, self.pausePanel)
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = self.resumeButton
 	end
 	if not self.pauseKeyConnection then
 		self.pauseKeyConnection = UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-			if not processed and RESUME_KEYS[input.KeyCode] then
+			if not processed and RESUME_KEYS[input.KeyCode] and not self.pauseKeysHeld then
 				self.callbacks.onResume()
 			end
 		end)
@@ -775,6 +788,7 @@ end
 
 -- Closes whichever panel is open.
 function Hud.hideGameOver(self: Hud)
+	Audio.setDucked(false)
 	self.rewardsToken += 1
 	self.rewards.Visible = false
 	self.overlay.Enabled = false
@@ -801,6 +815,7 @@ function Hud.hideGameOver(self: Hud)
 		or selected == self.resumeButton
 		or selected == self.pauseRestartButton
 		or selected == self.pauseMenuButton
+		or selected == self.pauseSettingsButton
 		or selected == self.reviveButton
 	then
 		GuiService.SelectedObject = nil
@@ -817,6 +832,25 @@ end
 
 function Hud.hidePause(self: Hud)
 	self:hideGameOver()
+end
+
+-- While the Settings panel is over the pause panel, its keys (Backspace, B) close Settings and mustn't resume too.
+-- Letting go waits a moment: the key that closed Settings is still being handled.
+function Hud.holdPauseKeys(self: Hud, held: boolean)
+	if held then
+		self.pauseKeysHeld = true
+		return
+	end
+	task.defer(function()
+		self.pauseKeysHeld = false
+		if
+			self.pausePanel.Visible
+			and self.overlay.Enabled
+			and UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+		then
+			GuiService.SelectedObject = self.pauseSettingsButton
+		end
+	end)
 end
 
 -- Whether Enter / Space currently restart; for the Studio debug bridge.

@@ -13,7 +13,9 @@ local LeaderboardController = require("./LeaderboardController")
 local MenuView = require("../Views/MenuView")
 local PvpTutorialHooks = require("../Util/PvpTutorialHooks")
 local QueueController = require("./QueueController")
+local SettingsController = require("./SettingsController")
 local SupportController = require("./SupportController")
+local Audio = require("../Util/Audio")
 
 local MenuController = {}
 
@@ -40,6 +42,7 @@ function MenuController.show()
 		return
 	end
 	refresh(menu) -- the best may have gone up during the last run
+	Audio.setMusic("menu")
 	menu:show()
 end
 
@@ -56,6 +59,7 @@ function MenuController.leaveForGame()
 	LeaderboardController.close()
 	SupportController.close()
 	CosmeticController.close()
+	SettingsController.close()
 	CoopController.dismiss()
 	QueueController.dismiss()
 	leaving = false
@@ -78,6 +82,12 @@ end
 function MenuController.openWardrobe()
 	MenuController.hide()
 	CosmeticController.open(MenuController.show)
+end
+
+-- Swaps the menu for the Settings panel; going back brings the menu back.
+function MenuController.openSettings()
+	MenuController.hide()
+	SettingsController.open(MenuController.show)
 end
 
 -- Swaps the menu for the Co-op screen; going back brings the menu back. A player who hasn't had the Co-op tutorial
@@ -114,6 +124,7 @@ function MenuController.isOpen(): boolean
 		or LeaderboardController.isOpen()
 		or SupportController.isOpen()
 		or CosmeticController.isOpen()
+		or (SettingsController.isOpen() and not GameController.isPaused()) -- opened from the menu, not the pause panel
 		or CoopController.isOpen()
 		or CoopController.isPrompting()
 		or QueueController.isOpen()
@@ -133,7 +144,8 @@ function MenuController.start(_self: any)
 		MenuController.openSupport,
 		MenuController.openCoop,
 		pressRanked,
-		MenuController.openWardrobe
+		MenuController.openWardrobe,
+		MenuController.openSettings
 	)
 	-- A locked Ranked (level too low) still offers the PVP tutorial, which needs no level; then says why it is locked.
 	view:setRankedLockedHandler(function(showNote: () -> ())

@@ -160,6 +160,13 @@ Kế hoạch chi tiết: [PHASE7.md](PHASE7.md)
 - [x] Tutorial PVP 6 bài với đối thủ máy. (M33)
 - Code xong M30–M33. Còn lượt thử hai tài khoản, cảm ứng và tay cầm sau khi publish ([LAUNCH.md](LAUNCH.md)).
 
+### Giai đoạn 8: Âm thanh, nhạc và hiệu ứng
+Kế hoạch chi tiết: [PHASE8.md](PHASE8.md). Asset âm thanh để placeholder, tự tạo sau; nhạc lo-fi dễ thương.
+
+- [x] Hệ thống âm thanh, thanh trượt âm lượng Music/SFX lưu trong profile, nhạc menu, ván thường và PVP. (M34; asset còn là placeholder)
+- [ ] SFX cho mọi chế độ chơi và tutorial. (M35)
+- [ ] VFX bổ sung: lấp lánh khi xóa đường, combo leo thang, dọn sạch bảng, kỷ lục mới, rác PVP. (M36)
+
 ## 5. Rủi ro và cách xử lý
 
 | Rủi ro | Cách xử lý |

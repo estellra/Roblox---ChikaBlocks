@@ -282,6 +282,14 @@ local Config = {
 			table.freeze({ id = "Master", from = 1800 }),
 		}),
 	}),
+
+	-- Volume of the two sound channels, 0..1 (see Util/Audio and the Settings panel): a new player's levels, and the
+	-- step the sliders move by. PlayerData.TEMPLATE repeats the defaults (a test checks they match).
+	AUDIO = table.freeze({
+		MUSIC = 0.5,
+		SFX = 0.8,
+		STEP = 0.1,
+	}),
 }
 
 return table.freeze(Config)

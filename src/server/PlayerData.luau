@@ -33,7 +33,11 @@ export type PlayerData = {
 	pvp: PvpData,
 	-- Cosmetics (see Shared.Cosmetics): ids owned among the items that aren't free, and slot -> id worn.
 	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
+	volume: Volume, -- the Settings panel's sliders
 }
+
+-- How loud each sound channel plays, 0..1 in steps of VOLUME_STEP.
+export type Volume = { music: number, sfx: number }
 
 -- A ranked match in progress, written when it starts with the change each result would bring, so leaving can't dodge
 -- a loss (see PvpRating).
@@ -84,6 +88,7 @@ local CURRENT_VERSION = #MIGRATIONS + 1
 
 local MAX_REMEMBERED_PURCHASES = 100
 local MAX_DONATED = 1e9 -- far beyond any real total; keeps the board's integer safe
+local VOLUME_STEP = 0.1 -- Config.AUDIO.STEP
 
 local PlayerData = {}
 
@@ -128,6 +133,8 @@ PlayerData.TEMPLATE = table.freeze({
 		medals = table.freeze({}),
 	}),
 	cosmetics = table.freeze({ owned = table.freeze({}), equipped = table.freeze({}) }), -- no migration: empty is right
+	-- Config.AUDIO.MUSIC and SFX (a test checks they match). No migration: old players get the defaults.
+	volume = table.freeze({ music = 0.5, sfx = 0.8 }),
 })
 
 -- Brings saved data up to the current version in place. Run before Reconcile.
@@ -293,6 +300,26 @@ function PlayerData.useRotation(data: PlayerData): boolean
 		return false
 	end
 	data.rotations -= 1
+	return true
+end
+
+-- Sets a channel's volume from a client's slider: `channel` must be "music" or "sfx" and `value` a finite number,
+-- which is clamped to 0..1 and rounded to the slider's step. Returns whether anything changed.
+function PlayerData.setVolume(data: PlayerData, channel: unknown, value: unknown): boolean
+	if (channel ~= "music" and channel ~= "sfx") or typeof(value) ~= "number" then
+		return false
+	end
+	local n = value :: number
+	if n ~= n or math.abs(n) == math.huge then
+		return false
+	end
+	local steps = math.round(1 / VOLUME_STEP) -- dividing by a whole number keeps 0.3 equal to the literal 0.3
+	local level = math.round(math.clamp(n, 0, 1) * steps) / steps
+	local key = channel :: "music" | "sfx"
+	if data.volume[key] == level then
+		return false
+	end
+	data.volume[key] = level
 	return true
 end
 

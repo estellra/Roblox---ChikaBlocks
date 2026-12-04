@@ -5,6 +5,7 @@
 -- Colors, radii and sizes all come from Theme.
 local TweenService = game:GetService("TweenService")
 
+local Audio = require("../Util/Audio")
 local Theme = require("./Theme")
 local create = require("./Create")
 
@@ -107,6 +108,9 @@ function Clay.button(props: ButtonProps): Frame
 	end)
 	face.MouseLeave:Connect(function()
 		sink(false)
+	end)
+	face.Activated:Connect(function() -- not while disabled: Clay.setEnabled clears Active, which stops Activated
+		Audio.play("click")
 	end)
 	return root
 end
@@ -287,6 +291,9 @@ function Clay.iconButton(props: IconButtonProps): TextButton
 	end)
 	button.MouseLeave:Connect(function()
 		press(false)
+	end)
+	button.Activated:Connect(function()
+		Audio.play("click")
 	end)
 	return button
 end

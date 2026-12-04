@@ -141,7 +141,7 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 ### Nên có, không chặn
 
 - [ ] Badge: 9 badge mốc (`Config.MILESTONES`), ID đang là 0
-- [ ] Âm thanh và nhạc (chưa có gì trong code)
+- [ ] Âm thanh, nhạc và VFX bổ sung ([PHASE8.md](PHASE8.md)); nếu đã làm thì `Theme.Sounds` không còn id rỗng và mọi asset phát được trên bản publish
 - [ ] Kiểm kiểu `--!strict` bằng luau-lsp
 
 ### Sau khi public

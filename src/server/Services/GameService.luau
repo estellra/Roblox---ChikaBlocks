@@ -47,6 +47,7 @@ export type Profile = {
 	title: string?,
 	rank: Rank, -- ranked PVP
 	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
+	volume: PlayerData.Volume,
 }
 
 -- The player's rank, for the menu and the queue screen.
@@ -151,6 +152,7 @@ local function profileOf(player: Player, data: PlayerData.PlayerData): Profile
 			seasonGames = data.pvp.seasonGames,
 		},
 		cosmetics = data.cosmetics,
+		volume = data.volume,
 	}
 end
 

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Audio = require("../Util/Audio")
 local Block = require("./Block")
 local Clay = require("./Clay")
 local Theme = require("./Theme")
@@ -328,6 +329,7 @@ function WardrobeView.setWardrobe(self: WardrobeView, wardrobe: Cosmetics.Wardro
 end
 
 function WardrobeView.open(self: WardrobeView)
+	Audio.play("open")
 	self.backdrop.Enabled = true
 	self.gui.Enabled = true
 	Clay.popIn(self.pop, OPEN_START_SCALE, Theme.Motion.Panel)

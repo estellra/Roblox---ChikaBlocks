@@ -136,8 +136,14 @@ export type Theme = {
 		ButtonLip: number, -- pixels of the colored edge under a button
 	},
 	Images: { [string]: string }, -- rbxassetid:// of the exported mockup images (assets/)
+	-- Sound effects and music tracks (see Util/Audio): rbxassetid:// and the cue's own volume, under the player's
+	-- slider. An empty id keeps the cue silent until its asset exists.
+	Sounds: { [string]: SoundAsset },
+	Music: { [string]: SoundAsset },
 	MinTouchTarget: Vector2,
 }
+
+export type SoundAsset = { id: string, volume: number }
 
 local FREDOKA = "rbxasset://fonts/families/FredokaOne.json" -- one heavy weight, closest to Fredoka Bold
 local NUNITO = "rbxasset://fonts/families/Nunito.json"
@@ -324,6 +330,40 @@ local Theme: Theme = {
 		RankMaster = "rbxassetid://88711728501403",
 		RankTop10 = "rbxassetid://106595571953368",
 		RankChampion = "rbxassetid://112100581145450",
+	},
+	-- Placeholders: the assets are made later (PHASE8.md). Cues for M35 are listed so they can be filled in one go.
+	Sounds = {
+		click = { id = "", volume = 0.5 }, -- any Clay button
+		open = { id = "", volume = 0.5 }, -- a panel opens
+		pick = { id = "", volume = 0.6 },
+		place = { id = "", volume = 0.7 },
+		invalid = { id = "", volume = 0.5 }, -- dropped where it doesn't fit: back to the tray
+		rotate = { id = "", volume = 0.6 },
+		clear = { id = "", volume = 0.8 }, -- higher with more lines at once
+		combo = { id = "", volume = 0.8 }, -- higher with the combo
+		boardClear = { id = "", volume = 0.9 },
+		deal = { id = "", volume = 0.5 },
+		gameOver = { id = "", volume = 0.8 },
+		newBest = { id = "", volume = 0.9 },
+		revive = { id = "", volume = 0.8 },
+		levelUp = { id = "", volume = 0.8 },
+		lessonDone = { id = "", volume = 0.7 },
+		partnerPlace = { id = "", volume = 0.4 },
+		invite = { id = "", volume = 0.7 },
+		matchFound = { id = "", volume = 0.8 },
+		countdown = { id = "", volume = 0.7 },
+		go = { id = "", volume = 0.8 },
+		tick = { id = "", volume = 0.5 },
+		garbageSend = { id = "", volume = 0.7 },
+		garbageHit = { id = "", volume = 0.8 },
+		win = { id = "", volume = 0.9 },
+		lose = { id = "", volume = 0.8 },
+	},
+	-- Looping lo-fi tracks. A track without an asset falls back to `play`, then to silence.
+	Music = {
+		menu = { id = "", volume = 0.6 },
+		play = { id = "", volume = 0.5 },
+		pvp = { id = "", volume = 0.5 },
 	},
 	MinTouchTarget = Vector2.new(44, 44),
 }

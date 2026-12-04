@@ -9,6 +9,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local RankBadge = require("./RankBadge")
@@ -632,6 +633,7 @@ function LeaderboardView.setSnapshot(self: LeaderboardView, snapshot: Snapshot)
 end
 
 function LeaderboardView.open(self: LeaderboardView)
+	Audio.play("open")
 	self.backdrop.Enabled = true
 	self.gui.Enabled = true
 	Clay.popIn(self.pop, OPEN_START_SCALE, Theme.Motion.Panel)

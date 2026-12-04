@@ -22,6 +22,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local Tutorial = require(ReplicatedStorage.Shared.Tutorial)
 
+local Audio = require("../Util/Audio")
 local TutorialSync = require("../Util/TutorialSync")
 local BoardView = require("../Views/BoardView")
 local Gui = require("../Views/Gui")
@@ -81,6 +82,7 @@ export type Profile = {
 		seasonGames: number,
 	}?,
 	cosmetics: Cosmetics.Wardrobe,
+	volume: { music: number, sfx: number }?, -- the Settings sliders
 }
 export type RunRewards = Hud.RunRewards
 
@@ -132,6 +134,7 @@ local sessionReplacedListeners: { () -> () } = {}
 local movePlayedListeners: { (result: GameSession.PlaceResult) -> () } = {}
 local profileListeners: { (profile: Profile) -> () } = {}
 local menuRequestedListeners: { () -> () } = {}
+local settingsRequestedListeners: { (closed: () -> ()) -> () } = {}
 local pieceTurnedListeners: { (slot: number) -> () } = {}
 local tutorialStepListeners: { (step: TutorialSync.Step) -> () } = {}
 
@@ -515,6 +518,15 @@ function GameController.start(_self: any)
 					source.takeOver()
 				end
 			end,
+			onSettings = function()
+				local hud = views and views.hud
+				if hud then
+					hud:holdPauseKeys(true)
+					notify(settingsRequestedListeners, function()
+						hud:holdPauseKeys(false)
+					end)
+				end
+			end,
 		}),
 	}
 	local hud, tray = views.hud, views.tray
@@ -541,6 +553,7 @@ end
 
 -- Asks the server for a new run in `mode`; the board switches over when its state arrives.
 function GameController.startRun(mode: RunMode)
+	Audio.setMusic("play")
 	hideGameOver()
 	requestStart(mode)
 end
@@ -804,6 +817,7 @@ end
 -- the bar says who the player is with, and the run is asked for everything from now on. A PVP match passes no tray
 -- arrangement (its three pieces are all the player's).
 function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
+	Audio.setMusic(if newSource.isMatch then "pvp" else "play")
 	source = newSource
 	startToken += 1 -- a StartGame still waiting for its retry must not start a solo run over this
 	reviveOffer = nil
@@ -922,6 +936,11 @@ end
 -- Called when the player asks for the main menu.
 function GameController.onMenuRequested(callback: () -> ())
 	table.insert(menuRequestedListeners, callback)
+end
+
+-- The pause panel's Settings button (SettingsController listens); `closed` goes back to the pause panel.
+function GameController.onSettingsRequested(callback: (closed: () -> ()) -> ())
+	table.insert(settingsRequestedListeners, callback)
 end
 
 function GameController.getSession(): GameSession.GameSession

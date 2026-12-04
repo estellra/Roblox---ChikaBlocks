@@ -72,6 +72,7 @@ export type MenuView = typeof(setmetatable(
 		short: boolean, -- a low landscape screen: Ranked, Co-op and Leaderboard share one row
 		helpButton: TextButton,
 		supportButton: TextButton,
+		settingsButton: TextButton,
 		floaters: { Tween },
 		ready: boolean, -- false until the saved profile has arrived
 		onPlay: () -> (),
@@ -121,7 +122,8 @@ function MenuView.new(
 	onSupport: () -> (),
 	onCoop: () -> (),
 	onRanked: (() -> ())?,
-	onWardrobe: () -> ()
+	onWardrobe: () -> (),
+	onSettings: () -> ()
 ): MenuView
 	local colors, fonts = Theme.Colors, Theme.Fonts
 	local lip = Theme.Spacing.ButtonLip
@@ -334,11 +336,16 @@ function MenuView.new(
 		textSize = Theme.TextSize.Label,
 	})
 	supportRoot.Position = UDim2.fromOffset(12, 12)
+	-- Settings: a round icon left of Tutorial, as tall as the button's face.
+	local settingsButton = Clay.iconButton({ name = "Settings", image = Theme.Images.Settings })
+	settingsButton.AnchorPoint = Vector2.new(1, 0)
+	settingsButton.Position = UDim2.new(1, -12 - 124 - 10, 0, 12)
+	settingsButton.Size = UDim2.fromOffset(44, 44)
 	local content = create("Frame", {
 		Name = "Content",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-	}, { main, helpRoot, supportRoot })
+	}, { main, helpRoot, supportRoot, settingsButton })
 	local gui = create("ScreenGui", {
 		Name = "Menu",
 		DisplayOrder = 11,
@@ -389,6 +396,7 @@ function MenuView.new(
 		short = false,
 		helpButton = helpButton,
 		supportButton = supportButton,
+		settingsButton = settingsButton,
 		floaters = floaters,
 		ready = false,
 		onPlay = onPlay,
@@ -450,6 +458,7 @@ function MenuView.new(
 		end)
 	)
 	table.insert(self.connections, supportButton.Activated:Connect(onSupport))
+	table.insert(self.connections, settingsButton.Activated:Connect(onSettings))
 	table.insert(
 		self.connections,
 		wardrobeButton.Activated:Connect(function()
@@ -620,6 +629,7 @@ function MenuView.hide(self: MenuView)
 		or selected == self.rankedButton
 		or selected == self.helpButton
 		or selected == self.supportButton
+		or selected == self.settingsButton
 		or selected == self.wardrobeButton
 	then
 		GuiService.SelectedObject = nil
