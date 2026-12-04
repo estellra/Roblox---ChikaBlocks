@@ -130,7 +130,7 @@ Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
 ### Giai đoạn 4: Cosmetic
 Kế hoạch và kết quả: [PHASE4.md](PHASE4.md)
 
-- [x] Skin cho khối: "Block Cats" (miễn phí) và tủ đồ trong menu. Còn lượt thử hai tài khoản và thiết bị thật sau khi publish.
+- [x] Skin cho khối: Gem, Plush, Sketch (miễn phí; thay skin mèo ngày 2026-12-04) và tủ đồ trong menu. Còn lượt thử hai tài khoản và thiết bị thật sau khi publish.
 - [ ] Theme cho bảng chơi, gói VFX và SFX khi combo.
 - [ ] Cửa hàng cosmetic.
 - [ ] Crate (nếu làm): bắt buộc công bố tỉ lệ rơi, kiểm tra `PolicyService` vì vật phẩm ngẫu nhiên trả phí bị cấm ở một số quốc gia.
@@ -156,8 +156,9 @@ Kế hoạch chi tiết (đã duyệt): [PHASE6.md](PHASE6.md)
 Kế hoạch chi tiết: [PHASE7.md](PHASE7.md)
 
 - [x] Tutorial solo 7 bài: kéo khối, xóa cột, xóa nhiều đường, combo, xoay, dọn sạch bảng, chơi tự do tới đủ điểm. (M30 server, M31 client)
-- [ ] Tutorial Co-op. (M32)
-- [ ] Tutorial PVP. (M33, làm ở đây; báo teammate trước khi sửa `PvpService`/`PvpSession`.)
+- [x] Tutorial Co-op với bạn chơi máy. (M32)
+- [x] Tutorial PVP 6 bài với đối thủ máy. (M33)
+- Code xong M30–M33. Còn lượt thử hai tài khoản, cảm ứng và tay cầm sau khi publish ([LAUNCH.md](LAUNCH.md)).
 
 ## 5. Rủi ro và cách xử lý
 

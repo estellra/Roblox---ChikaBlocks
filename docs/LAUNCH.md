@@ -1,13 +1,13 @@
 # Checklist trước khi public
 
-Lập ngày 2026-11-26 từ tài liệu, config và lịch sử git. Việc đã thử nhưng chưa ghi vào tài liệu vẫn để trống ở đây; tick lại khi xác nhận.
+Lập ngày 2026-11-26 từ tài liệu, config và lịch sử git; cập nhật 2026-12-04 (thêm tutorial Co-op, tutorial PVP và skin khối). Việc đã thử nhưng chưa ghi vào tài liệu vẫn để trống ở đây; tick lại khi xác nhận.
 
 **Thứ tự đề xuất:** A4 → publish bản Private (đã có PVP) → A1, A2, A3 → sửa lỗi → A5 → phần B → public.
 
 ## Trước khi test
 
 - **PVP đang bật** (`PVP.ENABLED = true`): Duel, Ranked và BXH Elo. **Hoãn (quyết định 2026-11-26):** mùa giải, medal, Top 10, badge hạng và icon hạng (`SEASONS_ENABLED`, `RANK_ICONS_ENABLED` = false trong `src/shared/Config.luau`).
-- `dev` đang hơn `main` 37 commit. Bản đã publish có thể chưa có Co-op và PVP, nên publish lại trước khi test (cách publish ở [QA.md](QA.md) mục 1).
+- `dev` đang hơn `main` 53 commit (2026-12-04). Bản đã publish có thể chưa có Co-op, PVP, tutorial nhiều bước và skin khối, nên publish lại trước khi test (cách publish ở [QA.md](QA.md) mục 1).
 - Test hai người cũng chạy được trong Studio (Test → Clients and Servers, 2 người), nhưng không thay được lượt thử trên server thật.
 
 ## A. Việc cần test
@@ -76,6 +76,25 @@ Cách làm và điều kiện đạt của từng việc ở bảng trong [QA.md
 - [ ] Dưới level 3 thấy lý do bị khoá
 - [ ] Đủ 5 trận thì hiện trên tab Rank (mỗi cặp chỉ tính 2 trận mỗi ngày, nên cần thêm đối thủ hoặc nhiều ngày)
 
+### A2b. Tutorial Co-op và PVP, hai tài khoản thật
+
+Một tài khoản chưa chơi Co-op hoặc PVP. Chi tiết ở [PHASE7.md](PHASE7.md), mục Test thủ công của M32 và M33.
+
+- [ ] Co-op: popup lời mời có dòng "Playing the tutorial declines …"; Skip thì vào phòng, Play tutorial thì người mời thấy bị từ chối
+- [ ] Co-op: lời mời hết hạn khi popup đang mở
+- [ ] PVP: người chưa chơi bấm Ranked / Duel hoặc nhận lời mời Duel thì thấy popup; Play tutorial thì người mời thấy bị từ chối
+- [ ] PVP: ván thử chạy đủ 3 phút; gợi ý trong ván thật, tắt được bằng "Match tips"
+- [ ] Thoát giữa tutorial rồi vào lại; sau tutorial vào một ván thật
+- [ ] Đi hết hai tutorial bằng cảm ứng và bằng tay cầm
+
+### A2c. Skin khối ([PHASE4.md](PHASE4.md))
+
+- [ ] Đổi skin, thoát, vào lại (cả server khác): vẫn đúng skin, ảnh hiện trên server thật
+- [ ] PVP: mỗi người thấy bảng đối thủ theo skin của đối thủ
+- [ ] Co-op: viền nhấn nước của bạn chơi nhìn được trên Gem, Plush và Sketch
+- [ ] Tay cầm: nút "Wardrobe", chọn thẻ, "Use", đóng bằng B
+- [ ] Điện thoại thật: chi tiết skin còn nhìn ra ở cỡ ô nhỏ
+
 ### A3. Thiết bị
 
 PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay màn dọc; đây là phần hở lớn nhất.
@@ -106,6 +125,8 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 ### Nên coi là bắt buộc
 
 - [ ] Sửa các lỗi tìm được ở phần A, nhất là giao diện điện thoại
+- [ ] Lỗi đã biết: Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì "Leave run" (`GameController.attachSource`, xem M32 trong [PHASE7.md](PHASE7.md))
+- [ ] Lỗi đã biết: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay trong ván PVP
 - [ ] Review code Co-op và PVP về bảo mật và mất dữ liệu (tài liệu mới ghi đợt review cho bản publish đầu, M11)
 - [ ] Creator Hub: bảng câu hỏi độ tuổi
 - [ ] Creator Hub: Developer Product *On Sale*, đúng giá (hồi sinh, gói xoay, donate)
@@ -128,7 +149,7 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 - [ ] Theo dõi Analytics và F9 ([QA.md](QA.md) mục 4): funnel mua hàng, `CoopConflict`
 - [ ] Quảng cáo thưởng (cần ít nhất 2.000 người chơi mỗi tháng)
 - [ ] Webhook hoàn tiền
-- [ ] Cosmetic và cửa hàng (giai đoạn 4)
+- [ ] Phần còn lại của giai đoạn 4: theme bảng, hiệu ứng combo, cửa hàng cosmetic
 
 ## Khi bật lại các phần phụ của PVP
 
