@@ -6,42 +6,99 @@ export type ImageSkin = {
 	image: string, -- one atlas with a face for every block color
 	tile: number, -- pixels per face in the atlas
 	offsets: { { number } }, -- top left of each face, by color: 1..Config.COLOR_COUNT, then PVP garbage
-	faceScale: number, -- the face is this many times the block's size: ears, whiskers and shadow stick out
+	faceScale: number, -- the face is this many times the block's size, for strokes that stick out past the block
 	outlines: { string }, -- by color, the tone of the face, for effects around a block
 }
 
 local BlockSkins = {}
 
--- From assets/block_skins/meo_khoi/manifest.json (drawn by assets/block_skins/meo_khoi.py).
+-- Pasted from `python -I assets/block_skins/blocky.py <out_dir> gem=<id> plush=<id> sketch=<id>`, which draws the atlases.
 BlockSkins.images = {
-	meoKhoi = {
-		image = "rbxassetid://114012196607284",
+	gem = {
+		image = "rbxassetid://87646705664316",
 		tile = 320,
 		offsets = {
-			{ 0, 0 }, -- 1 ginger
-			{ 336, 0 }, -- 2 blue calico
-			{ 672, 0 }, -- 3 siamese
-			{ 0, 336 }, -- 4 green fluffy
-			{ 336, 336 }, -- 5 pink with a bow
-			{ 672, 336 }, -- 6 purple
-			{ 0, 672 }, -- 7 grey tabby
-			{ 336, 672 }, -- 8 black
-			{ 672, 672 }, -- 9 sleeping (PVP garbage)
+			{ 0, 0 }, -- 1 butter
+			{ 336, 0 }, -- 2 sky
+			{ 672, 0 }, -- 3 peach
+			{ 0, 336 }, -- 4 mint
+			{ 336, 336 }, -- 5 pink
+			{ 672, 336 }, -- 6 lavender
+			{ 0, 672 }, -- 7 aqua
+			{ 336, 672 }, -- 8 coral
+			{ 672, 672 }, -- 9 garbage
 		},
-		faceScale = 1.25,
+		faceScale = 1.0256,
 		outlines = {
-			"#e8923c",
-			"#488ece",
-			"#704a3c",
-			"#70c48e",
-			"#f06092",
-			"#9c70d8",
-			"#787886",
-			"#241c22",
-			"#8c82a6",
+			"#ac8e4f",
+			"#5a8ab2",
+			"#b17760",
+			"#659779",
+			"#af6983",
+			"#816db1",
+			"#569596",
+			"#ac5b60",
+			"#807785",
+		},
+	},
+	plush = {
+		image = "rbxassetid://76114008041887",
+		tile = 320,
+		offsets = {
+			{ 0, 0 }, -- 1 butter
+			{ 336, 0 }, -- 2 sky
+			{ 672, 0 }, -- 3 peach
+			{ 0, 336 }, -- 4 mint
+			{ 336, 336 }, -- 5 pink
+			{ 672, 336 }, -- 6 lavender
+			{ 0, 672 }, -- 7 aqua
+			{ 336, 672 }, -- 8 coral
+			{ 672, 672 }, -- 9 garbage
+		},
+		faceScale = 1.0256,
+		outlines = {
+			"#e0b850",
+			"#62b2e8",
+			"#e8956a",
+			"#74c690",
+			"#e57fa0",
+			"#9f86e6",
+			"#5cc4bc",
+			"#e06a6a",
+			"#9d95a3",
+		},
+	},
+	sketch = {
+		image = "rbxassetid://120641032675344",
+		tile = 320,
+		offsets = {
+			{ 0, 0 }, -- 1 butter
+			{ 336, 0 }, -- 2 sky
+			{ 672, 0 }, -- 3 peach
+			{ 0, 336 }, -- 4 mint
+			{ 336, 336 }, -- 5 pink
+			{ 672, 336 }, -- 6 lavender
+			{ 0, 672 }, -- 7 aqua
+			{ 336, 672 }, -- 8 coral
+			{ 672, 672 }, -- 9 garbage
+		},
+		faceScale = 1.1765,
+		outlines = {
+			"#e0b850",
+			"#62b2e8",
+			"#e8956a",
+			"#74c690",
+			"#e57fa0",
+			"#9f86e6",
+			"#5cc4bc",
+			"#e06a6a",
+			"#9d95a3",
 		},
 	},
 } :: { [string]: ImageSkin }
+
+-- Image skins whose atlas failed to load this session; Block draws them classic.
+BlockSkins.broken = {} :: { [string]: boolean }
 
 -- The block skin the local player wears; CosmeticController sets it from the profile.
 BlockSkins.equipped = "classic"

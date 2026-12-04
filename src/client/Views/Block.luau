@@ -3,6 +3,8 @@
 -- color and a small white shine in the top left corner. In an image skin (see Cosmetics/BlockSkins) the frame is
 -- see-through and a face image, a bit bigger than the block, stands in for all three. Empty board cells are plain.
 -- Callers create the Frame (with its size and corners); decorate() adds the parts, paint() colors them.
+local ContentProvider = game:GetService("ContentProvider")
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local BlockSkins = require("../Cosmetics/BlockSkins")
@@ -20,10 +22,32 @@ local function parts(block: Frame): (UIStroke, Frame, ImageLabel)
 		block:FindFirstChild("Face") :: ImageLabel
 end
 
+-- Image skins whose atlas was asked for. Each is fetched the first time a block is painted in it, not all at start.
+local fetched: { [string]: boolean } = {}
+
+-- Fetches a skin's atlas through `face`, which shows it (PreloadAsync fails on a bare image id string). If it can't
+-- be had (taken down, or too slow), the skin's blocks are drawn classic from then on.
+local function fetch(id: string, face: ImageLabel)
+	if fetched[id] then
+		return
+	end
+	fetched[id] = true
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ face }, function(_, status: Enum.AssetFetchStatus)
+			if status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut then
+				warn(`Block skin {id} failed to load ({status.Name}); drawing it as classic`)
+				BlockSkins.broken[id] = true
+				Block.repaint(Players.LocalPlayer:WaitForChild("PlayerGui"))
+			end
+		end)
+	end)
+end
+
 -- The image skin this block is drawn in: its own (an opponent's), or the local player's. Nil for classic.
-local function imageSkin(block: Frame): BlockSkins.ImageSkin?
-	local skin = block:GetAttribute("Skin") :: string?
-	return BlockSkins.images[skin or BlockSkins.equipped]
+local function imageSkin(block: Frame): (BlockSkins.ImageSkin?, string)
+	local id = (block:GetAttribute("Skin") :: string?) or BlockSkins.equipped
+	local art = BlockSkins.images[id]
+	return if BlockSkins.broken[id] then nil else art, id
 end
 
 -- Applies the block's fade to whatever it shows now.
@@ -71,13 +95,15 @@ function Block.paint(block: Frame, color: number, skin: string?)
 	block:SetAttribute("Color", color) -- for repaint() and accent()
 	block:SetAttribute("Skin", skin)
 	local edge, shine, face = parts(block)
-	local art = if color ~= 0 then imageSkin(block) else nil
+	local art, id = imageSkin(block)
+	art = if color ~= 0 then art else nil
 	face.Visible = art ~= nil
 	edge.Enabled = color ~= 0 and art == nil
 	shine.Visible = edge.Enabled
 	if art then
 		local offset = art.offsets[color]
 		face.Image = art.image
+		fetch(id, face)
 		face.ImageRectOffset = Vector2.new(offset[1], offset[2])
 		face.ImageRectSize = Vector2.new(art.tile, art.tile)
 		face.Size = UDim2.fromScale(art.faceScale, art.faceScale)

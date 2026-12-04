@@ -116,9 +116,6 @@ local function newCard(item: Cosmetics.Item, order: number): Card
 		}),
 		button,
 	})
-	if item.slot == "BlockSkin" then
-		blockPreview(item.id).Parent = frame
-	end
 	return { item = item, frame = frame, button = button }
 end
 
@@ -311,6 +308,14 @@ function WardrobeView.render(self: WardrobeView)
 		local item = card.item
 		local inUse = Cosmetics.equipped(self.wardrobe.equipped, item.slot) == item.id
 		card.frame.Visible = item.slot == self.slot
+		if
+			card.frame.Visible
+			and self.gui.Enabled
+			and item.slot == "BlockSkin"
+			and not card.frame:FindFirstChild("Preview")
+		then
+			blockPreview(item.id).Parent = card.frame -- on first sight, so a skin's atlas is fetched only once someone looks
+		end
 		Clay.face(card.button).Text = if inUse then IN_USE else USE
 		Clay.setStyle(card.button, if inUse then "reward" else "primary")
 		Clay.setEnabled(card.button, Cosmetics.canEquip(self.wardrobe.owned, item.slot, item.id))

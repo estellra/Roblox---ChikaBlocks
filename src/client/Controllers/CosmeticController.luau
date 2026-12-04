@@ -1,7 +1,6 @@
 --!strict
 -- Cosmetics on this client: wears the block skin named by the profile, and opens the wardrobe from the menu. Wearing
 -- something only asks the server (EquipCosmetic); the new Profile it answers with is what changes the screen.
-local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -60,13 +59,6 @@ function CosmeticController.start(_self: any)
 	if profile then
 		apply(profile)
 	end
-
-	-- Fetch the atlases up front: a block in an image skin is blank until its image arrives.
-	local images = {}
-	for _, skin in BlockSkins.images do
-		table.insert(images, skin.image)
-	end
-	ContentProvider:PreloadAsync(images)
 end
 
 return CosmeticController
