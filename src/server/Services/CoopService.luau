@@ -554,7 +554,10 @@ function CoopService.start(_self: any)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
-		runs:remove(player) -- the room's own events have taken them out of the run already
+		-- Out of the room first, so onMemberLeft hands their pieces to the partner and stops the score counting;
+		-- RoomService's own PlayerRemoving may not have run yet.
+		RoomService.forget(player)
+		runs:remove(player)
 		progressOf[player] = nil
 		tutorialSessionOf[player] = nil
 		tutorialLimiter:forget(player)

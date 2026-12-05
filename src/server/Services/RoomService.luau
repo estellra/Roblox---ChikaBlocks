@@ -214,14 +214,7 @@ function RoomService.start(_self: any)
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayerAdded, player)
 	end
-	Players.PlayerRemoving:Connect(function(player: Player)
-		queued[player] = nil
-		rooms:remove(player)
-		inviteLimiter:forget(player)
-		replyLimiter:forget(player)
-		cancelLimiter:forget(player)
-		leaveLimiter:forget(player)
-	end)
+	Players.PlayerRemoving:Connect(RoomService.forget)
 
 	while true do
 		task.wait(SWEEP_SECONDS)
@@ -259,6 +252,18 @@ end
 function RoomService.setQueued(player: Player, on: boolean)
 	queued[player] = if on then true else nil
 	refreshStatus(player)
+end
+
+-- The player left the server: out of their room (members-left listeners run now), their invitations ended, their
+-- limits forgotten. Safe to call again: services whose own PlayerRemoving needs the room gone first call it there,
+-- since the order of PlayerRemoving handlers across services is not fixed.
+function RoomService.forget(player: Player)
+	queued[player] = nil
+	rooms:remove(player)
+	inviteLimiter:forget(player)
+	replyLimiter:forget(player)
+	cancelLimiter:forget(player)
+	leaveLimiter:forget(player)
 end
 
 -- Takes the player out of their room, if they are in one.
