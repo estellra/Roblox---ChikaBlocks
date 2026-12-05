@@ -138,14 +138,16 @@ function DataService.waitUntilSaved(player: Player, isSaved: (saved: any) -> boo
 		end
 		local before = profile.LastSavedData
 		profile:Save()
-		if profile.LastSavedData == before then
-			profile.OnAfterSave:Wait()
+		-- A failed save fires no OnAfterSave, so wait for one to land for ten seconds at most, then save again.
+		local deadline = os.clock() + 10
+		while profile.LastSavedData == before and profile:IsActive() and os.clock() < deadline do
+			task.wait(0.2)
 		end
 		if isSaved(profile.LastSavedData or {}) then
 			return true
 		end
-		if profile:IsActive() then
-			task.wait(10)
+		if profile.LastSavedData ~= before and profile:IsActive() then
+			task.wait(10) -- it saved, just not yet with the change: give the queued save time
 		end
 	end
 	return false
