@@ -617,7 +617,11 @@ local function onState(state: any)
 	end
 	GameController.sourceReplaced()
 	if state.ended and view and not view:isResultOpen() then
-		showResult(state.ended)
+		if lesson then
+			showTutorialResult(state.ended)
+		else
+			showResult(state.ended)
+		end
 	end
 end
 
@@ -872,7 +876,8 @@ function PvpRunController.start(_self: any)
 
 	Net.PvpEvent.OnClientEvent:Connect(onEvent)
 	Net.PvpOpponentBoard.OnClientEvent:Connect(onOpponentBoard)
-	-- Leaving the room (or being put out of it) ends the match on this screen, unless its result is still showing.
+	-- Leaving the room (or being put out of it) ends the match on this screen, unless its result is showing or about
+	-- to (the match has ended and onEnd's short delay is running).
 	CoopController.onRoomChanged(function(room)
 		if not sync then
 			return
@@ -884,7 +889,7 @@ function PvpRunController.start(_self: any)
 			return
 		end
 		if room == nil then
-			if not (view and view:isResultOpen()) then
+			if not (view and view:isResultOpen()) and sync.ended == nil then
 				detach()
 				MenuController.show()
 			end
