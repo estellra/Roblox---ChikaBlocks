@@ -787,8 +787,12 @@ end
 
 function GameController.resume()
 	if views then
+		if forfeitArmedAt ~= -math.huge then -- armed only in a match: its button reads "Forfeit" again
+			views.hud:setForfeitArmed(false)
+		end
 		views.hud:hidePause()
 	end
+	forfeitArmedAt = -math.huge
 end
 
 function GameController.isPaused(): boolean
@@ -848,6 +852,7 @@ end
 function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
 	Audio.setMusic(if newSource.isMatch then "pvp" else "play")
 	source = newSource
+	forfeitArmedAt = -math.huge -- the pending "Sure? Tap again" timer must not relabel this source's button
 	startToken += 1 -- a StartGame still waiting for its retry must not start a solo run over this
 	reviveOffer = nil
 	tutorial = nil -- a solo tutorial left for a room is over
@@ -878,6 +883,7 @@ function GameController.detachSource()
 		return
 	end
 	source = nil
+	forfeitArmedAt = -math.huge
 	hideGameOver()
 	if views then
 		views.board:clearPartnerAim()
