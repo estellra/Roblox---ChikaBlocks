@@ -501,11 +501,14 @@ function LeaderboardService.start(_self: any)
 		end
 	end)
 
+	-- The last write goes through DataService, which still has the data whatever order the services' PlayerRemoving
+	-- handlers run in.
+	DataService.beforeRelease(function(player: Player, data: PlayerData.PlayerData)
+		LeaderboardService.flush(player, data)
+		written[player] = nil -- the writes just started keep their own reference
+		lastFlush[player] = nil
+	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		local data = DataService.get(player)
-		if data then
-			LeaderboardService.flush(player, data)
-		end
 		written[player] = nil
 		lastFlush[player] = nil
 		requestLimiter:forget(player)
