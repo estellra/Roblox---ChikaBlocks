@@ -1,14 +1,12 @@
 # Review và test tổng quát lần cuối trước khi publish
 
-Ngày kiểm tra: 2026-12-05 (lần đầu `586a805`; **review lại sau khi sửa ở `47353f9`**) | Branch: `dev` | Môi trường: Lune/StyLua/Selene/Rojo + Roblox Studio MCP (place `86520704157466`, store `PlayerData_Dev`).
+Ngày kiểm tra: 2026-12-05 (lần 1 `586a805`; lần 2 `47353f9`; **lần 3 `37355ae`**) | Branch: `dev` | Môi trường: Lune/StyLua/Selene/Rojo + Roblox Studio MCP (place `86520704157466`, store `PlayerData_Dev`).
 
 ## 1. Kết luận
 
-**Đã sẵn sàng publish bản Private để test thực tế — nên xử lý nốt 5 lỗi nhỏ/regression (R1–R5) và xác nhận B2 trên server thật trước khi mở Public.**
+**Sẵn sàng publish bản Private để test thực tế — sạch toàn bộ lỗi code/UI trong phạm vi Studio.**
 
-Toàn bộ 36 commit sửa lỗi từ `ba7c7cd` đến `47353f9` đã giải quyết triệt để **4/5 lỗi Chặn publish (B1, B3, B4, B5)**, hầu hết các lỗi giao diện điện thoại (**S8–S13, M2, M3, Pause 52 px, chữ `IN` thẻ đối thủ**) và **sạch hoàn toàn `selene src` (0 lỗi, 0 cảnh báo)** cùng **534 pass / 0 fail** trên Lune. Các màn bị lỗi trước đó (`QueueView`, `CoopView` dọc có Duel, `LeaderboardView` tab, `MenuView` góc trên, cột `IN` trên A06 dọc và iPad ngang, nút xoay trên A06 ngang, `PvpResult` `context=false`) đều đã xác nhận đạt trực tiếp trong Roblox Studio, Output 0 lỗi/cảnh báo từ code game.
-
-Lượt review lại phát hiện **0 lỗi Chặn publish mới**, nhưng còn **B2 đang mở** (cần test "Shut Down All Servers" trên bản Private để xem server thật có bắn `PlayerRemoving` trước `BindToClose` hay không) và **9 lỗi mức Nên sửa (R1–R9)** phát sinh/còn sót từ đợt sửa (xem mục 5 bên dưới: regression S5 ở `LeaderboardService`, thứ tự `BindToClose` của `LeaderboardService`, cửa sổ 180s của M5, `Validate.integer` với `math.huge` ở M7, `MenuController.isOpen()` chưa kiểm popup PVP, viền/thanh cuộn `QueueView`, focus tay cầm khi `setRematch` tắt `Play again`, dòng `"Starting…"` ở màn VS ngang thấp, và `lesson.done` khi resync kết thúc tutorial PVP).
+Toàn bộ lỗi phát hiện ở lần 1 (**B1, B3–B5, S1–S15, M1–M14**) và lần 2 (**R1–R9, RN1–RN6**) đều đã được sửa gọn và xác nhận đạt ở lần review thứ 3 (`3e95507`, `0e71057`, `37355ae`), **không phát sinh regression hay lỗi mới**. Bộ kiểm tra tự động sạch hoàn toàn (**534 pass / 0 fail**, `stylua` sạch, `selene src` **0 lỗi / 0 cảnh báo**, `rojo build` sạch); Studio Output 0 lỗi/cảnh báo từ code game. Bước tiếp theo trước khi đổi sang Public là publish Private lên đúng experience và chạy checklist test thủ công trên server thật / thiết bị thật ở [LAUNCH.md](LAUNCH.md) (đặc biệt xác nhận **B2** bằng *Shut Down All Servers* trong trận Ranked 2 người thật).
 
 ---
 
@@ -169,20 +167,20 @@ Lưu ý Output xuyên suốt mọi lượt chạy: **0 lỗi đỏ và 0 cảnh 
 | RN5 | S15 (`be4cf65`) | `src/client/Controllers/PvpRunController.luau:410-417,462-473` | Trong tutorial PVP lúc `lesson.swapping == true`, phím `R`/`Y` vẫn gọi `source.rotate` và `tick()` chưa gọi `DragController.cancel()` ngay khi `lesson.swapping` bật. Chặn `rotate` khi `tutorial.swapping or tutorial.done` và gọi `DragController.cancel()` trực tiếp trong `onEnd`/`onTutorialStep`. |
 | RN6 | M12 (`2ccd446`) | `src/client/Views/Hud.luau:571-574` | `Hud.openOverlay` vẫn trượt panel Pause/Game Over bằng `EasingStyle.Back` khi `GuiService.ReducedMotionEnabled == true` (khác `PvpView.showResult`). Đặt thẳng `panel.Position = PANEL_REST` khi `ReducedMotionEnabled` bật. |
 
-### 5.4. Đã sửa R1–R9 và RN1–RN6 (2026-12-05, chưa commit)
+### 5.4. Đã sửa R1–R9 và RN1–RN6 (2026-12-05, commit `3e95507`, `0e71057`, `37355ae`)
 
 534 test pass, `stylua --check` sạch, `selene src` 0 lỗi/0 cảnh báo, `rojo build` thành công. Studio (Rojo đã sync): Play rồi Stop, Output 0 lỗi/cảnh báo từ code game.
 
 | # | Sửa | Đã kiểm |
 |---|---|---|
-| R1 | `DataService.beforeRelease`/`beforeShutdown` nhận cờ `last`: callback có cờ chạy sau mọi callback khác. `LeaderboardService` flush với `last`, nên chạy sau khi `PvpService` chốt Elo; `PlayerRemoving` chỉ xoá `written`/`lastFlush` khi `DataService.get(player) == nil`. `DataService` gán `profiles[player] = nil` ngay sau các callback, nên handler `PlayerRemoving` chạy sau không dùng dữ liệu đã nhả và không chèn lại khoá `Player`. | Đọc code, Play/Stop |
+| R1 | `DataService.beforeRelease`/`beforeShutdown` nhận cờ `last`: callback có cờ chạy sau mọi callback khác. `LeaderboardService` flush với `last`, nên chạy sau khi `PvpService` chốt Elo; `PlayerRemoving` chỉ xoá `written`/`lastFlush` khi `DataService.get(player) == nil`. `DataService` gán `profiles[player] = nil` ngay sau các callback, nên handler `PlayerRemoving` chạy sau không dùng dữ liệu đã nhả và không chèn lại khoá `Player`. | Đọc code (đủ 3 trường hợp thứ tự `PlayerRemoving`), Play/Stop |
 | R2 | Export `DataService.runShutdown()`; `game:BindToClose` của `LeaderboardService` gọi nó trước khi chờ `writesInFlight`. | Đọc code, Stop không lỗi |
 | R3 | Bỏ `ERASE_HOLD_SECONDS`: không ghi cặp Co-op có người bị xoá suốt đời server, chỉ gỡ khi người đó vào lại server (`PlayerAdded`). | Đọc code |
 | R4 | `onRequestRevive` dùng `local runId = Validate.integer(rawRunId, 0, 2 ^ 31)`: chặn `math.huge`, kiểu là `number`. | Đọc code |
 | R5 | Thêm `PvpTutorialHooks.isPrompting()`; `MenuController.isOpen()` kiểm cả popup PVP. | Đọc code |
-| R6 | Thân cuộn `QueueView`: `PaddingLeft = 3`, `PaddingRight = 10`, `Selectable = true`, thanh cuộn 6 px như các màn khác (gồm phần thanh cuộn mảnh của RN4). | Đọc code (chưa xem lại trên Device Simulator) |
+| R6 | Thân cuộn `QueueView`: `PaddingLeft = 3`, `PaddingRight = 10`, `Selectable = true`, thanh cuộn 6 px như các màn khác (gồm phần thanh cuộn mảnh của RN4). | Đã xác nhận trực quan trên Device Simulator Galaxy A06 ngang: viền nút 3 px đủ cả hai bên, thanh cuộn 6 px không đè nút |
 | R7 | `PvpView.setRematch`: Play again bị ẩn/tắt khi đang được chọn thì chuyển chọn sang Menu. | Đọc code |
-| R8 | `Row` màn VS căn giữa vùng giữa pill và `"Starting…"` (`-17 px`); hai connection `fitVs` vào `self.connections`, debounce bằng `vsFitQueued`. | Đọc code (chưa xem lại ở màn ngang thấp) |
+| R8 | `Row` màn VS căn giữa vùng giữa pill và `"Starting…"` (`-17 px`); hai connection `fitVs` vào `self.connections`, debounce bằng `vsFitQueued`. | Đã xác nhận trên Device Simulator Galaxy A06 ngang (`705×280`): `Kind Y=16..50`, `Row Y=58..188`, `Starting Y=196..220` (cách đều 8 px trên dưới, không đè) |
 | R9 | `onState` resync có `ended` trong tutorial: đặt `lesson.done = true` và `notifyTutorial()` trước `showTutorialResult`. | Đọc code |
 | RN1 | `matchQueue`: `setQueued(false)` và xoá `tickets` chỉ chạy sau `isRated`, bỏ qua người đã vào lại hàng chờ trong lúc chờ MemoryStore (cặp đó không được ghép). | Đọc code |
 | RN2 | `waitUntilSaved`: thay `task.wait(10)` bằng vòng 0,2 giây chờ lần lưu kế tiếp (tối đa 10 giây). | Đọc code |
@@ -191,4 +189,14 @@ Lưu ý Output xuyên suốt mọi lượt chạy: **0 lỗi đỏ và 0 cảnh 
 | RN5 | Tutorial PVP: `rotate` từ chối khi `swapping`/`done` (như `canDrag`); `DragController.cancel()` ngay trong `onEnd` và `onTutorialStep`. | Đọc code |
 | RN6 | `Hud.openOverlay`: khi `ReducedMotionEnabled` đặt thẳng `panel.Position = PANEL_REST`. | Đọc code |
 
-Còn mở: **B2** (thử Shut Down All Servers trên bản Private, xem `LAUNCH.md` A4) và các mục thử máy thật/hai tài khoản ở `LAUNCH.md`.
+---
+
+## 6. Kết quả review lần 3 (`3e95507`, `0e71057`, `37355ae`, 2026-12-05)
+
+- **Kiểm tra tự động:** `lune run tests/run.luau` **534 passed, 0 failed**; `stylua --check src tests` sạch; `selene src` **0 lỗi, 0 cảnh báo**; `rojo build` thành công.
+- **Review diff đầy đủ (`6cc1e3a..37355ae`):** Xác nhận **15/15 mục (R1–R9, RN1–RN6) đều đã sửa đúng gốc**, không phát hiện lỗi mới hay regression nào (bao gồm kiểm đủ 3 trường hợp thứ tự `PlayerRemoving` của `DataService`/`LeaderboardService`/`PvpService`/`RoomService` cho R1 và RN3).
+- **Xác nhận trong Studio (Galaxy A06 ngang, `705×338`):**
+  - **R6 (`QueueView`):** viền trái/phải của `"How PVP works"` và `"Rules"` nguyên vẹn, thanh cuộn 6 px tách khỏi nút.
+  - **R8 (`PvpView` màn VS):** trên vùng an toàn `705×280`, `Kind` ở `Y=16..50`, `Row` ở `Y=58..188`, `Starting` ở `Y=196..220` — cách đều 8 px trên dưới, không đè chữ.
+  - **Output:** 0 lỗi đỏ và 0 cảnh báo vàng từ code game. Studio đã reset về viewport mặc định.
+- **Còn lại ngoài phạm vi Studio:** chỉ còn checklist test thủ công sau khi publish bản Private tại [LAUNCH.md](LAUNCH.md) (trọng tâm: **B2** với *Shut Down All Servers* khi đang đấu Ranked 2 tài khoản thật, giao dịch Robux thật, 2 tài khoản thật, điện thoại & tay cầm thật, `erase-user.luau` với Open Cloud thật, phép thử 15 giây, cài đặt Creator Hub).
