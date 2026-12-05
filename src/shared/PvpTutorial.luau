@@ -183,7 +183,7 @@ PvpTutorial.LESSONS = table.freeze(LESSONS)
 PvpTutorial.MATCH_LESSON = #LESSONS
 PvpTutorial.BLOCKY_NAME = "Blocky"
 PvpTutorial.BLOCKY_SEAT = BLOCKY_SEAT
--- Lessons 1 to 8 have no clock: they last this long (the HUD says "No clock").
+-- The lessons before the match have no clock: they last this long (the HUD says "No clock").
 PvpTutorial.NO_CLOCK_SECONDS = 24 * 60 * 60
 -- From a lesson being failed to its fresh board ("Try again!" shows meanwhile). A passed lesson waits for the
 -- player's Next instead.
