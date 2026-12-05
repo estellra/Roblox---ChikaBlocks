@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Audio = require("../Util/Audio")
 local CoopController = require("./CoopController")
+local DragController = require("./DragController")
 local Format = require("../Views/Format")
 local GameController = require("./GameController")
 local MenuController = require("./MenuController")
@@ -409,6 +410,9 @@ local function tick()
 	local canDrag = run:canDrag(at)
 	if canDrag ~= lastCanDrag then
 		lastCanDrag = canDrag
+		if not canDrag then
+			DragController.cancel() -- the clock ran out or the tray locked: a piece in hand goes back
+		end
 		GameController.sourceChanged(nil, true) -- the tray's pieces become (un)available
 	end
 end
