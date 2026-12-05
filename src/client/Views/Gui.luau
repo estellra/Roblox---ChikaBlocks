@@ -43,6 +43,9 @@ export type Gui = {
 local LANDSCAPE_MIN_RATIO = 1.1 -- width / height of the safe area
 local SHORT_HEIGHT = 400 -- a landscape safe area under this is a phone
 local SHORT_HUD_PIXELS = 52 -- the match's bar there, fitting the top bar
+-- Taken from a match board's width when the width is what limits it (a phone held upright, a 4:3 tablet): the IN
+-- column's 30 px and 12 px gap on the left, as much on the right so the board stays centred.
+local IN_ROOM = 88
 
 -- Sizes are scales of the parent (Root, or the side column in landscape).
 local PORTRAIT = {
@@ -240,6 +243,8 @@ function Gui.create(playerGui: PlayerGui): Gui
 
 	local mode: LayoutMode = "Portrait"
 	local variant: Variant = "normal"
+	-- Landscape: a height-limited board (a phone) is square inside this anyway; only a width-limited one shrinks.
+	local matchBoard = UDim2.new(LANDSCAPE.board.X.Scale, -IN_ROOM, LANDSCAPE.board.Y.Scale, 0)
 	local slotSize = PORTRAIT.slot
 	local listeners: { (mode: LayoutMode) -> () } = {}
 
@@ -267,6 +272,9 @@ function Gui.create(playerGui: PlayerGui): Gui
 			sideColumn.Visible = false
 			hudArea.Parent, hudArea.LayoutOrder, hudArea.Size = root, 1, sizes.hud
 			boardArea.LayoutOrder, boardArea.Size = 2, sizes.board
+			if variant == "match" then -- PORTRAIT_MATCH_TUTORIAL's board leaves the room already
+				boardArea.Size = UDim2.new(1, -IN_ROOM, sizes.board.Y.Scale, 0)
+			end
 			if tutorial then
 				bubbleArea.Parent, bubbleArea.LayoutOrder, bubbleArea.Size = root, 3, sizes.bubble
 			end
@@ -277,7 +285,7 @@ function Gui.create(playerGui: PlayerGui): Gui
 			opponentArea.Visible = false
 		elseif variant == "match" or (variant == "matchTutorial" and short) then
 			rootLayout.FillDirection = Enum.FillDirection.Horizontal
-			boardArea.LayoutOrder, boardArea.Size = 1, LANDSCAPE.board
+			boardArea.LayoutOrder, boardArea.Size = 1, matchBoard
 			sideColumn.Visible, sideColumn.Size = true, LANDSCAPE.side
 			hudArea.Parent, hudArea.LayoutOrder, hudArea.Size = sideColumn, 1, LANDSCAPE_MATCH.hud
 			opponentArea.Parent, opponentArea.LayoutOrder, opponentArea.Size = sideColumn, 2, LANDSCAPE_MATCH.opponent
@@ -295,7 +303,7 @@ function Gui.create(playerGui: PlayerGui): Gui
 				else LANDSCAPE_MATCH.slot
 		elseif variant == "matchTutorial" then
 			rootLayout.FillDirection = Enum.FillDirection.Horizontal
-			boardArea.LayoutOrder, boardArea.Size = 1, LANDSCAPE.board
+			boardArea.LayoutOrder, boardArea.Size = 1, matchBoard
 			sideColumn.Visible, sideColumn.Size = true, LANDSCAPE.side
 			local sizes = LANDSCAPE_TUTORIAL
 			local bubblePixels =

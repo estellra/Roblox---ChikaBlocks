@@ -25,6 +25,7 @@ local create = require("./Create")
 local QUEUE = Config.PVP.GARBAGE_QUEUE_MAX
 local GARBAGE = Config.PVP.GARBAGE_COLOR
 local SIZE = Config.GRID_SIZE
+local VS_PILL_TOP = 16 -- the VS screen's "Ranked match" pill, from the top of the safe area
 local IN_WIDTH = 30 -- the IN column's squares
 local IN_GAP = 12 -- between the IN column and the board
 local EDGE_ARROW_SIZE = 30
@@ -88,6 +89,9 @@ export type PvpView = typeof(setmetatable(
 		inSlots: { Frame }, -- bottom first
 		inArrows: { Frame },
 		edgeArrow: Frame,
+		nextSide: number?, -- where the next garbage line comes in from, which the edge arrow shows
+		flashToken: number, -- of the arrow's latest flash
+		flashing: boolean, -- the arrow is flashing for a line that just came in
 		countdown: Frame,
 		countLabel: TextLabel,
 		countPop: UIScale,
@@ -97,6 +101,7 @@ export type PvpView = typeof(setmetatable(
 		lockLayer: GuiObject,
 		lock: Frame,
 		lockLabel: TextLabel,
+		vsBackdrop: ScreenGui,
 		vsGui: ScreenGui,
 		vsLabel: TextLabel,
 		vsCards: { VsCardView },
@@ -104,6 +109,7 @@ export type PvpView = typeof(setmetatable(
 		ratingBadge: Frame,
 		ratingText: TextLabel,
 		ratingDelta: TextLabel,
+		resultBackdrop: ScreenGui,
 		resultGui: ScreenGui,
 		resultPanel: Frame,
 		resultFit: UIScale,
@@ -461,7 +467,7 @@ function PvpView.new(
 	local vsPill = create("Frame", {
 		Name = "Kind",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 70),
+		Position = UDim2.new(0.5, 0, 0, VS_PILL_TOP),
 		Size = UDim2.fromOffset(0, 34),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = colors.Panel,
@@ -484,13 +490,31 @@ function PvpView.new(
 		TextColor3 = colors.Reward,
 		Text = "VS",
 	}, { create("UIStroke", { Color = colors.Outline, Thickness = 6 }) })
+	-- Shrinks the cards and the VS between them to the screen: they are 856 px wide, more than a phone has.
+	local vsFit = create("UIScale", { Name = "Fit" })
+	local vsLayout = create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 48),
+	})
+	-- The sky covers the whole screen, a notch too; the pill, cards and VS stay clear of it and of Roblox's buttons.
+	local vsBackdrop = create("ScreenGui", {
+		Name = "PvpVsBackdrop",
+		DisplayOrder = 5,
+		ResetOnSpawn = false,
+		Enabled = false,
+	}, { Clay.sky("Sky", true) })
+	vsBackdrop.IgnoreGuiInset = true
+	vsBackdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 	local vsGui = create("ScreenGui", {
 		Name = "PvpVs",
 		DisplayOrder = 6,
 		ResetOnSpawn = false,
 		Enabled = false,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 	}, {
-		Clay.sky("Sky", true),
 		vsPill,
 		create("Frame", {
 			Name = "Row",
@@ -500,13 +524,8 @@ function PvpView.new(
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
 		}, {
-			create("UIListLayout", {
-				FillDirection = Enum.FillDirection.Horizontal,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 48),
-			}),
+			vsFit,
+			vsLayout,
 			youCard,
 			vsText,
 			oppCard,
@@ -523,7 +542,23 @@ function PvpView.new(
 			Text = "Starting…",
 		}),
 	})
-	vsGui.IgnoreGuiInset = true
+	local function fitVs()
+		local scale = vsFit.Scale
+		local content = vsLayout.AbsoluteContentSize / math.max(scale, 0.01)
+		-- Clear of the pill above and "Starting…" below (from 84 px up), with a margin each side.
+		local room = vsGui.AbsoluteSize - Vector2.new(32, VS_PILL_TOP + 34 + 84 + 16)
+		local wanted = 1
+		if content.X > 0 and content.Y > 0 and room.X > 0 and room.Y > 0 then
+			wanted = math.min(1, room.X / content.X, room.Y / content.Y)
+		end
+		if math.abs(wanted - scale) > 0.01 then
+			vsFit.Scale = wanted
+		end
+	end
+	vsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+		task.defer(fitVs) -- rescaling changes the content size: deferred, so it settles instead of recursing
+	end)
+	vsGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitVs)
 
 	-- Result panel.
 	local mascot = create("ImageLabel", {
@@ -674,8 +709,9 @@ function PvpView.new(
 		playAgainRoot,
 		menuRoot,
 	})
-	local resultGui = create("ScreenGui", {
-		Name = "PvpResult",
+	-- The dim covers the whole screen, a notch too; the panel stays clear of it and of Roblox's buttons.
+	local resultBackdrop = create("ScreenGui", {
+		Name = "PvpResultBackdrop",
 		DisplayOrder = 7,
 		ResetOnSpawn = false,
 		Enabled = false,
@@ -688,11 +724,20 @@ function PvpView.new(
 			BorderSizePixel = 0,
 			Active = true,
 		}),
-		resultPanel,
 	})
-	resultGui.IgnoreGuiInset = true
+	resultBackdrop.IgnoreGuiInset = true
+	resultBackdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
+	local resultGui = create("ScreenGui", {
+		Name = "PvpResult",
+		DisplayOrder = 8,
+		ResetOnSpawn = false,
+		Enabled = false,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+	}, { resultPanel })
 
+	vsBackdrop.Parent = playerGui
 	vsGui.Parent = playerGui
+	resultBackdrop.Parent = playerGui
 	resultGui.Parent = playerGui
 
 	local self = setmetatable({
@@ -702,6 +747,9 @@ function PvpView.new(
 		inSlots = inSlots,
 		inArrows = inArrows,
 		edgeArrow = edgeArrow,
+		nextSide = nil,
+		flashToken = 0,
+		flashing = false,
 		countdown = countdown,
 		countLabel = countLabel,
 		countPop = countPop,
@@ -711,6 +759,7 @@ function PvpView.new(
 		lockLayer = lockLayer,
 		lock = lock,
 		lockLabel = lockLabel,
+		vsBackdrop = vsBackdrop,
 		vsGui = vsGui,
 		vsLabel = vsLabelText,
 		vsCards = {
@@ -735,6 +784,7 @@ function PvpView.new(
 		ratingBadge = ratingBadge,
 		ratingText = ratingText,
 		ratingDelta = ratingDelta,
+		resultBackdrop = resultBackdrop,
 		resultGui = resultGui,
 		resultPanel = resultPanel,
 		resultFit = resultFit,
@@ -815,10 +865,12 @@ function PvpView.showVs(self: PvpView, info: VsInfo)
 			RankBadge.paint(view.badge, card.tier)
 		end
 	end
+	self.vsBackdrop.Enabled = true
 	self.vsGui.Enabled = true
 end
 
 function PvpView.hideVs(self: PvpView)
+	self.vsBackdrop.Enabled = false
 	self.vsGui.Enabled = false
 end
 
@@ -826,18 +878,29 @@ function PvpView.isVsOpen(self: PvpView): boolean
 	return self.vsGui.Enabled
 end
 
---- "3", "2", "1" over the dimmed board, each popping in; nil hides it.
-function PvpView.setCountdown(self: PvpView, number: number?)
+--- "3", "2", "1" over the dimmed board, each popping in; nil hides it, with "go" when `ranOut` (the match is on,
+--- rather than over or left during the count).
+function PvpView.setCountdown(self: PvpView, number: number?, ranOut: boolean?)
 	self.countdown.Visible = number ~= nil
 	if number and number ~= self.countShown then
 		Audio.play("countdown")
 		self.countLabel.Text = tostring(number)
 		Clay.popIn(self.countPop, COUNT_POP_SCALE, Theme.Motion.ScorePop)
 	end
-	if number == nil and self.countShown == 1 then
-		Audio.play("go") -- the count ran out: the match is on
+	if number == nil and self.countShown == 1 and ranOut then
+		Audio.play("go")
 	end
 	self.countShown = number
+end
+
+-- Points the arrow on the board's edge from `side`, or hides it (nil).
+local function aimEdgeArrow(self: PvpView, side: number?)
+	self.edgeArrow.Visible = side ~= nil
+	if side then
+		self.edgeArrow.Position = EDGE_POSITION[side] or EDGE_POSITION[1]
+		local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
+		chevronFrame.Rotation = ARROW_ROTATION[side] or 0
+	end
 end
 
 --- The player's garbage queue (sides, nearest first): the IN column and the arrow on the board's edge.
@@ -851,12 +914,9 @@ function PvpView.setPending(self: PvpView, pending: { number })
 			arrow.Rotation = ARROW_ROTATION[side] or 0
 		end
 	end
-	local next = pending[1]
-	self.edgeArrow.Visible = next ~= nil
-	if next then
-		self.edgeArrow.Position = EDGE_POSITION[next] or EDGE_POSITION[1]
-		local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
-		chevronFrame.Rotation = ARROW_ROTATION[next] or 0
+	self.nextSide = pending[1]
+	if not self.flashing then -- a flash puts the arrow back on the next side when it ends
+		aimEdgeArrow(self, self.nextSide)
 	end
 end
 
@@ -871,17 +931,17 @@ function PvpView.pushBoard(self: PvpView, side: number)
 	local info = TweenInfo.new(PUSH_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(self.grid, info, { Position = UDim2.new() }):Play()
 
-	self.edgeArrow.Position = EDGE_POSITION[side]
-	local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
-	chevronFrame.Rotation = ARROW_ROTATION[side] or 0
-	local wasVisible = self.edgeArrow.Visible
-	self.edgeArrow.Visible = true
+	aimEdgeArrow(self, side)
+	self.flashToken += 1
+	local token = self.flashToken
+	self.flashing = true
 	local flash = TweenInfo.new(FLASH_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 1, true)
 	local tween = TweenService:Create(self.edgeArrow, flash, { BackgroundColor3 = Theme.Colors.Panel })
 	tween.Completed:Once(function()
-		self.edgeArrow.BackgroundColor3 = Theme.Colors.Reward
-		if not wasVisible then
-			self.edgeArrow.Visible = false
+		if token == self.flashToken then -- a later flash took over the arrow otherwise
+			self.flashing = false
+			self.edgeArrow.BackgroundColor3 = Theme.Colors.Reward
+			aimEdgeArrow(self, self.nextSide) -- garbage may have come or gone during the flash
 		end
 	end)
 	tween:Play()
@@ -953,6 +1013,7 @@ function PvpView.showResult(self: PvpView, result: Result)
 	self.playAgainRoot.Visible = result.canPlayAgain
 	Clay.setEnabled(self.playAgainRoot, true)
 	self.rematchNote.Visible = false
+	self.resultBackdrop.Enabled = true
 	self.resultGui.Enabled = true
 	self.resultPanel.Position = UDim2.fromScale(0.5, 0.56)
 	local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
@@ -971,6 +1032,7 @@ function PvpView.setRematch(self: PvpView, available: boolean, enabled: boolean,
 end
 
 function PvpView.hideResult(self: PvpView)
+	self.resultBackdrop.Enabled = false
 	self.resultGui.Enabled = false
 	local selected = GuiService.SelectedObject
 	if selected and selected:IsDescendantOf(self.resultGui) then

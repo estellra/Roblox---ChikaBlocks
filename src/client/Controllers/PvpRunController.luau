@@ -383,7 +383,7 @@ local function tick()
 	if run.ended == nil and at >= vsUntil and at < run.startAt then
 		ui:setCountdown(math.clamp(math.ceil(run.startAt - at), 1, 3))
 	else
-		ui:setCountdown(nil)
+		ui:setCountdown(nil, run.ended == nil and at >= run.startAt) -- "go" only when the count ran out
 	end
 	local lesson = tutorial
 	if lesson and not PvpTutorial.isMatch(lesson.lesson) then

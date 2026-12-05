@@ -70,7 +70,6 @@ function PvpRulesView.new(playerGui: PlayerGui, callbacks: Callbacks): PvpRulesV
 		Name = "PvpRulesBackdrop",
 		DisplayOrder = 23,
 		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
 		Enabled = false,
 	}, {
 		create("Frame", {
@@ -82,6 +81,8 @@ function PvpRulesView.new(playerGui: PlayerGui, callbacks: Callbacks): PvpRulesV
 			Active = true,
 		}),
 	})
+	backdrop.IgnoreGuiInset = true
+	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it: the dim covers a notch too
 
 	local list = create("ScrollingFrame", {
 		Name = "Rules",
