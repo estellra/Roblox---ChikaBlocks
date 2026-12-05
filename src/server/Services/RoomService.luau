@@ -215,6 +215,9 @@ function RoomService.start(_self: any)
 		task.spawn(onPlayerAdded, player)
 	end
 	Players.PlayerRemoving:Connect(RoomService.forget)
+	-- Also while their data is still here, so a Co-op run they leave counts for them whatever order PlayerRemoving
+	-- handlers run in.
+	DataService.beforeRelease(RoomService.forget)
 
 	while true do
 		task.wait(SWEEP_SECONDS)

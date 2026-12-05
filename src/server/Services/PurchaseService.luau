@@ -187,9 +187,10 @@ local function clearPending(player: Player, runId: number?)
 	end
 end
 
-local function onRequestRevive(player: Player, runId: unknown)
-	if not requestLimiter:allow(player) or not Validate.integer(runId, 0, math.huge) then
-		return -- runId is echoed back: no NaN or fractions
+local function onRequestRevive(player: Player, rawRunId: unknown)
+	local runId = Validate.integer(rawRunId, 0, 2 ^ 31)
+	if not requestLimiter:allow(player) or not runId then
+		return -- runId is echoed back: no NaN, infinity or fractions
 	end
 	local data = DataService.get(player)
 	local context = contextOf(player)

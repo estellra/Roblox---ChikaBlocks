@@ -679,19 +679,22 @@ end
 local function matchQueue()
 	for _, pair in matchmaker:tick() do
 		local a, b = pair[1], pair[2]
-		for _, member in pair do
-			if isPlayer(member) then
-				RoomService.setQueued(member :: Player, false)
-			end
-		end
 		local function here(): boolean
 			return (not isPlayer(a) or (a :: Player).Parent == Players)
 				and (not isPlayer(b) or (b :: Player).Parent == Players)
 		end
 		local rated = here() and pairLimits:isRated(userIdOf(a), userIdOf(b))
 		pairRated[a], pairRated[b] = rated, rated -- read by startMatch when the room forms
-		-- isRated waits on the MemoryStore: either may have left meanwhile (form refuses one who joined a room)
-		if here() and RoomService.form(a, b, "pvp") then
+		-- isRated waits on the MemoryStore: either may have left, joined a room or queued again meanwhile (form
+		-- refuses one who joined a room), so their queued flag and ticket are only touched now.
+		local requeued = {}
+		for _, member in pair do
+			requeued[member] = matchmaker:isQueued(member)
+			if isPlayer(member) and not requeued[member] then
+				RoomService.setQueued(member :: Player, false)
+			end
+		end
+		if here() and not requeued[a] and not requeued[b] and RoomService.form(a, b, "pvp") then
 			for index, member in pair do
 				local ticket = tickets[member]
 				if isPlayer(member) and ticket then
@@ -706,8 +709,10 @@ local function matchQueue()
 		else
 			pairRated[a], pairRated[b] = nil, nil
 			for _, member in pair do
-				tickets[member] = nil
-				sendQueueState(member) -- out of the queue; the screen lets them join again
+				if not requeued[member] then
+					tickets[member] = nil
+				end
+				sendQueueState(member) -- out of the queue (or back in it); the screen lets them join again
 			end
 		end
 	end

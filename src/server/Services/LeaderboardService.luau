@@ -33,7 +33,6 @@ local REFRESH_SOON_SECONDS = 3 -- how long refreshSoon() waits, for a write to s
 local NAMES_PER_REFRESH = 100 -- names asked of UserService per refresh (it answers 250 ids a minute)
 local SHUTDOWN_WAIT_SECONDS = 20 -- how long a closing server waits for leaderboard writes (the limit is 30)
 local PAIR_WRITE_GAP_SECONDS = 20 -- a pair's row is written at most this often after a run or a leave
-local ERASE_HOLD_SECONDS = 180 -- how long after an erase request no Co-op pair with that player is written
 
 -- A Co-op board entry is a pair: `name` reads "A & B", `userId` is the smaller id and `userIds` has both.
 export type Entry = { rank: number, userId: number, userIds: { number }?, name: string, title: string?, value: number }
@@ -87,7 +86,7 @@ local refreshing = false -- a refresh() is reading the boards
 local writesInFlight = 0 -- DataStore writes started and not finished, so shutdown can wait for them
 local lastFlush: { [Player]: number } = {} -- when each player's boards were last written
 local coopPairs: { [string]: Pair } = {} -- the Co-op pairs this server has a score for, by row key
-local erasedAt: { [number]: number } = {} -- when an erase request came for a user id (see forgetPairsOf)
+local erased: { [number]: true } = {} -- user ids an erase request came for while they were away (see forgetPairsOf)
 local finalTop: FinalTop? = nil
 local finalTopListeners: { (top: FinalTop) -> () } = {}
 
@@ -183,9 +182,8 @@ function LeaderboardService.recordCoop(a: number, b: number, countedScore: numbe
 		return
 	end
 	for _, userId in { a, b } do
-		local at = erasedAt[userId]
-		if at and os.clock() - at < ERASE_HOLD_SECONDS then
-			return -- the leave that the erase kick causes must not write the row back after the script deletes it
+		if erased[userId] then
+			return -- the partner playing on must not write the row back after the erase script deletes it
 		end
 	end
 	local key = Leaderboards.pairKey(a, b)
@@ -207,9 +205,9 @@ function LeaderboardService.recordCoop(a: number, b: number, countedScore: numbe
 end
 
 -- A request to erase `userId`'s data came (see ErasureService): forget the Co-op pairs with them that are waiting to
--- be written, and write none for a while, so a later refresh can't bring back a row the erase script deletes.
+-- be written, and write none until they join again, so a later write can't bring back a row the erase script deletes.
 function LeaderboardService.forgetPairsOf(userId: number)
-	erasedAt[userId] = os.clock()
+	erased[userId] = true
 	for key, pair in coopPairs do
 		if table.find(pair.ids, userId) then
 			coopPairs[key] = nil
@@ -541,15 +539,20 @@ function LeaderboardService.start(_self: any)
 	end)
 
 	-- The last write goes through DataService, which still has the data whatever order the services' PlayerRemoving
-	-- handlers run in.
+	-- handlers run in, and runs it after the other release callbacks (a ranked match the player left is settled first).
 	DataService.beforeRelease(function(player: Player, data: PlayerData.PlayerData)
 		LeaderboardService.flush(player, data)
 		written[player] = nil -- the writes just started keep their own reference
 		lastFlush[player] = nil
+	end, true)
+	Players.PlayerAdded:Connect(function(player: Player)
+		erased[player.UserId] = nil -- back with fresh data after the erase
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		written[player] = nil
-		lastFlush[player] = nil
+		if DataService.get(player) == nil then -- otherwise the release callback above still needs them, and clears them
+			written[player] = nil
+			lastFlush[player] = nil
+		end
 		requestLimiter:forget(player)
 	end)
 
@@ -561,10 +564,9 @@ function LeaderboardService.start(_self: any)
 				LeaderboardService.flush(player, data)
 			end
 		end
-	end)
-	-- shortcut: in Studio this may start before DataService's BindToClose has flushed the players, so it may not wait
-	-- for those writes; on a live server ProfileStore's BindToClose runs the flush first.
+	end, true)
 	game:BindToClose(function()
+		DataService.runShutdown() -- if this runs first, start the players' writes before waiting for them
 		for key, pair in coopPairs do
 			flushPair(key, pair, nil)
 		end
