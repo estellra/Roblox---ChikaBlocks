@@ -82,6 +82,7 @@ local profileLimiter = RateLimiter.new(2, 1, os.clock)
 local readyLimiter = RateLimiter.new(1, 5, os.clock)
 local skipLimiter = RateLimiter.new(1, 2, os.clock)
 local runProgress: { [Player]: RunProgress } = {}
+local waitingToStart: { [Player]: true } = {} -- cleared when waitForData returns, which it does when they leave
 local gameOverListeners: { (player: Player, runId: number) -> () } = {}
 local tutorialDoneListeners: { (player: Player) -> () } = {}
 local recentEvents: { string } = {}
@@ -267,8 +268,14 @@ function GameService.start(_self: any)
 	end)
 
 	Net.StartGame.OnServerEvent:Connect(function(player: Player, mode: unknown)
-		-- The saved best decides "New best!", so the run starts once the data is in.
+		-- The saved best decides "New best!", so the run starts once the data is in. One request waits for it; repeats
+		-- sent meanwhile are dropped rather than each holding a thread.
+		if waitingToStart[player] then
+			return
+		end
+		waitingToStart[player] = true
 		local data = DataService.waitForData(player, DATA_WAIT_SECONDS)
+		waitingToStart[player] = nil
 		if not data then
 			return -- left, or kicked because the data couldn't load
 		end
