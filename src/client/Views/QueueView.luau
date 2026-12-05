@@ -23,6 +23,8 @@ local BADGE_SIZE = 44
 local DOT_SIZE = 12
 local DOT_COLORS = { Theme.Colors.Button, Theme.Colors.Reward, Theme.Colors.ButtonSecondaryShadow }
 local OPEN_START_SCALE = 0.94
+local BODY_LIP_ROOM = 6 -- pixels under the body's last button, so the scroll frame doesn't clip its lip
+local SCREEN_MARGIN = 16 -- kept free above and below the card
 local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Escape] = true,
 	[Enum.KeyCode.Backspace] = true,
@@ -228,12 +230,45 @@ function QueueView.new(playerGui: PlayerGui, callbacks: Callbacks): QueueView
 	closeButton.Size = UDim2.fromOffset(CLOSE_SIZE, CLOSE_SIZE)
 	closeButton.ZIndex = 5
 
+	-- Everything under the heading. fitBody() makes it as tall as what it holds, or the room the screen has left (a
+	-- phone held sideways), and then it scrolls: the buttons keep their full size to stay easy to tap.
+	local bodyLayout = create("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 10),
+	})
+	local body = create("ScrollingFrame", {
+		Name = "Body",
+		LayoutOrder = 2,
+		Size = UDim2.fromScale(1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = colors.Outline,
+	}, {
+		bodyLayout,
+		create("UIPadding", { PaddingBottom = UDim.new(0, BODY_LIP_ROOM) }), -- the last button's lip
+		rankRow,
+		dots,
+		statusLabel,
+		waitedLabel,
+		offerNote,
+		cancelRoot,
+		keepRoot,
+		practiceRoot,
+		friendsRoot,
+		helpRow,
+	})
+
 	local pop = create("UIScale", { Name = "Pop" })
 	local card = create("Frame", {
 		Name = "Card",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(CARD_WIDTH, 0),
+		Size = UDim2.fromScale(0.94, 0), -- up to CARD_WIDTH (the size constraint below)
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = colors.Panel,
 		BorderSizePixel = 0,
@@ -264,16 +299,7 @@ function QueueView.new(playerGui: PlayerGui, callbacks: Callbacks): QueueView
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Text = "Ranked",
 		}),
-		rankRow,
-		dots,
-		statusLabel,
-		waitedLabel,
-		offerNote,
-		cancelRoot,
-		keepRoot,
-		practiceRoot,
-		friendsRoot,
-		helpRow,
+		body,
 	})
 	local gui = create("ScreenGui", {
 		Name = "Queue",
@@ -329,6 +355,32 @@ function QueueView.new(playerGui: PlayerGui, callbacks: Callbacks): QueueView
 			end
 		end)
 	)
+	-- Sizing the body changes the card, which would call this again at once, so it runs deferred, once per frame at
+	-- most, and only for a whole-pixel change. Sizes are measured without the opening pop's scale.
+	local fitQueued = false
+	local function fitBody()
+		fitQueued = false
+		local scale = math.max(pop.Scale, 0.01)
+		local room = gui.AbsoluteSize.Y - 2 * SCREEN_MARGIN
+		if room <= 0 or card.AbsoluteSize.Y <= 0 then
+			return -- not laid out yet
+		end
+		local chrome = (card.AbsoluteSize.Y - body.AbsoluteSize.Y) / scale
+		local wanted = bodyLayout.AbsoluteContentSize.Y / scale + BODY_LIP_ROOM
+		local height = math.max(0, math.ceil(math.min(wanted, room - chrome)))
+		if math.abs(body.AbsoluteSize.Y / scale - height) >= 1 then
+			body.Size = UDim2.new(1, 0, 0, height)
+		end
+	end
+	local function queueFit()
+		if not fitQueued then
+			fitQueued = true
+			task.defer(fitBody)
+		end
+	end
+	table.insert(self.connections, bodyLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(queueFit))
+	table.insert(self.connections, gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
+	table.insert(self.connections, card:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
 	backdrop.Parent = playerGui
 	gui.Parent = playerGui
 	return self
