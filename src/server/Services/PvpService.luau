@@ -817,7 +817,9 @@ function PvpService.start(_self: any)
 			return
 		end
 		if join then
-			endTutorial(player)
+			if eligibility(player) then
+				endTutorial(player) -- the queue replaces the tutorial, but a refusal leaves the player in it
+			end
 			joinQueue(player)
 		else
 			leaveQueue(player, "cancelled")
@@ -1120,6 +1122,9 @@ end
 -- starts the PVP tutorial at lesson n (default 1), "lesson <n>" jumps to lesson n of the one going, "tutorialend" ends
 -- its match lesson now; anything else describes the player's match or tutorial.
 function PvpService.debug(player: Player, command: string?, value: number?): string
+	if not IS_STUDIO then
+		return "PVP debug commands are for Studio only"
+	end
 	if command == "tutorial" then
 		local ok, refusal = PvpService.startTutorial(player, value)
 		return if ok then `the PVP tutorial started at lesson {value or 1}` else `refused: {refusal}`
@@ -1172,10 +1177,8 @@ function PvpService.debug(player: Player, command: string?, value: number?): str
 		sendBoard(player)
 		return "cornered: place the Dot (slot 1) on a corner and nothing else fits"
 	elseif command == "season" then
-		-- Moves the season clock on `value` months (Studio only) and rolls the player's data over, as a new month would.
-		if not IS_STUDIO then
-			return "only in Studio"
-		elseif not PVP.SEASONS_ENABLED then
+		-- Moves the season clock on `value` months and rolls the player's data over, as a new month would.
+		if not PVP.SEASONS_ENABLED then
 			return "seasons are off (Config.PVP.SEASONS_ENABLED)"
 		end
 		seasonShift = math.max(0, seasonShift + math.floor(value or 1))

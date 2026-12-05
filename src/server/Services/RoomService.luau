@@ -275,6 +275,7 @@ end
 -- "coop") with a practice partner (a table with UserId, Name and IsBot, which is not in Players and hears nothing).
 -- False when the player can't be invited.
 function RoomService.pairWithBot(player: Player, bot: any, mode: Rooms.Mode?): boolean
+	rooms:cancel(player) -- an invitation still out would refuse this one; playing the bot takes it back
 	local outcome = rooms:invite(player, bot, mode or "coop")
 	if outcome.kind ~= "sent" then
 		return false
