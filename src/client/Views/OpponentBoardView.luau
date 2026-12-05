@@ -20,6 +20,7 @@ local HEADER_SHARE = 0.17 -- of the card's inner height
 local CIRCLE_SIZE = 22
 local IN_SIZE = 22 -- the IN column's squares
 local COLUMN_GAP = 10 -- between the small board and the IN column
+local CAPTION_HEIGHT, IN_GAP = 14, 4 -- the IN column's caption, and the gap between its rows
 -- Split: the name bar, the gap under it, and its circle, text and IN squares
 local BAR_HEIGHT, BAR_GAP = 42, 6
 local SPLIT_CIRCLE_SIZE, SPLIT_TEXT_SIZE, SPLIT_IN_SIZE = 28, 24, 24
@@ -42,12 +43,16 @@ export type OpponentBoardView = typeof(setmetatable(
 	OpponentBoardView
 ))
 
+-- `size` at most; smaller on a short card, so the squares, the caption and the gaps all stay inside the column.
+local function inSlotSize(size: number): UDim2
+	return UDim2.new(0, size, 1 / QUEUE, -math.ceil((CAPTION_HEIGHT + IN_GAP * QUEUE) / QUEUE))
+end
+
 local function inSlot(order: number): Frame
 	return create("Frame", {
 		Name = `In{order}`,
 		LayoutOrder = order,
-		-- IN_SIZE at most; smaller on a short card, so the column and its caption stay inside it.
-		Size = UDim2.new(0, IN_SIZE, 1 / QUEUE, -QUEUE),
+		Size = inSlotSize(IN_SIZE),
 		BackgroundColor3 = Theme.Colors.Pieces[Config.PVP.GARBAGE_COLOR],
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -162,12 +167,12 @@ function OpponentBoardView.new(parent: GuiObject): OpponentBoardView
 			SortOrder = Enum.SortOrder.LayoutOrder,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Bottom,
-			Padding = UDim.new(0, 4),
+			Padding = UDim.new(0, IN_GAP),
 		}),
 		create("TextLabel", {
 			Name = "Caption",
 			LayoutOrder = 0,
-			Size = UDim2.new(1, 0, 0, 14),
+			Size = UDim2.new(1, 0, 0, CAPTION_HEIGHT),
 			BackgroundTransparency = 1,
 			FontFace = fonts.Label,
 			TextSize = 11,
@@ -252,7 +257,7 @@ function OpponentBoardView.new(parent: GuiObject): OpponentBoardView
 		local inSize = if split then SPLIT_IN_SIZE else IN_SIZE
 		column.Size = UDim2.new(0, inSize + 4, 1, 0)
 		for _, slot in queue do
-			slot.Size = UDim2.new(0, inSize, 1 / QUEUE, -QUEUE)
+			slot.Size = inSlotSize(inSize)
 		end
 	end
 	applySplit()
