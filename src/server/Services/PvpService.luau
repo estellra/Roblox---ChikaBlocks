@@ -343,10 +343,6 @@ local function startMatch(room: Rooms.Room, kind: string)
 	for seat, member in room.players do
 		if isPlayer(member) then
 			GameService.abandonRun(member :: Player, "pvp") -- one thing at a time: the solo run is over
-			local ticket = tickets[member]
-			if ticket and kind == "ranked" then
-				telemetry():pvpQueueStep(member, ticket.id, 3) -- Started
-			end
 		end
 		fire(member, Net.PvpEvent, "start", wireState(states[seat], member))
 	end
@@ -688,21 +684,29 @@ local function matchQueue()
 				RoomService.setQueued(member :: Player, false)
 			end
 		end
-		local here = (not isPlayer(a) or (a :: Player).Parent == Players)
-			and (not isPlayer(b) or (b :: Player).Parent == Players)
-		local rated = here and pairLimits:isRated(userIdOf(a), userIdOf(b))
-		pairRated[a], pairRated[b] = rated, rated
-		for index, member in pair do
-			local ticket = tickets[member]
-			if isPlayer(member) and ticket then
-				telemetry():pvpQueueStep(member, ticket.id, 2) -- Matched
-				telemetry():pvpQueueWait(member, os.clock() - ticket.since, "matched")
-				telemetry():pvpMatched(member, ratingOf(member) - ratingOf(pair[3 - index]), not rated)
-			end
+		local function here(): boolean
+			return (not isPlayer(a) or (a :: Player).Parent == Players)
+				and (not isPlayer(b) or (b :: Player).Parent == Players)
 		end
-		if not here or not RoomService.form(a, b, "pvp") then
+		local rated = here() and pairLimits:isRated(userIdOf(a), userIdOf(b))
+		pairRated[a], pairRated[b] = rated, rated -- read by startMatch when the room forms
+		-- isRated waits on the MemoryStore: either may have left meanwhile (form refuses one who joined a room)
+		if here() and RoomService.form(a, b, "pvp") then
+			for index, member in pair do
+				local ticket = tickets[member]
+				if isPlayer(member) and ticket then
+					telemetry():pvpQueueStep(member, ticket.id, 2) -- Matched
+					telemetry():pvpQueueWait(member, os.clock() - ticket.since, "matched")
+					telemetry():pvpMatched(member, ratingOf(member) - ratingOf(pair[3 - index]), not rated)
+					if matches:peek(member) then
+						telemetry():pvpQueueStep(member, ticket.id, 3) -- Started
+					end
+				end
+			end
+		else
 			pairRated[a], pairRated[b] = nil, nil
 			for _, member in pair do
+				tickets[member] = nil
 				sendQueueState(member) -- out of the queue; the screen lets them join again
 			end
 		end
