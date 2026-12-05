@@ -82,6 +82,7 @@ local updatedAt = 0
 local names: { [number]: string } = {} -- display names by user id, kept for the server's lifetime
 local requestLimiter = RateLimiter.new(1, 2, os.clock)
 local refreshQueued = false -- a refreshSoon() is waiting to run
+local refreshing = false -- a refresh() is reading the boards
 local writesInFlight = 0 -- DataStore writes started and not finished, so shutdown can wait for them
 local lastFlush: { [Player]: number } = {} -- when each player's boards were last written
 local coopPairs: { [string]: Pair } = {} -- the Co-op pairs this server has a score for, by row key
@@ -238,29 +239,30 @@ end
 
 type RawItem = { userId: number, partnerId: number?, value: number }
 
--- Reads the top of every board: the competitive ones, the Co-op board (rows by pair), then the Supporters board (a
--- shorter list of plain Robux totals). A board that fails to load keeps its last good copy.
-function LeaderboardService.refresh()
-	for _, player in Players:GetPlayers() do
-		local data = DataService.get(player)
-		if data then
-			LeaderboardService.flush(player, data)
-		end
-	end
-	flushPairs()
-
-	local now = os.time()
+local function readBoards(supportersOnly: boolean)
 	local reads: { { key: string, top: number } } = {}
-	for _, board in Leaderboards.BOARDS do
-		for _, period in Leaderboards.PERIODS do
-			table.insert(reads, { key = `{board}_{period}`, top = Leaderboards.TOP })
+	if not supportersOnly then
+		for _, player in Players:GetPlayers() do
+			local data = DataService.get(player)
+			if data then
+				LeaderboardService.flush(player, data)
+			end
 		end
-	end
-	table.insert(reads, { key = Leaderboards.COOP_KEY, top = Leaderboards.COOP_TOP })
-	if PVP_ON then
-		table.insert(reads, { key = Leaderboards.RANK_KEY, top = Leaderboards.RANK_TOP })
+		flushPairs()
+
+		for _, board in Leaderboards.BOARDS do
+			for _, period in Leaderboards.PERIODS do
+				table.insert(reads, { key = `{board}_{period}`, top = Leaderboards.TOP })
+			end
+		end
+		table.insert(reads, { key = Leaderboards.COOP_KEY, top = Leaderboards.COOP_TOP })
+		if PVP_ON then
+			table.insert(reads, { key = Leaderboards.RANK_KEY, top = Leaderboards.RANK_TOP })
+		end
 	end
 	table.insert(reads, { key = Leaderboards.SUPPORTERS_KEY, top = Leaderboards.SUPPORTERS_TOP })
+
+	local now = os.time()
 
 	local raw: { [string]: { RawItem } } = {}
 	local userIds: { number } = {}
@@ -320,7 +322,25 @@ function LeaderboardService.refresh()
 		end
 		boards[key] = entries
 	end
-	updatedAt = now
+	if not supportersOnly then
+		updatedAt = now
+	end
+end
+
+-- Reads the top of every board: the competitive ones, the Co-op board (rows by pair), then the Supporters board (a
+-- shorter list of plain Robux totals); with `supportersOnly`, that last one alone. A board that fails to load keeps
+-- its last good copy. A call while a read is running does nothing: the server's read budget is 5 + 2 per player a
+-- minute and a full read takes 7.
+function LeaderboardService.refresh(supportersOnly: boolean?)
+	if refreshing then
+		return
+	end
+	refreshing = true
+	local ok, problem = pcall(readBoards, supportersOnly == true)
+	refreshing = false
+	if not ok then
+		warn(`[ChikaBlock] leaderboard refresh failed: {problem}`)
+	end
 end
 
 -- Reads the final top of the season that ended, once it has been over for FINAL_TOP_DELAY_SECONDS. Trial seasons give
@@ -375,8 +395,9 @@ function LeaderboardService.onFinalTop(callback: (top: FinalTop) -> ())
 	table.insert(finalTopListeners, callback)
 end
 
--- Reads the boards again in a few seconds, e.g. after a donation so the Supporters board shows it. Asking
--- again meanwhile changes nothing.
+-- Reads the Supporters board again in a few seconds, after a donation so the board shows it. Asking again meanwhile
+-- changes nothing.
+-- shortcut: skipped when the minute's full read is running then; the donation shows at the next one.
 function LeaderboardService.refreshSoon()
 	if refreshQueued then
 		return
@@ -384,7 +405,7 @@ function LeaderboardService.refreshSoon()
 	refreshQueued = true
 	task.delay(REFRESH_SOON_SECONDS, function()
 		refreshQueued = false
-		LeaderboardService.refresh()
+		LeaderboardService.refresh(true)
 	end)
 end
 
