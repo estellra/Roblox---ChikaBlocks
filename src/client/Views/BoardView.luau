@@ -5,6 +5,7 @@
 -- playMoveEffects() animates a placement; call it before rendering the new board.
 -- setNoMoves() darkens the board with "No moves left" when the run ends.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 
 local Board = require(ReplicatedStorage.Shared.Board)
@@ -214,6 +215,9 @@ end
 
 -- The whole board swells into place: a new board has arrived (the next tutorial lesson).
 function BoardView.popIn(self: BoardView)
+	if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting
+		return
+	end
 	local info = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	self.punch.Scale = 0.9
 	TweenService:Create(self.punch, info, { Scale = 1 }):Play()
@@ -383,7 +387,7 @@ function BoardView.playMoveEffects(self: BoardView, result: GameSession.PlaceRes
 		end
 	end
 
-	if #result.clearedRows + #result.clearedCols >= 2 then
+	if #result.clearedRows + #result.clearedCols >= 2 and not GuiService.ReducedMotionEnabled then
 		self.punch.Scale = PUNCH_SCALE
 		local settle = TweenInfo.new(Theme.Motion.Punch, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		TweenService:Create(self.punch, settle, { Scale = 1 }):Play()

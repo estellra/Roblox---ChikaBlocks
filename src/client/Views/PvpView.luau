@@ -927,9 +927,11 @@ function PvpView.pushBoard(self: PvpView, side: number)
 	if not from then
 		return
 	end
-	self.grid.Position = from
-	local info = TweenInfo.new(PUSH_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(self.grid, info, { Position = UDim2.new() }):Play()
+	if not GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: only the arrow flashes
+		self.grid.Position = from
+		local info = TweenInfo.new(PUSH_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(self.grid, info, { Position = UDim2.new() }):Play()
+	end
 
 	aimEdgeArrow(self, side)
 	self.flashToken += 1
@@ -1015,9 +1017,13 @@ function PvpView.showResult(self: PvpView, result: Result)
 	self.rematchNote.Visible = false
 	self.resultBackdrop.Enabled = true
 	self.resultGui.Enabled = true
-	self.resultPanel.Position = UDim2.fromScale(0.5, 0.56)
-	local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-	TweenService:Create(self.resultPanel, slide, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+	if GuiService.ReducedMotionEnabled then
+		self.resultPanel.Position = UDim2.fromScale(0.5, 0.5)
+	else
+		self.resultPanel.Position = UDim2.fromScale(0.5, 0.56)
+		local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		TweenService:Create(self.resultPanel, slide, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+	end
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = Clay.face(if result.canPlayAgain then self.playAgainRoot else self.menuRoot)
 	end

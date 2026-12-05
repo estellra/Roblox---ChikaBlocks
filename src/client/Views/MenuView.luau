@@ -629,7 +629,11 @@ function MenuView.show(self: MenuView)
 	self.gui.Enabled = true
 	Clay.popIn(self.pop, OPEN_START_SCALE, Theme.Motion.Panel)
 	for _, tween in self.floaters do
-		tween:Play()
+		if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: the blocks stay still
+			tween:Cancel()
+		else
+			tween:Play()
+		end
 	end
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = self.playButton

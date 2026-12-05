@@ -3,6 +3,7 @@
 --   button  a chunky outlined button with a colored lip under it that it sinks into when pressed
 --   sky     the pastel sky gradient with soft clouds, behind every screen
 -- Colors, radii and sizes all come from Theme.
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 
 local Audio = require("../Util/Audio")
@@ -117,6 +118,10 @@ end
 
 -- Starts `scale` at `from` and settles it at full size with a small overshoot: how things arrive on screen.
 function Clay.popIn(scale: UIScale, from: number, seconds: number)
+	if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: panels appear in place
+		scale.Scale = 1
+		return
+	end
 	scale.Scale = from
 	local info = TweenInfo.new(seconds, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	TweenService:Create(scale, info, { Scale = 1 }):Play()

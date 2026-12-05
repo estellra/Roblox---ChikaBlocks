@@ -395,7 +395,7 @@ local function bounce(self: QueueView, on: boolean)
 		local scale = dot:FindFirstChildOfClass("UIScale")
 		if scale then
 			scale.Scale = 1
-			if on then
+			if on and not GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: still dots
 				local info =
 					TweenInfo.new(0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, index * 0.12)
 				local tween = TweenService:Create(scale, info, { Scale = 1.35 })
