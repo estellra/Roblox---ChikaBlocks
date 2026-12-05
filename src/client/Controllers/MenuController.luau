@@ -62,6 +62,7 @@ function MenuController.leaveForGame()
 	SettingsController.close()
 	CoopController.dismiss()
 	QueueController.dismiss()
+	PvpTutorialHooks.closeAll() -- the rules page opened from the queue, or the tutorial popup
 	leaving = false
 	MenuController.hide()
 end

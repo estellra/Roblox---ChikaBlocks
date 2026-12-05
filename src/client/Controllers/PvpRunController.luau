@@ -488,7 +488,12 @@ local source: GameController.Source = {
 		detach()
 	end,
 	playAgain = function()
-		PvpTutorialHooks.openRules() -- the pause panel's Rules (see Hud.setMatchPause)
+		-- The pause panel's Rules (see Hud.setMatchPause). The key that closes the page mustn't resume the match too.
+		local hud = (GameController.getViews() :: GameController.Views).hud
+		hud:holdPauseKeys(true)
+		PvpTutorialHooks.openRules(function()
+			hud:holdPauseKeys(false)
+		end)
 	end,
 	takeOver = function() end,
 	isMatch = true,

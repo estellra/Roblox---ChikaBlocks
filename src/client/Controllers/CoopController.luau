@@ -49,6 +49,7 @@ local pretendPeople: { CoopView.Person }? = nil -- for the Studio debug bridge: 
 local placeNotices: () -> () = function() end -- puts the invitation card where it covers nothing (see start)
 local prompt: CoopPromptView.CoopPromptView? = nil
 local promptFrom: number? = nil -- whose invitation the popup is about
+local duelOffered: number? = nil -- the Duel invitation the PVP tutorial popup is open for
 local tutorialSeen = false -- dismissed or completed here, before the server's Profile says so
 
 -- What the inviter is told when their invitation ends without a room.
@@ -196,6 +197,9 @@ end
 
 local function reply(inviteId: number, accept: boolean)
 	invites[inviteId] = nil
+	if duelOffered == inviteId then
+		duelOffered = nil
+	end
 	Net.CoopInviteReply:FireServer(inviteId, accept)
 end
 
@@ -299,6 +303,7 @@ local function answer(inviteId: number, accept: boolean)
 			end
 		)
 		if offered then
+			duelOffered = inviteId
 			return
 		end
 	end
@@ -354,6 +359,11 @@ function CoopController.onInviteResult(otherUserId: unknown, result: unknown)
 		end
 		for id, theirs in table.clone(invites) do
 			if theirs.fromUserId == otherUserId then
+				if duelOffered == id then -- the PVP tutorial popup asked about this Duel: it has nothing to answer now
+					duelOffered = nil
+					PvpTutorialHooks.dismissOffer()
+					setStatus("That invite is no longer open.")
+				end
 				invites[id] = nil
 				if notices then
 					notices:remove(id)

@@ -128,11 +128,26 @@ local function hintsEnabled(): boolean
 	return current == nil or current.pvpHints ~= false
 end
 
-local function openRules()
+local rulesClosed: (() -> ())? = nil -- what openRules was asked to run when the page closes
+
+local function closeRules()
+	if rules then
+		rules:close()
+	end
+	local callback = rulesClosed
+	rulesClosed = nil
+	if callback then
+		callback()
+	end
+end
+
+local function openRules(onClose: (() -> ())?)
 	local page = rules
 	if not page then
 		return
 	end
+	closeRules() -- one page at a time: a caller's onClose from before still runs
+	rulesClosed = onClose
 	page:setRules(PvpTutorial.rules())
 	page:setHints(hintsEnabled())
 	page:open()
@@ -326,9 +341,7 @@ function PvpTutorialController.press(button: string)
 	elseif button == "rules" then
 		openRules()
 	elseif button == "rulesclose" then
-		if rules then
-			rules:close()
-		end
+		closeRules()
 	elseif button == "hints" then
 		local on = not hintsEnabled()
 		hintsOn = on
@@ -392,6 +405,15 @@ function PvpTutorialController.start(_self: any)
 	PvpTutorialHooks.offer = offer
 	PvpTutorialHooks.start = startTutorial
 	PvpTutorialHooks.openRules = openRules
+	PvpTutorialHooks.dismissOffer = function()
+		if prompt then
+			prompt:close()
+		end
+	end
+	PvpTutorialHooks.closeAll = function()
+		closeRules()
+		PvpTutorialHooks.dismissOffer()
+	end
 	PvpTutorialHooks.isRulesOpen = function(): boolean
 		return rules ~= nil and rules:isOpen()
 	end

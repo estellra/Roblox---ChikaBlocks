@@ -14,8 +14,14 @@ end
 -- Starts the PVP tutorial from the start ("How PVP works").
 PvpTutorialHooks.start = function() end
 
--- Opens the PVP rules page.
-PvpTutorialHooks.openRules = function() end
+-- Opens the PVP rules page; `onClose` runs once when it closes, however it closes.
+PvpTutorialHooks.openRules = function(_onClose: (() -> ())?) end
+
+-- Closes the tutorial popup without an answer (the Duel invitation it was about is gone).
+PvpTutorialHooks.dismissOffer = function() end
+
+-- Closes the rules page and the popup: a game is starting.
+PvpTutorialHooks.closeAll = function() end
 
 -- Whether the rules page is open (or was closed a moment ago, by a key the screen under it may also have heard).
 PvpTutorialHooks.isRulesOpen = function(): boolean
