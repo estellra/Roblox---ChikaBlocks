@@ -175,7 +175,18 @@ Làm luôn theo yêu cầu (2026-12-05), không đợi số liệu sau publish. 
 Cách làm:
 
 - **Nút Pause:** trên màn ngang thấp (cùng điều kiện với bảng Game Over), 4 nút xếp lưới 2 cột thay vì một cột rồi thu cả bảng. Ở Co-op còn 3 nút thì nút thứ ba đứng một mình ở hàng dưới.
-- **M3:** khi trận PVP ở màn ngang thấp, khoảng cách giữa các ô khay là 22 px (nửa vùng chạm). Phần chiều rộng của mỗi ô giảm từ 0,3 xuống 0,25 để hàng ô không tràn khay; trên A06 ô vẫn 45 px vì bị chiều cao giới hạn. Chữ `IN` của thẻ đối thủ không đụng tới.
+- **M3:** khi trận PVP ở màn ngang thấp, khoảng cách giữa các ô khay là 22 px (nửa vùng chạm). Phần chiều rộng của mỗi ô giảm từ 0,3 xuống 0,25 để hàng ô không tràn khay; trên A06 ô vẫn 45 px vì bị chiều cao giới hạn. Chữ `IN` của thẻ đối thủ sửa riêng sau (mục 10).
 - **M5:** khi nhận tin xoá dữ liệu, mọi server bỏ các cặp Co-op đang chờ ghi của người đó và không ghi cặp nào có người đó trong 3 phút (script xoá đợi 20 giây rồi mới xoá).
 - **M9:** đồng bộ lại lúc hết bài 6 hiện kết quả tutorial; phòng đóng trong 0,6 giây chờ không đẩy về Menu nữa nếu trận đã kết thúc.
 - **M12:** chỉ tắt chuyển động trang trí: khối trôi ở Menu, bảng bật ra (`Clay.popIn`), bàn phồng khi xoá nhiều hàng hoặc sang bài tutorial mới, bàn PVP trượt khi nhận rác (mũi tên vẫn nháy), bảng kết quả PVP trượt lên, chấm nhấp nháy ở hàng chờ. Hiệu ứng đặt khối và xoá hàng giữ nguyên vì cho biết chuyện gì vừa xảy ra.
+
+## 10. Sửa thêm sau đợt 3
+
+| Lỗi | Commit | Đã kiểm |
+|---|---|---|
+| Chữ `IN` của thẻ đối thủ chạm mép trên thẻ (phần phụ của M3) | `8e9c14c` | A06 ngang: chữ ở y=65, phần trong của thẻ bắt đầu ở 63; ô `IN` còn 17 px |
+| Popup tutorial Co-op và PVP có thể mở chồng nhau | `513170c` | Studio: mở popup thứ hai thì popup đầu đóng như khi bấm X (chạy `onClose`) |
+
+Nguyên nhân chữ `IN`: mỗi ô trừ chỗ cho khoảng cách nhưng không trừ chỗ cho dòng chữ, nên cột cao hơn chỗ của nó 14 px. Popup: hai controller mỗi bên có một `CoopPromptView` cùng thứ tự hiển thị; giờ view chỉ cho một cái mở, cái mới thay cái cũ.
+
+Còn lại không sửa: cảnh báo `rbxassetid://203785492 ... Asset type does not match` trong console mỗi lần Play, không có trong code lẫn place (nhiều khả năng do Roblox hoặc Device Simulator); ở Co-op bảng Pause có 3 nút nên nút thứ ba đứng một mình ở hàng dưới.
