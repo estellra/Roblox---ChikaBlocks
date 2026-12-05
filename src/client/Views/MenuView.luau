@@ -26,6 +26,7 @@ local SHORT_HEIGHT = 420 -- a safe area lower than this puts the three mode butt
 local LANDSCAPE_MIN_RATIO = 1.1 -- width / height of the safe area
 local DECOR_CELL = 26 -- pixels per cell of the floating blocks
 local OPEN_START_SCALE = 0.96 -- the menu grows from this as it opens
+local CORNER_ROW = 12 + 44 + Theme.Spacing.ButtonLip + 8 -- Support us, Settings and Tutorial along the top, and a gap
 -- Floating blocks: piece, position (share of the screen), tilt in degrees.
 local DECOR = {
 	{ id = "L3_2", x = 0.12, y = 0.24, tilt = -8 },
@@ -255,7 +256,7 @@ function MenuView.new(
 	local rankedNote = create("TextLabel", {
 		Name = "RankedNote",
 		LayoutOrder = 4,
-		Size = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		FontFace = fonts.Body,
@@ -473,6 +474,13 @@ function MenuView.new(
 			self:layout()
 		end)
 	)
+	-- Its height settles after layout() (automatic size), and follows the Ranked note.
+	table.insert(
+		self.connections,
+		main:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			self:placeMain()
+		end)
+	)
 
 	backdrop.Parent = playerGui
 	gui.Parent = playerGui
@@ -510,9 +518,29 @@ function MenuView.layout(self: MenuView)
 		self.short = short
 		self:arrangeModes()
 	end
+	-- Settings sits left of Tutorial, over the button column's top (the Level pill) on a short landscape screen: there
+	-- it goes right of Support us, above the logo, which leaves the top-left corner free.
+	self.settingsButton.AnchorPoint = if short then Vector2.zero else Vector2.new(1, 0)
+	self.settingsButton.Position = if short
+		then UDim2.fromOffset(12 + 124 + 10, 12)
+		else UDim2.new(1, -12 - 124 - 10, 0, 12)
 	local layout = self.main:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	layout.FillDirection = if landscape then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	layout.Padding = UDim.new(0, math.floor(gap))
+	self:placeMain()
+end
+
+-- Puts the main column under the corner buttons when the screen has the room for it, as low as it can otherwise
+-- (centered as before when it fills the screen): the logo and the Level pill went under Settings on phones.
+function MenuView.placeMain(self: MenuView)
+	local height = self.content.AbsoluteSize.Y
+	local mainHeight = self.main.AbsoluteSize.Y / math.max(self.pop.Scale, 0.01) -- the opening pop scales it
+	if height <= 0 or mainHeight <= 0 then
+		return
+	end
+	local free = height - mainHeight
+	local top = math.max(free / 2, math.min(CORNER_ROW, free))
+	self.main.Position = UDim2.new(0.5, 0, 0, math.floor(top + mainHeight / 2))
 end
 
 -- Called once the saved profile is known; until then Play shows "Loading…" and does nothing.
@@ -579,10 +607,10 @@ function MenuView.setRankedLockedHandler(self: MenuView, handler: ((showNote: ()
 	self.rankedLockedHandler = handler
 end
 
-function MenuView.showRankedNote(self: MenuView, text: string)
+function MenuView.showRankedNote(self: MenuView, note: string)
 	self.noteToken += 1
 	local token = self.noteToken
-	self.rankedNote.Text = text
+	self.rankedNote.Text = note
 	self.rankedNote.Visible = true
 	task.delay(4, function()
 		if token == self.noteToken then
