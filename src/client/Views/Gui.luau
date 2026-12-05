@@ -262,6 +262,7 @@ function Gui.create(playerGui: PlayerGui): Gui
 		-- hangs below its slot: keep the slots at the top of the tray, with room under them, clear of the hint line.
 		trayLayout.VerticalAlignment = if raised then Enum.VerticalAlignment.Top else Enum.VerticalAlignment.Center
 		opponentArea:SetAttribute("Split", raised)
+		trayLayout.Padding = spacing.TrayGap
 		if mode == "Portrait" then
 			local tutorial = variant == "tutorial" or variant == "matchTutorial"
 			local sizes = if variant == "matchTutorial"
@@ -298,9 +299,10 @@ function Gui.create(playerGui: PlayerGui): Gui
 			trayArea.Parent, trayArea.LayoutOrder, trayArea.Size = sideColumn, 3, LANDSCAPE_MATCH.tray
 			hint.Parent, hint.LayoutOrder, hint.Size = sideColumn, 4, LANDSCAPE_MATCH.hint
 			trayLayout.FillDirection = Enum.FillDirection.Horizontal
-			slotSize = if raised
-				then UDim2.new(LANDSCAPE_MATCH.slot.X.Scale, 0, 1, -Theme.MinTouchTarget.Y / 2)
-				else LANDSCAPE_MATCH.slot
+			-- Raised, each Rotate touch area also hangs half its width past its slot's right edge: the gap between slots
+			-- makes room for it (the narrower slot share keeps the row inside the tray), so it covers none of the next slot.
+			slotSize = if raised then UDim2.new(0.25, 0, 1, -Theme.MinTouchTarget.Y / 2) else LANDSCAPE_MATCH.slot
+			trayLayout.Padding = if raised then UDim.new(0, Theme.MinTouchTarget.X / 2) else spacing.TrayGap
 		elseif variant == "matchTutorial" then
 			rootLayout.FillDirection = Enum.FillDirection.Horizontal
 			boardArea.LayoutOrder, boardArea.Size = 1, matchBoard
