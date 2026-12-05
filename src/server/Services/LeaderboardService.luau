@@ -33,6 +33,7 @@ local REFRESH_SOON_SECONDS = 3 -- how long refreshSoon() waits, for a write to s
 local NAMES_PER_REFRESH = 100 -- names asked of UserService per refresh (it answers 250 ids a minute)
 local SHUTDOWN_WAIT_SECONDS = 20 -- how long a closing server waits for leaderboard writes (the limit is 30)
 local PAIR_WRITE_GAP_SECONDS = 20 -- a pair's row is written at most this often after a run or a leave
+local ERASE_HOLD_SECONDS = 180 -- how long after an erase request no Co-op pair with that player is written
 
 -- A Co-op board entry is a pair: `name` reads "A & B", `userId` is the smaller id and `userIds` has both.
 export type Entry = { rank: number, userId: number, userIds: { number }?, name: string, title: string?, value: number }
@@ -86,6 +87,7 @@ local refreshing = false -- a refresh() is reading the boards
 local writesInFlight = 0 -- DataStore writes started and not finished, so shutdown can wait for them
 local lastFlush: { [Player]: number } = {} -- when each player's boards were last written
 local coopPairs: { [string]: Pair } = {} -- the Co-op pairs this server has a score for, by row key
+local erasedAt: { [number]: number } = {} -- when an erase request came for a user id (see forgetPairsOf)
 local finalTop: FinalTop? = nil
 local finalTopListeners: { (top: FinalTop) -> () } = {}
 
@@ -180,6 +182,12 @@ function LeaderboardService.recordCoop(a: number, b: number, countedScore: numbe
 	if countedScore <= 0 then
 		return
 	end
+	for _, userId in { a, b } do
+		local at = erasedAt[userId]
+		if at and os.clock() - at < ERASE_HOLD_SECONDS then
+			return -- the leave that the erase kick causes must not write the row back after the script deletes it
+		end
+	end
 	local key = Leaderboards.pairKey(a, b)
 	local pair = coopPairs[key]
 	if not pair then
@@ -195,6 +203,17 @@ function LeaderboardService.recordCoop(a: number, b: number, countedScore: numbe
 	pair.score = math.max(pair.score, math.floor(countedScore))
 	if writeNow then
 		flushPair(key, pair, PAIR_WRITE_GAP_SECONDS)
+	end
+end
+
+-- A request to erase `userId`'s data came (see ErasureService): forget the Co-op pairs with them that are waiting to
+-- be written, and write none for a while, so a later refresh can't bring back a row the erase script deletes.
+function LeaderboardService.forgetPairsOf(userId: number)
+	erasedAt[userId] = os.clock()
+	for key, pair in coopPairs do
+		if table.find(pair.ids, userId) then
+			coopPairs[key] = nil
+		end
 	end
 end
 
