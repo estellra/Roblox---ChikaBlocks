@@ -190,3 +190,15 @@ Cách làm:
 Nguyên nhân chữ `IN`: mỗi ô trừ chỗ cho khoảng cách nhưng không trừ chỗ cho dòng chữ, nên cột cao hơn chỗ của nó 14 px. Popup: hai controller mỗi bên có một `CoopPromptView` cùng thứ tự hiển thị; giờ view chỉ cho một cái mở, cái mới thay cái cũ.
 
 Còn lại không sửa: cảnh báo `rbxassetid://203785492 ... Asset type does not match` trong console mỗi lần Play, không có trong code lẫn place (nhiều khả năng do Roblox hoặc Device Simulator); ở Co-op bảng Pause có 3 nút nên nút thứ ba đứng một mình ở hàng dưới.
+
+## 11. Sửa sau lượt review lại
+
+Đã sửa đủ R1–R9 và RN1–RN6 ở mục 5.3 của [FINAL_REVIEW.md](FINAL_REVIEW.md); chi tiết từng mục ở mục 5.4 của file đó. 534 test pass, `selene` 0 cảnh báo, `stylua` và `rojo build` sạch; Play/Stop trong Studio không lỗi. Chưa commit.
+
+Sai khác so với đề xuất của review:
+
+- **R1:** thay vì tách thứ tự bằng tay, `DataService.beforeRelease`/`beforeShutdown` có thêm cờ `last`; BXH dùng cờ này nên luôn ghi sau khi trận Ranked được chốt, kể cả lúc tắt server.
+- **R3:** chọn cách giữ chặn suốt đời server (gỡ khi người đó vào lại), không đổi `CoopService`.
+- **RN1:** người vào lại hàng chờ trong lúc chờ MemoryStore thì cặp đó không được ghép (giữ vé mới của họ), thay vì ghép rồi phải rút họ khỏi hàng chờ.
+
+B2 vẫn mở như mục 7.

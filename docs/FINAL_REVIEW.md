@@ -168,3 +168,27 @@ Lưu ý Output xuyên suốt mọi lượt chạy: **0 lỗi đỏ và 0 cảnh 
 | RN4 | B4 / S13 | `src/client/Views/QueueView.luau`, `PvpView.luau:840-851` | Trên Galaxy A06 ngang sau 20 giây, thanh cuộn 4 px của `QueueView` hơi mảnh nên chưa rõ bên dưới `"You can keep waiting, or:"` còn nút để cuộn; `PvpView.setActive(false)` giữa lúc `edgeArrow` đang nháy 0,4 giây không huỷ `flashing`/`flashToken` nên mũi tên vẫn hiện 0,4 giây sau khi rời trận. |
 | RN5 | S15 (`be4cf65`) | `src/client/Controllers/PvpRunController.luau:410-417,462-473` | Trong tutorial PVP lúc `lesson.swapping == true`, phím `R`/`Y` vẫn gọi `source.rotate` và `tick()` chưa gọi `DragController.cancel()` ngay khi `lesson.swapping` bật. Chặn `rotate` khi `tutorial.swapping or tutorial.done` và gọi `DragController.cancel()` trực tiếp trong `onEnd`/`onTutorialStep`. |
 | RN6 | M12 (`2ccd446`) | `src/client/Views/Hud.luau:571-574` | `Hud.openOverlay` vẫn trượt panel Pause/Game Over bằng `EasingStyle.Back` khi `GuiService.ReducedMotionEnabled == true` (khác `PvpView.showResult`). Đặt thẳng `panel.Position = PANEL_REST` khi `ReducedMotionEnabled` bật. |
+
+### 5.4. Đã sửa R1–R9 và RN1–RN6 (2026-12-05, chưa commit)
+
+534 test pass, `stylua --check` sạch, `selene src` 0 lỗi/0 cảnh báo, `rojo build` thành công. Studio (Rojo đã sync): Play rồi Stop, Output 0 lỗi/cảnh báo từ code game.
+
+| # | Sửa | Đã kiểm |
+|---|---|---|
+| R1 | `DataService.beforeRelease`/`beforeShutdown` nhận cờ `last`: callback có cờ chạy sau mọi callback khác. `LeaderboardService` flush với `last`, nên chạy sau khi `PvpService` chốt Elo; `PlayerRemoving` chỉ xoá `written`/`lastFlush` khi `DataService.get(player) == nil`. `DataService` gán `profiles[player] = nil` ngay sau các callback, nên handler `PlayerRemoving` chạy sau không dùng dữ liệu đã nhả và không chèn lại khoá `Player`. | Đọc code, Play/Stop |
+| R2 | Export `DataService.runShutdown()`; `game:BindToClose` của `LeaderboardService` gọi nó trước khi chờ `writesInFlight`. | Đọc code, Stop không lỗi |
+| R3 | Bỏ `ERASE_HOLD_SECONDS`: không ghi cặp Co-op có người bị xoá suốt đời server, chỉ gỡ khi người đó vào lại server (`PlayerAdded`). | Đọc code |
+| R4 | `onRequestRevive` dùng `local runId = Validate.integer(rawRunId, 0, 2 ^ 31)`: chặn `math.huge`, kiểu là `number`. | Đọc code |
+| R5 | Thêm `PvpTutorialHooks.isPrompting()`; `MenuController.isOpen()` kiểm cả popup PVP. | Đọc code |
+| R6 | Thân cuộn `QueueView`: `PaddingLeft = 3`, `PaddingRight = 10`, `Selectable = true`, thanh cuộn 6 px như các màn khác (gồm phần thanh cuộn mảnh của RN4). | Đọc code (chưa xem lại trên Device Simulator) |
+| R7 | `PvpView.setRematch`: Play again bị ẩn/tắt khi đang được chọn thì chuyển chọn sang Menu. | Đọc code |
+| R8 | `Row` màn VS căn giữa vùng giữa pill và `"Starting…"` (`-17 px`); hai connection `fitVs` vào `self.connections`, debounce bằng `vsFitQueued`. | Đọc code (chưa xem lại ở màn ngang thấp) |
+| R9 | `onState` resync có `ended` trong tutorial: đặt `lesson.done = true` và `notifyTutorial()` trước `showTutorialResult`. | Đọc code |
+| RN1 | `matchQueue`: `setQueued(false)` và xoá `tickets` chỉ chạy sau `isRated`, bỏ qua người đã vào lại hàng chờ trong lúc chờ MemoryStore (cặp đó không được ghép). | Đọc code |
+| RN2 | `waitUntilSaved`: thay `task.wait(10)` bằng vòng 0,2 giây chờ lần lưu kế tiếp (tối đa 10 giây). | Đọc code |
+| RN3 | `RoomService` đăng ký `DataService.beforeRelease(RoomService.forget)`: rời phòng Co-op lúc dữ liệu còn, người rời luôn được tính ván. | Đọc code |
+| RN4 | `PvpView.setActive(false)` huỷ nháy mũi tên (`flashToken += 1`, `flashing = false`) và ẩn mũi tên. Thanh cuộn ở R6. | Đọc code |
+| RN5 | Tutorial PVP: `rotate` từ chối khi `swapping`/`done` (như `canDrag`); `DragController.cancel()` ngay trong `onEnd` và `onTutorialStep`. | Đọc code |
+| RN6 | `Hud.openOverlay`: khi `ReducedMotionEnabled` đặt thẳng `panel.Position = PANEL_REST`. | Đọc code |
+
+Còn mở: **B2** (thử Shut Down All Servers trên bản Private, xem `LAUNCH.md` A4) và các mục thử máy thật/hai tài khoản ở `LAUNCH.md`.
