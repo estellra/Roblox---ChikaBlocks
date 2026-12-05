@@ -384,7 +384,8 @@ function PvpSession.place(self: PvpSession, slot: unknown, x: unknown, y: unknow
 	local junk = countJunk(before, move)
 	local lines = #move.clearedRows + #move.clearedCols - junk
 	if junk > 0 then
-		local rescored = Scoring.scoreMove(comboBefore, #move.piece.cells, lines, move.boardCleared and lines > 0)
+		move.boardCleared = move.boardCleared and lines > 0 -- clearing only junk is no board clear, on screen either
+		local rescored = Scoring.scoreMove(comboBefore, #move.piece.cells, lines, move.boardCleared)
 		game.score = scoreBefore + rescored.total
 		game.combo = rescored.nextCombo
 		move.points = rescored.total

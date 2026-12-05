@@ -161,6 +161,30 @@ return function(t: TestKit.TestKit)
 				t.expect(result.attack).toBe(PvpSession.attackFor(1, 1, false))
 			end)
 
+			t.it("does not call a board emptied only by junk lines a board clear", function()
+				local session = newServer()
+				arrange(session, {
+					"........",
+					"........",
+					"........",
+					"........",
+					"........",
+					"........",
+					"........",
+					"###.####",
+				}, { "Dot", "Dot", "Dot" })
+				for x = 0, SIZE - 1 do
+					if x ~= 3 then
+						session.game.board.cells[Board.index(x, 7)] = PVP.GARBAGE_COLOR
+					end
+				end
+				local result = session:place(1, 3, 7, NOW)
+				assert(result)
+				t.expect(result.junkLines).toBe(1)
+				t.expect(result.move.boardCleared).toBe(false)
+				t.expect(result.attack).toBe(0)
+			end)
+
 			t.it("scores a line with garbage in no more than half its cells as usual", function()
 				local session = newServer()
 				arrange(session, {
