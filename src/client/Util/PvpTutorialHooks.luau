@@ -23,6 +23,11 @@ PvpTutorialHooks.dismissOffer = function() end
 -- Closes the rules page and the popup: a game is starting.
 PvpTutorialHooks.closeAll = function() end
 
+-- Whether the tutorial popup is up.
+PvpTutorialHooks.isPrompting = function(): boolean
+	return false
+end
+
 -- Whether the rules page is open (or was closed a moment ago, by a key the screen under it may also have heard).
 PvpTutorialHooks.isRulesOpen = function(): boolean
 	return false

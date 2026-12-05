@@ -519,7 +519,8 @@ function PvpView.new(
 		create("Frame", {
 			Name = "Row",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.47),
+			-- Centred between the pill above and "Starting…" below (the room fitVs leaves it), so neither is covered.
+			Position = UDim2.new(0.5, 0, 0.5, math.floor((VS_PILL_TOP + 34 - 84) / 2)),
 			Size = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
@@ -542,7 +543,9 @@ function PvpView.new(
 			Text = "Starting…",
 		}),
 	})
+	local vsFitQueued = false
 	local function fitVs()
+		vsFitQueued = false
 		local scale = vsFit.Scale
 		local content = vsLayout.AbsoluteContentSize / math.max(scale, 0.01)
 		-- Clear of the pill above and "Starting…" below (from 84 px up), with a margin each side.
@@ -555,10 +558,13 @@ function PvpView.new(
 			vsFit.Scale = wanted
 		end
 	end
-	vsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-		task.defer(fitVs) -- rescaling changes the content size: deferred, so it settles instead of recursing
-	end)
-	vsGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitVs)
+	-- Rescaling changes the content size: deferred and once per frame at most, so it settles instead of recursing.
+	local function queueVsFit()
+		if not vsFitQueued then
+			vsFitQueued = true
+			task.defer(fitVs)
+		end
+	end
 
 	-- Result panel.
 	local mascot = create("ImageLabel", {
@@ -828,11 +834,23 @@ function PvpView.new(
 			task.defer(fit)
 		end
 	end
+	table.insert(self.connections, vsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(queueVsFit))
+	table.insert(self.connections, vsGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueVsFit))
 	table.insert(self.connections, resultPanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
 	table.insert(self.connections, resultGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
 	table.insert(self.connections, Clay.face(playAgainRoot).Activated:Connect(callbacks.onPlayAgain))
 	table.insert(self.connections, Clay.face(menuRoot).Activated:Connect(callbacks.onMenu))
 	return self
+end
+
+-- Points the arrow on the board's edge from `side`, or hides it (nil).
+local function aimEdgeArrow(self: PvpView, side: number?)
+	self.edgeArrow.Visible = side ~= nil
+	if side then
+		self.edgeArrow.Position = EDGE_POSITION[side] or EDGE_POSITION[1]
+		local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
+		chevronFrame.Rotation = ARROW_ROTATION[side] or 0
+	end
 end
 
 --- Shows or hides what belongs on the game screen during a match (the IN column; the rest shows when it has
@@ -847,6 +865,10 @@ function PvpView.setActive(self: PvpView, active: boolean)
 		self:hideVs()
 		self:hideResult()
 		self.grid.Position = UDim2.new()
+		self.flashToken += 1 -- a flash still running doesn't bring the arrow back when it ends
+		self.flashing = false
+		self.edgeArrow.BackgroundColor3 = Theme.Colors.Reward
+		aimEdgeArrow(self, nil)
 	end
 end
 
@@ -891,16 +913,6 @@ function PvpView.setCountdown(self: PvpView, number: number?, ranOut: boolean?)
 		Audio.play("go")
 	end
 	self.countShown = number
-end
-
--- Points the arrow on the board's edge from `side`, or hides it (nil).
-local function aimEdgeArrow(self: PvpView, side: number?)
-	self.edgeArrow.Visible = side ~= nil
-	if side then
-		self.edgeArrow.Position = EDGE_POSITION[side] or EDGE_POSITION[1]
-		local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
-		chevronFrame.Rotation = ARROW_ROTATION[side] or 0
-	end
 end
 
 --- The player's garbage queue (sides, nearest first): the IN column and the arrow on the board's edge.
@@ -1035,6 +1047,10 @@ function PvpView.setRematch(self: PvpView, available: boolean, enabled: boolean,
 	Clay.setEnabled(self.playAgainRoot, enabled)
 	self.rematchNote.Text = note or ""
 	self.rematchNote.Visible = note ~= nil
+	-- A gamepad's selection on a Play again that just went away or off moves to Menu, so it isn't lost.
+	if not (available and enabled) and GuiService.SelectedObject == Clay.face(self.playAgainRoot) then
+		GuiService.SelectedObject = Clay.face(self.menuRoot)
+	end
 end
 
 function PvpView.hideResult(self: PvpView)

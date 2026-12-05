@@ -119,7 +119,7 @@ local function pressRanked()
 end
 
 -- True on the menu, on screens opened from it (the leaderboard, the Support, wardrobe, Co-op and queue screens) and
--- while the Co-op tutorial popup is up.
+-- while the Co-op or PVP tutorial popup is up.
 function MenuController.isOpen(): boolean
 	return (menu ~= nil and menu:isOpen())
 		or LeaderboardController.isOpen()
@@ -128,6 +128,7 @@ function MenuController.isOpen(): boolean
 		or (SettingsController.isOpen() and not GameController.isPaused()) -- opened from the menu, not the pause panel
 		or CoopController.isOpen()
 		or CoopController.isPrompting()
+		or PvpTutorialHooks.isPrompting()
 		or QueueController.isOpen()
 end
 

@@ -460,9 +460,9 @@ local source: GameController.Source = {
 		return result.move
 	end,
 	rotate = function(slot: unknown, _bought: number)
-		local run = sync
-		if not run or typeof(slot) ~= "number" then
-			return nil
+		local run, lesson = sync, tutorial
+		if not run or typeof(slot) ~= "number" or (lesson and (lesson.swapping or lesson.done)) then
+			return nil -- as canDrag: the tutorial's next board is on its way
 		end
 		local result, moveIndex = run:rotate(slot :: number, now())
 		if not result then
@@ -618,6 +618,8 @@ local function onState(state: any)
 	GameController.sourceReplaced()
 	if state.ended and view and not view:isResultOpen() then
 		if lesson then
+			lesson.done = true -- as onEnd: the input stops with the result
+			notifyTutorial()
 			showTutorialResult(state.ended)
 		else
 			showResult(state.ended)
@@ -672,6 +674,7 @@ local function onEnd(ended: any)
 		return
 	end
 	run:onEnd(ended)
+	DragController.cancel() -- a piece in hand goes back now, not at the next clock tick
 	local lesson = tutorial
 	if lesson then
 		lesson.done = true
@@ -700,6 +703,7 @@ local function onTutorialStep(matchId: any, step: any)
 			return
 		end
 		lesson.swapping = true
+		DragController.cancel() -- a piece in hand goes back: the board is about to change
 		if step.event == "next" then
 			Audio.play("lessonDone")
 		end

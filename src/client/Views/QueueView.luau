@@ -246,11 +246,17 @@ function QueueView.new(playerGui: PlayerGui, callbacks: Callbacks): QueueView
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 4,
+		ScrollBarThickness = 6, -- like the other screens', easy to notice when the buttons run below the fold
 		ScrollBarImageColor3 = colors.Outline,
+		Selectable = true, -- the gamepad's stick scrolls it once selected
 	}, {
 		bodyLayout,
-		create("UIPadding", { PaddingBottom = UDim.new(0, BODY_LIP_ROOM) }), -- the last button's lip
+		-- The bottom is the last button's lip; the left keeps the full-width buttons' outlines, the right clears the bar.
+		create("UIPadding", {
+			PaddingBottom = UDim.new(0, BODY_LIP_ROOM),
+			PaddingLeft = UDim.new(0, 3),
+			PaddingRight = UDim.new(0, 10),
+		}),
 		rankRow,
 		dots,
 		statusLabel,

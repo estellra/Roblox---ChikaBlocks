@@ -414,6 +414,9 @@ function PvpTutorialController.start(_self: any)
 		closeRules()
 		PvpTutorialHooks.dismissOffer()
 	end
+	PvpTutorialHooks.isPrompting = function(): boolean
+		return prompt ~= nil and prompt:isOpen()
+	end
 	PvpTutorialHooks.isRulesOpen = function(): boolean
 		return rules ~= nil and rules:isOpen()
 	end

@@ -568,6 +568,10 @@ local function openOverlay(self: Hud, panel: Frame)
 	end
 	local fade = TweenInfo.new(Theme.Motion.Dim, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(self.dim, fade, { BackgroundTransparency = Theme.Transparency.Overlay }):Play()
+	if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: the panel is just there
+		panel.Position = PANEL_REST
+		return
+	end
 	panel.Position = PANEL_START
 	local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	TweenService:Create(panel, slide, { Position = PANEL_REST }):Play()
