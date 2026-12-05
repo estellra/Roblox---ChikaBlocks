@@ -514,14 +514,18 @@ function LeaderboardService.start(_self: any)
 		requestLimiter:forget(player)
 	end)
 
-	-- A closing server writes what its players have and waits for the writes to finish.
-	game:BindToClose(function()
+	-- A closing server writes what its players have (while DataService still has it) and waits for the writes to finish.
+	DataService.beforeShutdown(function()
 		for _, player in Players:GetPlayers() do
 			local data = DataService.get(player)
 			if data then
 				LeaderboardService.flush(player, data)
 			end
 		end
+	end)
+	-- shortcut: in Studio this may start before DataService's BindToClose has flushed the players, so it may not wait
+	-- for those writes; on a live server ProfileStore's BindToClose runs the flush first.
+	game:BindToClose(function()
 		for key, pair in coopPairs do
 			flushPair(key, pair, nil)
 		end

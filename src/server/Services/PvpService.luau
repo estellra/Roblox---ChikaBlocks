@@ -930,7 +930,9 @@ function PvpService.start(_self: any)
 		end
 	end)
 	-- A planned shutdown cancels the matches still going: nobody wins or loses.
-	game:BindToClose(function()
+	-- A planned shutdown voids matches in progress: settled while the players' data is still here, so nobody's
+	-- pending match counts as a loss when they next join.
+	DataService.beforeShutdown(function()
 		for _, info in matches:cancelAll() do
 			sendEnd(info)
 		end

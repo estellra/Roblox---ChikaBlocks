@@ -21,6 +21,22 @@ local DataService = {}
 local store: any
 local profiles: { [Player]: any } = {}
 local releaseCallbacks: { (player: Player, data: PlayerData.PlayerData) -> () } = {}
+local shutdownCallbacks: { () -> () } = {}
+local shutdownRan = false
+
+-- Runs the beforeShutdown callbacks once, while every player's data is still here.
+local function runShutdown()
+	if shutdownRan then
+		return
+	end
+	shutdownRan = true
+	for _, callback in shutdownCallbacks do
+		local ok, err = pcall(callback)
+		if not ok then
+			warn(`DataService: a beforeShutdown callback failed: {err}`)
+		end
+	end
+end
 
 local function onPlayerAdded(player: Player)
 	local profile = store:StartSessionAsync(Erasure.profileKey(player.UserId), {
@@ -38,9 +54,16 @@ local function onPlayerAdded(player: Player)
 	profile:AddUserId(player.UserId) -- lets Roblox erase this data on a right-to-be-forgotten request
 	PlayerData.migrate(profile.Data)
 	profile:Reconcile() -- adds fields introduced to the template since this profile was saved
+	-- On a live server ProfileStore's own BindToClose ends every session before other services' BindToClose run.
+	-- Its last save of the first profile is the moment every player's data is still here.
+	profile.OnLastSave:Connect(function(reason: string)
+		if reason == "Shutdown" then
+			runShutdown()
+		end
+	end)
 	profile.OnSessionEnd:Connect(function()
 		profiles[player] = nil
-		if player.Parent == Players then
+		if player.Parent == Players and not ProfileStore.IsClosing then
 			player:Kick(SESSION_TAKEN_MESSAGE)
 		end
 	end)
@@ -73,6 +96,14 @@ function DataService.start(_self: any)
 			profile:EndSession() -- saves and releases the session lock
 		end
 	end)
+	-- With no profile open, or in Studio (where ProfileStore's mock store saves nothing on close), this runs them.
+	game:BindToClose(runShutdown)
+end
+
+-- Registers `callback` to run once when the server shuts down, before any player's data is saved and released (for
+-- example, to void ranked matches in progress). It must not yield.
+function DataService.beforeShutdown(callback: () -> ())
+	table.insert(shutdownCallbacks, callback)
 end
 
 -- Registers `callback` to run when a player leaves, with their live data, right before it is saved and released (for
