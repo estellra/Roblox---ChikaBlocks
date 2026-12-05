@@ -348,14 +348,36 @@ function Hud.new(
 		label("PauseNote", "The board keeps going while you are here.", fonts.Body, 15, colors.TextMuted, 2)
 	pauseNote.TextWrapped = true
 	pauseNote.Visible = false
+	-- One column, or two on short screens so the buttons keep their height instead of being scaled under 44 px.
+	local pauseGrid = create("UIGridLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		CellPadding = UDim2.fromOffset(12, 12),
+		CellSize = buttonSize,
+	})
+	local pauseChoices = create("Frame", {
+		Name = "Choices",
+		LayoutOrder = 3,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, { pauseGrid })
+	for _, root in { resumeRoot, pauseRestartRoot, pauseMenuRoot, pauseSettingsRoot } do
+		root.Parent = pauseChoices
+	end
 	local pausePanel, fitPause = newPanel("PausePanel", overlay, {
 		label("Title", "Paused", fonts.Title, sizes.Title, colors.Text, 1),
 		pauseNote,
-		resumeRoot,
-		pauseRestartRoot,
-		pauseMenuRoot,
-		pauseSettingsRoot,
+		pauseChoices,
 	})
+	local pauseLimit = pausePanel:FindFirstChildOfClass("UISizeConstraint") :: UISizeConstraint
+	local function layoutPause()
+		local size = overlay.AbsoluteSize
+		local compact = size.Y > 0 and size.X > size.Y and size.Y < COMPACT_HEIGHT
+		pauseGrid.CellSize = if compact then UDim2.new(0.5, -6, 0, 52 + lip) else buttonSize
+		pauseLimit.MaxSize = Vector2.new(if compact then 560 else 420, math.huge)
+	end
+	layoutPause()
 
 	-- Over the board, for a Co-op player who is stuck while the partner is away.
 	local takeOverRoot = Clay.button({
@@ -402,7 +424,10 @@ function Hud.new(
 		reviveRoot = reviveRoot,
 		reviveButton = Clay.face(reviveRoot),
 		reviveHint = reviveHint,
-		layoutPanels = layoutGameOver,
+		layoutPanels = function()
+			layoutGameOver()
+			layoutPause()
+		end,
 		rewards = rewards,
 		expLabel = expLabel,
 		expFill = expFill,
@@ -443,6 +468,7 @@ function Hud.new(
 			pausePanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitPause),
 			overlay:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 				layoutGameOver()
+				layoutPause()
 				fitGameOver()
 				fitPause()
 			end),
