@@ -109,10 +109,10 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 
 ### A4. Mới sửa, chưa thử trong Studio
 
-- [ ] Nút Ranked bị khoá hiện kèm lý do
-- [ ] Forfeit phải bấm hai lần
-- [ ] Hàng ba nút Ranked, Co-op, Leaderboard trên màn thấp
-- [ ] Hạng chỉ hiện bằng tên và điểm, không có huy hiệu hay dòng Season
+- [x] Nút Ranked bị khoá hiện kèm lý do (đã xác nhận trong Studio: `"Reach level 3 to play ranked."`)
+- [x] Forfeit phải bấm hai lần (đã xác nhận trong Studio: bấm 1 → `"Sure? Tap again"`, bấm 2 → thua và trừ Elo; xem thêm lỗi hẹn giờ nhỏ S14 ở [FINAL_REVIEW.md](FINAL_REVIEW.md))
+- [ ] Hàng nút Ranked, Co-op, Top, Skins trên màn thấp (hiển thị được nhưng chữ `"Ranked"`/`"Co-op"` sát mép nút và nút Settings `⚙` đè lên pill Level ở màn ngang thấp — xem S11 ở [FINAL_REVIEW.md](FINAL_REVIEW.md))
+- [x] Hạng chỉ hiện bằng tên và điểm, không có huy hiệu hay dòng Season (đã xác nhận ở hàng chờ Ranked và tab Rank)
 
 ### A5. Người mới và vận hành
 
@@ -126,9 +126,15 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 ### Nên coi là bắt buộc
 
 - [ ] Sửa các lỗi tìm được ở phần A, nhất là giao diện điện thoại
-- [x] Lỗi đã biết: Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì "Leave run" (`GameController.attachSource`, xem M32 trong [PHASE7.md](PHASE7.md))
-- [x] Lỗi đã biết: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay trong ván PVP (đã sửa, còn chờ xem lại trên máy thật)
-- [ ] Review code Co-op và PVP về bảo mật và mất dữ liệu (tài liệu mới ghi đợt review cho bản publish đầu, M11)
+- [x] Lỗi đã biết: Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì "Leave run" (`GameController.attachSource`, xem M32 trong [PHASE7.md](PHASE7.md); đã xác nhận trong Studio 2026-12-05)
+- [x] Lỗi đã biết: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay trong ván PVP (đã xác nhận hết đè trên Device Simulator iPhone 17 Pro và Galaxy A06 ngang 2026-12-05; còn chờ xem lại trên máy thật)
+- [x] Review code Co-op và PVP về bảo mật và mất dữ liệu (hoàn tất 2026-12-05, kết quả ở [FINAL_REVIEW.md](FINAL_REVIEW.md))
+- [ ] **Chặn publish (B1):** Sửa race condition `PlayerRemoving` giữa `CoopService` và `RoomService` (`CoopService.luau:556-562`, `init.server.luau:28-35`) có thể làm treo ván Co-op người ở lại và không chốt `countedScore`
+- [ ] **Chặn publish (B2):** Sửa thứ tự `BindToClose` với `ProfileStore` (`DataService.luau:41-46`, `PvpService.luau:933-937`, `LeaderboardService.luau:515-529`) khiến tắt server có kế hoạch làm cả hai người Ranked bị trừ điểm thua, kick sai câu báo và mất flush BXH cuối
+- [ ] **Chặn publish (B3):** Lọc trùng, bỏ ID ≤ 0 và chia lô ≤ 200 cho `LeaderboardService.resolveNames` (`LeaderboardService.luau:213-238`) để không vỡ tên BXH khi bảng đông người
+- [ ] **Chặn publish (B4):** Sửa `QueueView` cứng `520 px` và không cuộn/co (`QueueView.luau:19,232-244`) bị cắt mất nút `X` và nút bấm trên điện thoại dọc/ngang
+- [ ] **Chặn publish (B5):** Thêm `finished` vào `PvpRunController.source` (`PvpRunController.luau:470-499`) và đặt `SelectedObject` trên `PvpView.showResult` để tay cầm/phím `P` không bị kẹt đằng sau màn kết quả PVP
+- [ ] Sửa các lỗi giao diện điện thoại / lối chơi mức Nên sửa (S1–S15 trong [FINAL_REVIEW.md](FINAL_REVIEW.md)): tên người chơi mất trên màn Co-op dọc khi có nút Duel (S8), chữ tab Leaderboard tràn (S9), màn VS PVP tràn (S10), nút Settings đè pill Level/logo trên điện thoại (S11), cột `IN` cắt trên iPad/mất trên điện thoại dọc (S13), `PvpRulesView` đè lên trận (S12), hàng chờ + phòng Co-op chồng nhau (S1), `waitUntilSaved` treo khi DataStore lỗi thoáng qua (S2)
 - [ ] Creator Hub: bảng câu hỏi độ tuổi
 - [ ] Creator Hub: Developer Product *On Sale*, đúng giá (hồi sinh, gói xoay, donate)
 - [ ] Creator Hub: server 12–16 người
@@ -141,7 +147,7 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 
 ### Nên có, không chặn
 
-- [ ] Badge: 9 badge mốc (`Config.MILESTONES`), ID đang là 0
+- [x] Badge: 9 badge mốc (`Config.MILESTONES`), đã điền ID (2026-12-05); badge cuối trên Roblox tên "Block Expert", danh hiệu trong game là "Block Master"
 - [x] Âm thanh và nhạc: đủ 25 SFX và 3 bài nhạc trong `Theme.Sounds` / `Theme.Music` (2026-12-05); việc nghe lại nằm ở A1
 - [ ] VFX bổ sung (M36, [PHASE8.md](PHASE8.md))
 - [ ] Kiểm kiểu `--!strict` bằng luau-lsp
