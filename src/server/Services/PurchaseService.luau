@@ -25,6 +25,7 @@ local LeaderboardService = require("./LeaderboardService")
 local PlayerData = require("../PlayerData")
 local Purchases = require("../Purchases")
 local RateLimiter = require("../Util/RateLimiter")
+local Validate = require("../Util/Validate")
 
 local IS_STUDIO = RunService:IsStudio()
 local DATA_WAIT_SECONDS = 20 -- how long a receipt waits for the player's data
@@ -187,8 +188,8 @@ local function clearPending(player: Player, runId: number?)
 end
 
 local function onRequestRevive(player: Player, runId: unknown)
-	if not requestLimiter:allow(player) or typeof(runId) ~= "number" then
-		return
+	if not requestLimiter:allow(player) or not Validate.integer(runId, 0, math.huge) then
+		return -- runId is echoed back: no NaN or fractions
 	end
 	local data = DataService.get(player)
 	local context = contextOf(player)
@@ -366,8 +367,10 @@ function PurchaseService.start(_self: any)
 				return
 			end
 			if productId == Config.ROTATION_PRODUCT or table.find(Config.DONATE_PRODUCTS, productId) then
-				promptPending[player] = nil
-				return
+				if not bought then
+					promptPending[player] = nil
+				end
+				return -- bought: ProcessReceipt logs the step under the prompt's token and frees it (or the timeout does)
 			end
 			if bought then
 				return -- ProcessReceipt takes it from here
