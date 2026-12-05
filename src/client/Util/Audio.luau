@@ -13,7 +13,7 @@ local Theme = require("../Views/Theme")
 export type Channel = "music" | "sfx"
 
 local MAX_VOICES = 8 -- cues playing at once; more are dropped (a weak phone, a burst of clears)
-local MAX_CUE_SECONDS = 6 -- a cue is cleaned up by then even if it never loaded (and so never ends)
+local MAX_CUE_SECONDS = 8 -- a cue is cleaned up by then even if it never loaded (and so never ends)
 local FADE = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a track coming in or going out
 local DUCK_FADE = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local DUCK = 0.5 -- the music's share under a Pause or Game Over panel

@@ -333,37 +333,37 @@ local Theme: Theme = {
 	},
 	-- Placeholders: the assets are made later (PHASE8.md). Cues for M35 are listed so they can be filled in one go.
 	Sounds = {
-		click = { id = "", volume = 0.5 }, -- any Clay button
-		open = { id = "", volume = 0.5 }, -- a panel opens
-		pick = { id = "", volume = 0.6 },
-		place = { id = "", volume = 0.7 },
-		invalid = { id = "", volume = 0.5 }, -- dropped where it doesn't fit: back to the tray
-		rotate = { id = "", volume = 0.6 },
-		clear = { id = "", volume = 0.8 }, -- higher with more lines at once
-		combo = { id = "", volume = 0.8 }, -- higher with the combo
-		boardClear = { id = "", volume = 0.9 },
-		deal = { id = "", volume = 0.5 },
-		gameOver = { id = "", volume = 0.8 },
-		newBest = { id = "", volume = 0.9 },
-		revive = { id = "", volume = 0.8 },
-		levelUp = { id = "", volume = 0.8 },
-		lessonDone = { id = "", volume = 0.7 },
-		partnerPlace = { id = "", volume = 0.4 },
-		invite = { id = "", volume = 0.7 },
-		matchFound = { id = "", volume = 0.8 },
-		countdown = { id = "", volume = 0.7 },
-		go = { id = "", volume = 0.8 },
-		tick = { id = "", volume = 0.5 },
-		garbageSend = { id = "", volume = 0.7 },
-		garbageHit = { id = "", volume = 0.8 },
-		win = { id = "", volume = 0.9 },
-		lose = { id = "", volume = 0.8 },
+		click = { id = "rbxassetid://135371842685220", volume = 0.5 }, -- any Clay button
+		open = { id = "rbxassetid://117131709916745", volume = 0.5 }, -- a panel opens
+		pick = { id = "rbxassetid://71322370744624", volume = 0.6 },
+		place = { id = "rbxassetid://125476364500916", volume = 0.7 },
+		invalid = { id = "rbxassetid://79660438882856", volume = 0.5 }, -- dropped where it doesn't fit: back to the tray
+		rotate = { id = "rbxassetid://107870499380068", volume = 0.6 },
+		clear = { id = "rbxassetid://97375425262076", volume = 0.8 }, -- higher with more lines at once
+		combo = { id = "rbxassetid://119514590031111", volume = 0.8 }, -- higher with the combo
+		boardClear = { id = "rbxassetid://113366877839365", volume = 0.9 },
+		deal = { id = "rbxassetid://92381272353228", volume = 0.5 },
+		gameOver = { id = "rbxassetid://134175596802218", volume = 0.8 },
+		newBest = { id = "rbxassetid://107945063838793", volume = 0.9 },
+		revive = { id = "rbxassetid://87902051859351", volume = 0.8 },
+		levelUp = { id = "rbxassetid://133075540098205", volume = 0.8 },
+		lessonDone = { id = "rbxassetid://116119625318429", volume = 0.7 },
+		partnerPlace = { id = "rbxassetid://121802505688797", volume = 0.4 },
+		invite = { id = "rbxassetid://105167140422154", volume = 0.7 },
+		matchFound = { id = "rbxassetid://101219996688737", volume = 0.8 },
+		countdown = { id = "rbxassetid://137239390904785", volume = 0.7 },
+		go = { id = "rbxassetid://74306674273182", volume = 0.8 },
+		tick = { id = "rbxassetid://114399969439273", volume = 0.5 },
+		garbageSend = { id = "rbxassetid://70851900445783", volume = 0.7 },
+		garbageHit = { id = "rbxassetid://114654372057475", volume = 0.8 },
+		win = { id = "rbxassetid://109885434835802", volume = 0.9 },
+		lose = { id = "rbxassetid://111074236354716", volume = 0.8 },
 	},
 	-- Looping lo-fi tracks. A track without an asset falls back to `play`, then to silence.
 	Music = {
-		menu = { id = "", volume = 0.6 },
-		play = { id = "", volume = 0.5 },
-		pvp = { id = "", volume = 0.5 },
+		menu = { id = "rbxassetid://125228306769015", volume = 0.6 },
+		play = { id = "rbxassetid://71485689502747", volume = 0.5 },
+		pvp = { id = "rbxassetid://138290984247672", volume = 0.5 },
 	},
 	MinTouchTarget = Vector2.new(44, 44),
 }
