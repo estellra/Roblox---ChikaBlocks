@@ -153,12 +153,12 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 - [x] Lỗi đã biết: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay trong ván PVP (đã xác nhận hết đè trên Device Simulator iPhone 17 Pro và Galaxy A06 ngang 2026-12-05; còn chờ xem lại trên máy thật)
 - [x] Review code Co-op và PVP về bảo mật và mất dữ liệu (hoàn tất 2026-12-05, kết quả ở [FINAL_REVIEW.md](FINAL_REVIEW.md))
 - [x] **Chặn publish (B1):** Sửa race condition `PlayerRemoving` giữa `CoopService` và `RoomService` (`79a2ede`; còn thử hai tài khoản ở A4)
-- [ ] **Chặn publish (B2):** Tắt server có kế hoạch không được trừ Elo Ranked. Đã sửa kick sai câu và flush BXH cuối (`20c8c53`). **Còn mở:** trong Studio `PlayerRemoving` chạy trước `BindToClose`, nên `PvpService` tính trận là "left" (thua) trước khi có tín hiệu tắt server. Chưa biết server thật có cùng thứ tự không
+- [ ] **Chặn publish (B2):** Tắt server có kế hoạch không được trừ Elo Ranked. Đã sửa kick sai câu và flush BXH cuối (`20c8c53`). **Còn mở:** (1) trong Studio `PlayerRemoving` chạy trước `BindToClose`, nên `PvpService` tính trận là "left" (thua) trước khi có tín hiệu tắt server (cần thử trên bản Private); (2) `LeaderboardService`'s `BindToClose` có thể thoát trước khi `beforeShutdown` chạy (xem R2 trong [FINAL_REVIEW.md](FINAL_REVIEW.md))
 - [x] **Chặn publish (B3):** Lọc trùng, bỏ ID ≤ 0, hỏi tối đa 100 tên mỗi lần làm mới (`441912e`)
-- [x] **Chặn publish (B4):** `QueueView` co theo bề ngang, phần thân cuộn được khi màn thấp (`0687dd3`; đã xem trên Galaxy A06 dọc và ngang)
-- [x] **Chặn publish (B5):** Tay cầm và phím `P` không còn kẹt sau màn kết quả PVP (`a363998`; đã xác nhận `context=false` trong Studio)
-- [x] **S5:** Ghi điểm BXH lần cuối khi rời game qua `DataService.beforeRelease` (`43e8648`)
-- [x] Sửa các lỗi mức Nên sửa S1–S15 trong [FINAL_REVIEW.md](FINAL_REVIEW.md) (đợt 2, `722b561`…`9837bf3`); phần chưa xem trên máy nằm ở A4
+- [x] **Chặn publish (B4):** `QueueView` co theo bề ngang, phần thân cuộn được khi màn thấp (`0687dd3`; đã xem lại trên Galaxy A06 dọc và ngang)
+- [x] **Chặn publish (B5):** Tay cầm và phím `P` không còn kẹt sau màn kết quả PVP (`a363998`; đã xác nhận lại `context=false` trong Studio)
+- [ ] **S5 (regression R1):** `LeaderboardService.PlayerRemoving` xoá `written`/`lastFlush` trước `beforeRelease` tuỳ thứ tự service, và có thể rò rỉ tham chiếu `Player` / ghi trùng tới 7 bảng khi `PvpService.beforeRelease` chạy sau `LeaderboardService.beforeRelease` (xem R1 trong [FINAL_REVIEW.md](FINAL_REVIEW.md))
+- [x] Sửa các lỗi mức Nên sửa S1–S15 và M1–M14 trong [FINAL_REVIEW.md](FINAL_REVIEW.md) (đợt 2–3, `722b561`…`47353f9`); còn các khe hở nhỏ R3–R9 (M5 giữ chặn quá 180s, M7 chặn `math.huge`, S12 `isPrompting` popup PVP, B4 lề trái/phải `QueueView`, B5 focus tay cầm `setRematch`, S10 vị trí `Row` màn VS ngang thấp, M9 `lesson.done` khi resync) và các mục thử máy thật ở A4
 - [ ] Creator Hub: bảng câu hỏi độ tuổi
 - [ ] Creator Hub: Developer Product *On Sale*, đúng giá (hồi sinh, gói xoay, donate)
 - [ ] Creator Hub: server 12–16 người

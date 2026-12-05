@@ -1,12 +1,14 @@
 # Review và test tổng quát lần cuối trước khi publish
 
-Ngày kiểm tra: 2026-12-05 | Branch: `dev` (`586a805`) | Môi trường: Lune/StyLua/Selene/Rojo + Roblox Studio MCP (place `86520704157466`, store `PlayerData_Dev`).
+Ngày kiểm tra: 2026-12-05 (lần đầu `586a805`; **review lại sau khi sửa ở `47353f9`**) | Branch: `dev` | Môi trường: Lune/StyLua/Selene/Rojo + Roblox Studio MCP (place `86520704157466`, store `PlayerData_Dev`).
 
 ## 1. Kết luận
 
-**Chỉ nên publish Private để test nội bộ — CHƯA sẵn sàng publish Public.**
+**Đã sẵn sàng publish bản Private để test thực tế — nên xử lý nốt 5 lỗi nhỏ/regression (R1–R5) và xác nhận B2 trên server thật trước khi mở Public.**
 
-Lõi gameplay, logic đồng bộ client/server, đơn vị tiền tệ (`ProcessReceipt` idempotent, tách mức giá hồi sinh), bảo mật remote (kiểm kiểu, chặn NaN/âm, giới hạn tần suất, server giữ seed và quyền quyết định) và bộ test tự động (**529 pass / 0 fail**) đều rất chắc chắn; toàn bộ lượt chơi thử trên PC và mạng giả lập 3G trong Studio không phát sinh lỗi đỏ/vàng nào từ code game. Tuy nhiên, lượt rà soát cuối đã phát hiện **5 lỗi mức Chặn publish**: 3 lỗi server nghiêm trọng xảy ra trên server thật (race condition `PlayerRemoving` của Co-op làm treo ván người ở lại và không chốt điểm; `BindToClose` chạy sau `ProfileStore` khiến mọi trận Ranked đang chơi khi server tắt bị trừ điểm thua cả hai bên và kick sai thông báo; `LeaderboardService.resolveNames` hỏng vĩnh viễn khi bảng có >200 UserId chưa lọc trùng) và 2 lỗi client rõ ràng (màn hàng chờ `QueueView` bị cắt mất nút X và nút bấm trên điện thoại; `GamepadController` vẫn chiếm phím khi màn kết quả PVP mở). Ngoài ra còn một số lỗi bố cục điện thoại (tên người chơi mất hoàn toàn ở màn Co-op dọc khi có nút Duel, chữ tab Leaderboard tràn, màn VS PVP tràn, nút Settings đè pill Level/logo trên màn nhỏ). Toàn bộ lỗi đều đã báo cáo, **chưa tự sửa code trong `src/`** theo nguyên tắc báo cáo trước, sửa sau.
+Toàn bộ 36 commit sửa lỗi từ `ba7c7cd` đến `47353f9` đã giải quyết triệt để **4/5 lỗi Chặn publish (B1, B3, B4, B5)**, hầu hết các lỗi giao diện điện thoại (**S8–S13, M2, M3, Pause 52 px, chữ `IN` thẻ đối thủ**) và **sạch hoàn toàn `selene src` (0 lỗi, 0 cảnh báo)** cùng **534 pass / 0 fail** trên Lune. Các màn bị lỗi trước đó (`QueueView`, `CoopView` dọc có Duel, `LeaderboardView` tab, `MenuView` góc trên, cột `IN` trên A06 dọc và iPad ngang, nút xoay trên A06 ngang, `PvpResult` `context=false`) đều đã xác nhận đạt trực tiếp trong Roblox Studio, Output 0 lỗi/cảnh báo từ code game.
+
+Lượt review lại phát hiện **0 lỗi Chặn publish mới**, nhưng còn **B2 đang mở** (cần test "Shut Down All Servers" trên bản Private để xem server thật có bắn `PlayerRemoving` trước `BindToClose` hay không) và **9 lỗi mức Nên sửa (R1–R9)** phát sinh/còn sót từ đợt sửa (xem mục 5 bên dưới: regression S5 ở `LeaderboardService`, thứ tự `BindToClose` của `LeaderboardService`, cửa sổ 180s của M5, `Validate.integer` với `math.huge` ở M7, `MenuController.isOpen()` chưa kiểm popup PVP, viền/thanh cuộn `QueueView`, focus tay cầm khi `setRematch` tắt `Play again`, dòng `"Starting…"` ở màn VS ngang thấp, và `lesson.done` khi resync kết thúc tutorial PVP).
 
 ---
 
@@ -110,3 +112,59 @@ Lưu ý Output xuyên suốt mọi lượt chạy: **0 lỗi đỏ và 0 cảnh 
 - **A2c (Skin khối trên bản publish):** đổi skin giữa các server, thấy đúng skin đối thủ trong PVP, viền nhấn Co-op trên Gem/Plush/Sketch, chi tiết skin trên điện thoại thật.
 - **A3 (Thiết bị thật):** điện thoại thật (iPhone/Android dọc & ngang) cho Solo/Co-op/PVP/Queue/Leaderboard/Support, kéo thả cảm ứng + ngón thứ 2 xoay, tay cầm vật lý (đặc biệt trên màn kết quả PVP sau khi sửa B5!).
 - **A5 (Vận hành & người mới):** phép thử 15 giây với ≥ 5 người mới (≥ 95% không lỗi), chạy `lune run scripts/erase-user.luau <userId> --dry-run` rồi xoá thật trên tài khoản thử (kiểm tra profile, các bảng điểm, cặp Co-op, `Rank_all`), xác nhận Analytics có đủ funnel (`ReviveOffer`, onboarding, `CoopInvite`, `CoopReviveOffer`, `PvpQueue`, `PvpQueueWait`) và hoàn tất checklist Creator Hub ở `docs/LAUNCH.md` phần B.
+
+---
+
+## 5. Kết quả review lại sau đợt sửa (`ba7c7cd..47353f9`, 2026-12-05)
+
+### 5.1. Kiểm tra tự động (sau sửa)
+
+| Lệnh | Kết quả |
+|---|---|
+| `lune run tests/run.luau` | **534 passed, 0 failed** (thêm 5 test mới) |
+| `stylua --check src tests` | **Sạch** |
+| `selene src` | **0 lỗi, 0 cảnh báo** (đã sạch cả 2 cảnh báo cũ ở `MenuView.luau`) |
+| `rojo build -o $env:TEMP\chika-check.rbxl` | **Thành công** |
+
+### 5.2. Xác nhận lại trong Roblox Studio (Rojo đã sync `47353f9`)
+
+- **Galaxy A06 ngang (`705×338`):**
+  - Menu (`S11`): `⚙` dời sang cạnh `Support us`, không còn đè `"Lv 6 · Regular"`.
+  - Queue (`B4`): `"Ranked"` và nút `X` nằm gọn trong màn hình, thân cuộn được cả sau mốc 20 giây.
+  - Leaderboard (`S9`): cả 6 tab (`All time`, `This week`, `Highscore`, `Level`, `Co-op`, `Rank`) vừa khít trong nút, không tràn.
+  - PVP (`S10`, `S13`, `M3`, `B5`, `8e9c14c`): chữ `IN` nằm gọn trong thẻ đối thủ; ô khay cách nhau 22 px (vùng chạm nút xoay ô 1 kết thúc ở `x=468`, ô 2 bắt đầu ở `x=471`, hết đè ô kế và hết đè `"Rotate: 1 free"`); màn kết quả nền phủ kín và vừa khung; `flow` khi `result="Blocky wins"` báo **`context=false`** (B5 đã khỏi).
+- **Galaxy A06 dọc (`358×718`):**
+  - Menu (`S11`): hàng nút trên không còn đè logo `"Chika Blocks"`.
+  - Queue (`B4`): `"Ranked"`, nút `X`, `Cancel`, `How PVP works`, `Rules` nằm trọn trong thẻ.
+  - Co-op (`S8`): hàng người chơi rảnh (`coop people 5`) hiện rõ `"Player 4"` + `"Lv 12"` ở dòng trên và `[Duel]` `[Invite]` ở dòng dưới.
+  - PVP (`S13`): cột `IN` 4 nấc kèm mũi tên hiện đầy đủ trong lề trái màn hình.
+- **iPad Pro M5 13" ngang (`1375×1031`):**
+  - PVP (`S13`): cột `IN` nằm trọn bên trong lề trái, không còn bị cắt.
+- **Output:** 0 lỗi đỏ và 0 cảnh báo vàng từ code game. Studio đã reset về viewport mặc định.
+
+### 5.3. Lỗi phát sinh / khe hở còn sót sau đợt sửa
+
+#### Nên sửa (9)
+
+| # | Liên quan | Vị trí | Mô tả | Đề xuất sửa |
+|---|---|---|---|---|
+| R1 | S5 (`43e8648`) — **Regression** | `src/server/Services/LeaderboardService.luau:545-554`, `DataService.luau:87-98`, `PvpService.luau:895-902` | Nếu `LeaderboardService.PlayerRemoving` chạy trước `DataService.PlayerRemoving`, nó xoá `written[player]`/`lastFlush[player]` trước khi `beforeRelease` gọi `flush()`, khiến **mọi lần thoát game ghi lại tới 7 bảng** dù không đổi điểm. Ngoài ra nếu `LeaderboardService.beforeRelease` đăng ký trước `PvpService.beforeRelease` và người chơi thoát giữa trận Ranked, `LeaderboardService` flush điểm cũ rồi dọn bảng, sau đó `PvpService` trừ Elo và gọi lại `flush(..., 20)` làm chèn lại khóa `Player` vào `written`/`lastFlush` mà không còn ai dọn (**rò rỉ tham chiếu mạnh `Player`**). | Trong `PlayerRemoving` chỉ xoá `written`/`lastFlush` khi `DataService.get(player) == nil`; tách thứ tự để `LeaderboardService` flush **sau** các `beforeRelease` khác (sau khi `PvpService` chốt Elo). |
+| R2 | B2 (`20c8c53`) — **Còn mở** | `src/server/Services/LeaderboardService.luau:557-575`, `DataService.luau:28-39,100` | Ngoài vấn đề `PlayerRemoving` chạy trước `BindToClose` đã ghi ở `FIX_PLAN.md`, `game:BindToClose` của `LeaderboardService` có thể chạy trước `BindToClose` của `ProfileStore`/`DataService` và thoát ngay khi `writesInFlight == 0` trước khi `beforeShutdown` kịp tạo các lệnh ghi người chơi. | Export `DataService.runShutdown()` (đã idempotent qua `shutdownRan`) và gọi ở đầu `game:BindToClose` của `LeaderboardService` trước vòng chờ `writesInFlight > 0`. |
+| R3 | M5 (`f84df2f`) — **Một phần** | `src/server/Services/LeaderboardService.luau:36,185-190,211-218`, `CoopService.luau:175,224,302` | `ERASE_HOLD_SECONDS = 180` chỉ chặn ghi cặp Co-op trong 3 phút. Nếu bạn chơi ở lại tiếp tục chơi ván Co-op một mình lâu hơn 3 phút rồi đặt khối / Game Over / rời ván, `recordCoop` ghi lại dòng của người đã bị xoá GDPR lên bảng `Coop`. | Giữ `erasedAt[userId] = true` suốt đời server (chỉ gỡ ở `PlayerAdded` nếu người đó vào lại mới), và/hoặc bỏ gọi `recordPair` trong `CoopService` khi chỉ còn 1 người (vì `countedScore` đã chốt). |
+| R4 | M7 (`1d6f85a`) — **Một phần** | `src/server/Services/PurchaseService.luau:191-229`, `Util/Validate.luau:7-21` | `Validate.integer(runId, 0, math.huge)` vẫn cho `math.huge` đi qua (vì `math.huge > math.huge` là `false` và `math.floor(math.huge) == math.huge`), đồng thời không thu hẹp kiểu `runId: unknown` thành `number` trong `--!strict` (lỗi kiểu ở dòng 206, 215, 221). | Đổi thành `local id = Validate.integer(runId, 0, 2 ^ 31)` và dùng `id` ở các dòng sau. |
+| R5 | S12 (`757af95`) — **Một phần** | `src/client/Controllers/MenuController.luau:123-132` | `MenuController.isOpen()` kiểm `CoopController.isPrompting()` nhưng chưa kiểm popup tutorial PVP. Nếu người chơi bấm nhận lời mời Duel giữa ván Solo và popup `"New to PVP?"` mở lên, `GamepadController.isPlaying()` vẫn bật đằng sau popup. | Thêm `or PvpTutorialHooks.isPrompting()` vào `MenuController.isOpen()`. |
+| R6 | B4 (`0687dd3`) — **Một phần** | `src/client/Views/QueueView.luau:240-264` | `ScrollingFrame` của `QueueView` chỉ có `PaddingBottom`, không có lề trái/phải nên viền `UIStroke` 3 px hai bên của các nút rộng 100% bị cắt và thanh cuộn 4 px đè lên mép phải nút. | Thêm `PaddingLeft = 3, PaddingRight = 8` (giống `CoopView.luau:376`) và `Selectable = true` cho `body` để cuộn được bằng tay cầm. |
+| R7 | B5 (`a363998`) — **Một phần** | `src/client/Views/PvpView.luau:1027-1038`, `PvpRunController.luau:246-266` | Khi đối thủ rời trận giao hữu (`setRematch(false, false, ...)`) hoặc người chơi bấm `Play again` bằng tay cầm (`setRematch(true, false, ...)`), nút `playAgainRoot` bị ẩn/tắt trong khi `GuiService.SelectedObject` vẫn trỏ vào nó, làm mất focus tay cầm. | Trong `PvpView.setRematch`, nếu `not (available and enabled)` và `resultGui.Enabled` và đang dùng tay cầm, chuyển `SelectedObject` sang `Clay.face(self.menuRoot)`. |
+| R8 | S10 (`9837bf3`) — **Một phần** | `src/client/Views/PvpView.luau:517-557` | Trên điện thoại ngang màn thấp (~320 px), `vsPill` chiếm 50 px phía trên còn `"Starting…"` chiếm 84 px phía dưới, nhưng `Row` vẫn căn giữa ở `Y = 0.5` nên cạnh dưới `Row` đè lên `"Starting…"` khoảng 9 px. | Đặt `Row.Position = UDim2.new(0.5, 0, 0.5, math.floor((VS_PILL_TOP + 34 - 84) / 2))` (`-17 px`), đưa 2 connection `fitVs` vào `self.connections` và debounce bằng cờ `vsFitQueued`. |
+| R9 | M9 (`cdfef39`) — **Một phần** | `src/client/Controllers/PvpRunController.luau:619-625` | Khi kết thúc bài cuối tutorial PVP đến qua `onState` resync, `showTutorialResult(state.ended)` mở màn kết quả nhưng quên đặt `lesson.done = true` và `notifyTutorial()`, khiến `tutorialSource.finished()` vẫn là `false` (tay cầm và phím `P` vẫn bật). | Trong `onState` khi `state.ended` và `lesson`: đặt `lesson.done = true` và gọi `notifyTutorial()` trước `showTutorialResult`. |
+
+#### Nhỏ (6)
+
+| # | Liên quan | Vị trí | Mô tả & Đề xuất |
+|---|---|---|---|
+| RN1 | S3 (`8300c77`) | `src/server/Services/PvpService.luau:682-712` | `RoomService.setQueued(member, false)` chạy trước `pairLimits:isRated` (có yield); nếu người chơi vào lại hàng chờ hoặc nhận lời mời trong lúc chờ MemoryStore, nhánh `else` xoá nhầm `tickets[member]` mới. Dời `setQueued(false)` xuống ngay trước `RoomService.form`. |
+| RN2 | S2 (`b5d3f6b`) | `src/server/Services/DataService.luau:149-151` | Khi một autosave khác vừa xong nhưng chưa chứa giao dịch mới, `task.wait(10)` ngủ cứng 10 giây kể cả khi lệnh lưu xếp hàng đã xong sau 0,2 giây. Đổi sang vòng lặp 0,2 giây có kiểm `isSaved` và `profile:IsActive()`. |
+| RN3 | B1 (`79a2ede`) | `src/server/Services/CoopService.luau:198-208,556-565` | Nếu `DataService.PlayerRemoving` chạy trước cả `CoopService` và `RoomService`, `dataOf(leaver)` là `nil` nên người rời bị bỏ qua `coopGamesPlayed += 1` (người ở lại và `countedScore` vẫn đúng). Gọi `RoomService.forget(player)` trong `DataService.beforeRelease` (trước flush BXH) sẽ khép kín hoàn toàn. |
+| RN4 | B4 / S13 | `src/client/Views/QueueView.luau`, `PvpView.luau:840-851` | Trên Galaxy A06 ngang sau 20 giây, thanh cuộn 4 px của `QueueView` hơi mảnh nên chưa rõ bên dưới `"You can keep waiting, or:"` còn nút để cuộn; `PvpView.setActive(false)` giữa lúc `edgeArrow` đang nháy 0,4 giây không huỷ `flashing`/`flashToken` nên mũi tên vẫn hiện 0,4 giây sau khi rời trận. |
+| RN5 | S15 (`be4cf65`) | `src/client/Controllers/PvpRunController.luau:410-417,462-473` | Trong tutorial PVP lúc `lesson.swapping == true`, phím `R`/`Y` vẫn gọi `source.rotate` và `tick()` chưa gọi `DragController.cancel()` ngay khi `lesson.swapping` bật. Chặn `rotate` khi `tutorial.swapping or tutorial.done` và gọi `DragController.cancel()` trực tiếp trong `onEnd`/`onTutorialStep`. |
+| RN6 | M12 (`2ccd446`) | `src/client/Views/Hud.luau:571-574` | `Hud.openOverlay` vẫn trượt panel Pause/Game Over bằng `EasingStyle.Back` khi `GuiService.ReducedMotionEnabled == true` (khác `PvpView.showResult`). Đặt thẳng `panel.Position = PANEL_REST` khi `ReducedMotionEnabled` bật. |
