@@ -203,3 +203,10 @@ Làm ngày 2026-12-05, đã chạy thử trong Studio (Rojo sync, một client, 
 - Nghe thật: chưa có asset. Âm lượng từng cue và độ cao của `clear` / `combo` cần chỉnh lại khi có tiếng.
 - Tay cầm, cảm ứng, hai tài khoản thật.
 
+## Asset (2026-12-05)
+
+- 25 SFX tạo bằng ElevenLabs (`eleven_text_to_sound_v3`, prompt ngắn theo phong cách clay dễ thương); 3 bài nhạc bạn tự làm bằng phần mềm khác. Tất cả đã upload và điền vào `Theme.Sounds`, `Theme.Music`.
+- Studio: cả 28 asset tải được, không lỗi quyền. SFX dài 0,5–6 s (`lose` 6 s, `boardClear` và `newBest` 5 s); nhạc dài 86–119 s.
+- `MAX_CUE_SECONDS` tăng từ 6 lên 8 để `lose` không bị cắt đuôi khi tải chậm.
+- Chưa nghe trong ván thật: âm lượng từng cue, độ cao `clear` / `combo`, độ dài `deal` (3 s, phát mỗi bộ khối mới), độ rõ của `partnerPlace` (âm lượng 0.4), chỗ nối vòng lặp của nhạc. Phải kiểm lại trên bản publish.
+

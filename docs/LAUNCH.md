@@ -1,6 +1,6 @@
 # Checklist trước khi public
 
-Lập ngày 2026-11-26 từ tài liệu, config và lịch sử git; cập nhật 2026-12-04 (thêm tutorial Co-op, tutorial PVP và skin khối). Việc đã thử nhưng chưa ghi vào tài liệu vẫn để trống ở đây; tick lại khi xác nhận.
+Lập ngày 2026-11-26 từ tài liệu, config và lịch sử git; cập nhật 2026-12-04 (thêm tutorial Co-op, tutorial PVP và skin khối); 2026-12-05 (điền asset âm thanh và nhạc). Việc đã thử nhưng chưa ghi vào tài liệu vẫn để trống ở đây; tick lại khi xác nhận.
 
 **Thứ tự đề xuất:** A4 → publish bản Private (đã có PVP) → A1, A2, A3 → sửa lỗi → A5 → phần B → public.
 
@@ -28,6 +28,7 @@ Cách làm và điều kiện đạt của từng việc ở bảng trong [QA.md
 - [ ] Nút Invite friends (không chạy trong Studio)
 - [ ] Mạng yếu: khối không bị đặt lại liên tục
 - [ ] F9 → Server log không có dòng đỏ
+- [ ] Âm thanh và nhạc phát trên bản publish, Output không có "failed to load"; nghe lại âm lượng từng cue, độ dài `deal`, độ rõ `partnerPlace`, chỗ nối vòng lặp nhạc ([PHASE8.md](PHASE8.md) mục Asset)
 
 ### A2. Hai tài khoản thật (cả hai đã xong tutorial)
 
@@ -141,7 +142,8 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 ### Nên có, không chặn
 
 - [ ] Badge: 9 badge mốc (`Config.MILESTONES`), ID đang là 0
-- [ ] Âm thanh, nhạc và VFX bổ sung ([PHASE8.md](PHASE8.md)); nếu đã làm thì `Theme.Sounds` không còn id rỗng và mọi asset phát được trên bản publish
+- [x] Âm thanh và nhạc: đủ 25 SFX và 3 bài nhạc trong `Theme.Sounds` / `Theme.Music` (2026-12-05); việc nghe lại nằm ở A1
+- [ ] VFX bổ sung (M36, [PHASE8.md](PHASE8.md))
 - [ ] Kiểm kiểu `--!strict` bằng luau-lsp
 
 ### Sau khi public

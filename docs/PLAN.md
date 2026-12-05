@@ -125,7 +125,7 @@ Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
 - [ ] Rewarded video ad: xem quảng cáo đổi 1 lần hồi sinh hoặc 1 lần xoay.
 - [x] AnalyticsService: theo dõi funnel tutorial, lần xóa hàng đầu tiên, game over, mua hồi sinh. (M12: funnel và số liệu ván; funnel `ReviveOffer`, `RotationOffer`, `DonateOffer` làm cùng M8, M15, M16. Số liệu thật chỉ có trên dashboard sau khi publish.)
 - [x] Dọn dẹp sau publish (M18, đã thử trong Studio trên PC; còn điện thoại dọc, tay cầm, script xóa với API thật): hiệu ứng chờ bộ khối mới, nút xoay đủ cỡ chạm trên điện thoại ngang, xoay khối khi đang kéo, công cụ xóa dữ liệu người chơi theo yêu cầu. Chi tiết: [PHASE3.md](PHASE3.md).
-- [ ] Hoãn lại (theo bạn): badge (chờ tạo ID), SFX và nhạc, Rewarded video ad, GĐ4 Cosmetic (đã làm riêng skin cho khối, xem dưới).
+- [ ] Hoãn lại (theo bạn): badge (chờ tạo ID), Rewarded video ad, GĐ4 Cosmetic (đã làm riêng skin cho khối, xem dưới).
 
 ### Giai đoạn 4: Cosmetic
 Kế hoạch và kết quả: [PHASE4.md](PHASE4.md)
@@ -161,10 +161,10 @@ Kế hoạch chi tiết: [PHASE7.md](PHASE7.md)
 - Code xong M30–M33. Còn lượt thử hai tài khoản, cảm ứng và tay cầm sau khi publish ([LAUNCH.md](LAUNCH.md)).
 
 ### Giai đoạn 8: Âm thanh, nhạc và hiệu ứng
-Kế hoạch chi tiết: [PHASE8.md](PHASE8.md). Asset âm thanh để placeholder, tự tạo sau; nhạc lo-fi dễ thương.
+Kế hoạch chi tiết: [PHASE8.md](PHASE8.md). Nhạc lo-fi dễ thương. Asset điền ngày 2026-12-05: SFX tạo bằng ElevenLabs, nhạc tự làm.
 
-- [x] Hệ thống âm thanh, thanh trượt âm lượng Music/SFX lưu trong profile, nhạc menu, ván thường và PVP. (M34; asset còn là placeholder)
-- [x] SFX cho mọi chế độ chơi và tutorial. (M35; asset còn là placeholder)
+- [x] Hệ thống âm thanh, thanh trượt âm lượng Music/SFX lưu trong profile, nhạc menu, ván thường và PVP. (M34; asset điền 2026-12-05)
+- [x] SFX cho mọi chế độ chơi và tutorial. (M35; asset điền 2026-12-05, còn nghe lại trên bản publish)
 - [ ] VFX bổ sung: lấp lánh khi xóa đường, combo leo thang, dọn sạch bảng, kỷ lục mới, rác PVP. (M36)
 
 ## 5. Rủi ro và cách xử lý
