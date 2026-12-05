@@ -55,15 +55,51 @@ local Config = {
 	-- have claimed. badgeId is 0 until the badge is created in Creator Hub. Never change an id once shipped
 	-- (saved data refers to it); a cosmetic reward per milestone comes with phase 4.
 	MILESTONES = table.freeze({
-		table.freeze({ id = "score1000", kind = "score", threshold = 1000, title = "Block Rookie", badgeId = 0 }),
-		table.freeze({ id = "level5", kind = "level", threshold = 5, title = "Regular", badgeId = 0 }),
-		table.freeze({ id = "score5000", kind = "score", threshold = 5000, title = "Line Clearer", badgeId = 0 }),
-		table.freeze({ id = "level10", kind = "level", threshold = 10, title = "Puzzler", badgeId = 0 }),
-		table.freeze({ id = "score10000", kind = "score", threshold = 10000, title = "Combo Master", badgeId = 0 }),
-		table.freeze({ id = "level20", kind = "level", threshold = 20, title = "Block Smith", badgeId = 0 }),
-		table.freeze({ id = "score25000", kind = "score", threshold = 25000, title = "Grid Legend", badgeId = 0 }),
-		table.freeze({ id = "level30", kind = "level", threshold = 30, title = "Veteran", badgeId = 0 }),
-		table.freeze({ id = "level50", kind = "level", threshold = 50, title = "Block Master", badgeId = 0 }),
+		table.freeze({
+			id = "score1000",
+			kind = "score",
+			threshold = 1000,
+			title = "Block Rookie",
+			badgeId = 988888251047717,
+		}),
+		table.freeze({ id = "level5", kind = "level", threshold = 5, title = "Regular", badgeId = 2505067032507193 }),
+		table.freeze({
+			id = "score5000",
+			kind = "score",
+			threshold = 5000,
+			title = "Line Clearer",
+			badgeId = 128287376423324,
+		}),
+		table.freeze({ id = "level10", kind = "level", threshold = 10, title = "Puzzler", badgeId = 2439387531188758 }),
+		table.freeze({
+			id = "score10000",
+			kind = "score",
+			threshold = 10000,
+			title = "Combo Master",
+			badgeId = 2537523408093907,
+		}),
+		table.freeze({
+			id = "level20",
+			kind = "level",
+			threshold = 20,
+			title = "Block Smith",
+			badgeId = 213685189627920,
+		}),
+		table.freeze({
+			id = "score25000",
+			kind = "score",
+			threshold = 25000,
+			title = "Grid Legend",
+			badgeId = 2683247654250092,
+		}),
+		table.freeze({ id = "level30", kind = "level", threshold = 30, title = "Veteran", badgeId = 571744576613472 }),
+		table.freeze({
+			id = "level50",
+			kind = "level",
+			threshold = 50,
+			title = "Block Master",
+			badgeId = 3512892174805124,
+		}),
 	}),
 
 	GENERATOR = table.freeze({
