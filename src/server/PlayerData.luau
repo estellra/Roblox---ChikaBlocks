@@ -144,7 +144,7 @@ function PlayerData.migrate(data: { [string]: any }): PlayerData
 		MIGRATIONS[version](data)
 		version += 1
 	end
-	data.version = CURRENT_VERSION
+	data.version = version -- data from a newer version (after a rollback) keeps its number
 	return data :: any
 end
 
