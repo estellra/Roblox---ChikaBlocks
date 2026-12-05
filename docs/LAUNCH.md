@@ -107,12 +107,35 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 - [ ] Kéo thả không giật; ngón thứ hai xoay được khối khi đang kéo
 - [ ] Tay cầm (LB/RB, A, B, Y) và bàn phím (mũi tên, Enter, Esc)
 
-### A4. Mới sửa, chưa thử trong Studio
+### A4. Còn phải test tay (sau đợt 1 và 2)
 
-- [x] Nút Ranked bị khoá hiện kèm lý do (đã xác nhận trong Studio: `"Reach level 3 to play ranked."`)
-- [x] Forfeit phải bấm hai lần (đã xác nhận trong Studio: bấm 1 → `"Sure? Tap again"`, bấm 2 → thua và trừ Elo; xem thêm lỗi hẹn giờ nhỏ S14 ở [FINAL_REVIEW.md](FINAL_REVIEW.md))
-- [ ] Hàng nút Ranked, Co-op, Top, Skins trên màn thấp (hiển thị được nhưng chữ `"Ranked"`/`"Co-op"` sát mép nút và nút Settings `⚙` đè lên pill Level ở màn ngang thấp — xem S11 ở [FINAL_REVIEW.md](FINAL_REVIEW.md))
-- [x] Hạng chỉ hiện bằng tên và điểm, không có huy hiệu hay dòng Season (đã xác nhận ở hàng chờ Ranked và tab Rank)
+Đã xác nhận trong Studio: nút Ranked khoá có lý do, Forfeit bấm hai lần, hạng chỉ hiện tên và điểm, và S8–S13 trên Device Simulator (A06 dọc/ngang, iPad Pro 13" ngang). Phần dưới không thử được trong Studio.
+
+**Hai tài khoản thật**
+
+- [ ] B1: đang chơi Co-op, một người thoát hẳn game; người ở lại nhận "takeover", kéo được khối của người rời, ván không kẹt
+- [ ] B2: đang trận Ranked, Creator Hub → Shut Down All Servers; vào lại, Elo cả hai không đổi, không thấy câu "Your data was opened on another server". **B2 còn mở:** trong Studio Elo vẫn bị trừ (xem [FIX_PLAN.md](FIX_PLAN.md) mục 7); test này cho biết server thật có giống Studio không
+- [ ] S1: A đang trong hàng chờ Ranked, B mời A chơi Co-op; A nhận lời thì A rời hàng chờ, không bị ghép Ranked cùng lúc. Mời một người chưa xong tutorial thì báo "not ready"
+- [ ] S12: B mời A Duel, A chưa xong tutorial PVP nên hiện bảng hỏi tutorial; để lời mời hết hạn thì bảng hỏi tự đóng và hiện "That invite is no longer open."
+
+**Điện thoại thật (dọc và ngang), cảm ứng**
+
+- [ ] Menu: hàng Ranked, Co-op, Top, Skins và nút `⚙` không đè pill Level hay logo (S11)
+- [ ] Co-op dọc: nút Duel/Invite xuống dòng hai, tên không mất (S8); chữ tab Leaderboard không tràn (S9)
+- [ ] Màn chờ Ranked, cả sau mốc 20 giây (3 nút); ở ngang phần thân cuộn, X và Esc vẫn huỷ được (B4)
+- [ ] PVP: màn VS và màn kết quả phủ kín, chữ nằm trong vùng an toàn trên iPhone có tai thỏ (S10); cột `IN` hiện đủ (S13)
+- [ ] PVP: chạm nút X của trang Rules mở từ Pause (Studio MCP bấm chuột lệch trong Device Simulator nên chưa thử được, phím đóng thì chạy)
+- [ ] Bảng Pause ở màn ngang: 4 nút xếp 2 cột, bấm dễ (đã xem trong Studio, `f89b54a`)
+- [ ] PVP màn ngang: chạm nút xoay ô 1 không nhấc khối ô 2 (M3, `849d74a`)
+- [ ] Bật "Reduce Motion" trong cài đặt Roblox: khối ở Menu đứng yên, bảng hiện ngay không bật, bàn PVP không trượt khi nhận rác (M12)
+
+**Tay cầm thật**
+
+- [ ] B5: hết trận PVP, nút đầu tiên của màn kết quả được chọn, A bấm được, P không mở Pause
+
+**Server thật, khi đã có người chơi**
+
+- [ ] B3: server mới mở khi BXH đã đông; tên người chơi offline hiện dần trong vài phút, không kẹt ở "Player"
 
 ### A5. Người mới và vận hành
 
@@ -129,12 +152,13 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 - [x] Lỗi đã biết: Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì "Leave run" (`GameController.attachSource`, xem M32 trong [PHASE7.md](PHASE7.md); đã xác nhận trong Studio 2026-12-05)
 - [x] Lỗi đã biết: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay trong ván PVP (đã xác nhận hết đè trên Device Simulator iPhone 17 Pro và Galaxy A06 ngang 2026-12-05; còn chờ xem lại trên máy thật)
 - [x] Review code Co-op và PVP về bảo mật và mất dữ liệu (hoàn tất 2026-12-05, kết quả ở [FINAL_REVIEW.md](FINAL_REVIEW.md))
-- [ ] **Chặn publish (B1):** Sửa race condition `PlayerRemoving` giữa `CoopService` và `RoomService` (`CoopService.luau:556-562`, `init.server.luau:28-35`) có thể làm treo ván Co-op người ở lại và không chốt `countedScore`
-- [ ] **Chặn publish (B2):** Sửa thứ tự `BindToClose` với `ProfileStore` (`DataService.luau:41-46`, `PvpService.luau:933-937`, `LeaderboardService.luau:515-529`) khiến tắt server có kế hoạch làm cả hai người Ranked bị trừ điểm thua, kick sai câu báo và mất flush BXH cuối
-- [ ] **Chặn publish (B3):** Lọc trùng, bỏ ID ≤ 0 và chia lô ≤ 200 cho `LeaderboardService.resolveNames` (`LeaderboardService.luau:213-238`) để không vỡ tên BXH khi bảng đông người
-- [ ] **Chặn publish (B4):** Sửa `QueueView` cứng `520 px` và không cuộn/co (`QueueView.luau:19,232-244`) bị cắt mất nút `X` và nút bấm trên điện thoại dọc/ngang
-- [ ] **Chặn publish (B5):** Thêm `finished` vào `PvpRunController.source` (`PvpRunController.luau:470-499`) và đặt `SelectedObject` trên `PvpView.showResult` để tay cầm/phím `P` không bị kẹt đằng sau màn kết quả PVP
-- [ ] Sửa các lỗi giao diện điện thoại / lối chơi mức Nên sửa (S1–S15 trong [FINAL_REVIEW.md](FINAL_REVIEW.md)): tên người chơi mất trên màn Co-op dọc khi có nút Duel (S8), chữ tab Leaderboard tràn (S9), màn VS PVP tràn (S10), nút Settings đè pill Level/logo trên điện thoại (S11), cột `IN` cắt trên iPad/mất trên điện thoại dọc (S13), `PvpRulesView` đè lên trận (S12), hàng chờ + phòng Co-op chồng nhau (S1), `waitUntilSaved` treo khi DataStore lỗi thoáng qua (S2)
+- [x] **Chặn publish (B1):** Sửa race condition `PlayerRemoving` giữa `CoopService` và `RoomService` (`79a2ede`; còn thử hai tài khoản ở A4)
+- [ ] **Chặn publish (B2):** Tắt server có kế hoạch không được trừ Elo Ranked. Đã sửa kick sai câu và flush BXH cuối (`20c8c53`). **Còn mở:** trong Studio `PlayerRemoving` chạy trước `BindToClose`, nên `PvpService` tính trận là "left" (thua) trước khi có tín hiệu tắt server. Chưa biết server thật có cùng thứ tự không
+- [x] **Chặn publish (B3):** Lọc trùng, bỏ ID ≤ 0, hỏi tối đa 100 tên mỗi lần làm mới (`441912e`)
+- [x] **Chặn publish (B4):** `QueueView` co theo bề ngang, phần thân cuộn được khi màn thấp (`0687dd3`; đã xem trên Galaxy A06 dọc và ngang)
+- [x] **Chặn publish (B5):** Tay cầm và phím `P` không còn kẹt sau màn kết quả PVP (`a363998`; đã xác nhận `context=false` trong Studio)
+- [x] **S5:** Ghi điểm BXH lần cuối khi rời game qua `DataService.beforeRelease` (`43e8648`)
+- [x] Sửa các lỗi mức Nên sửa S1–S15 trong [FINAL_REVIEW.md](FINAL_REVIEW.md) (đợt 2, `722b561`…`9837bf3`); phần chưa xem trên máy nằm ở A4
 - [ ] Creator Hub: bảng câu hỏi độ tuổi
 - [ ] Creator Hub: Developer Product *On Sale*, đúng giá (hồi sinh, gói xoay, donate)
 - [ ] Creator Hub: server 12–16 người

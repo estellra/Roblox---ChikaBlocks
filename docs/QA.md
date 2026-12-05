@@ -14,7 +14,7 @@ Mình không publish thay được: việc này chạy trong Studio bằng tài 
    - *Monetization:* kiểm tra ba product đang ở trạng thái *On Sale* và giá 10 / 15 / 25 R$.
    - *Security:* không cần bật gì thêm trên bản đã publish (DataStore thật chạy mặc định). Trong Studio game vẫn dùng store `PlayerData_Dev` riêng, nên dữ liệu thử không lẫn vào dữ liệu thật.
 4. **Hình ảnh cho trang game:** tên *ChikaBlocks*, icon và thumbnail làm từ asset của mình (`assets/`), **không dùng nhân vật hoặc hình của bên thứ ba** (trang Moodboard của Figma chỉ để tham khảo).
-5. **Badge:** chín badge của hệ thống mốc (M13) vẫn chưa có ID (`badgeId = 0`). Game chạy bình thường, chỉ chưa trao huy hiệu thật. Tạo badge rồi gửi ID để mình điền vào `Config.MILESTONES`.
+5. **Badge:** chín badge của hệ thống mốc (M13) đã được tạo và điền ID vào `Config.MILESTONES` (2026-12-05).
 
 ## 2. Kiểm tra trước khi mời người thử
 
