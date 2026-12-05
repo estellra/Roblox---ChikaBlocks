@@ -314,7 +314,12 @@ function SettingsView.new(
 	end))
 	track(UserInputService.InputEnded:Connect(function(input: InputObject)
 		local drag = self.dragging
-		if drag and (input == drag.input or input.UserInputType == drag.input.UserInputType) then
+		-- A touch drag ends with its own finger (lifting a second one mustn't end it); a mouse drag with the button.
+		local ends = drag
+			and if drag.input.UserInputType == Enum.UserInputType.Touch
+				then input == drag.input
+				else input.UserInputType == drag.input.UserInputType
+		if drag and ends then
 			self.dragging = nil
 			self:commit(drag.slider)
 		end

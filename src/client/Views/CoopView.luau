@@ -471,14 +471,23 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	table.insert(self.connections, Clay.face(leaveRoot).Activated:Connect(callbacks.onLeave))
 	table.insert(self.connections, Clay.face(friendsRoot).Activated:Connect(callbacks.onInviteFriends))
 	table.insert(self.connections, Clay.face(tutorialRoot).Activated:Connect(callbacks.onTutorial))
-	-- The card follows what it holds, and the screen it has to fit on.
+	-- The card follows what it holds, and the screen it has to fit on. Fitting resizes the card, which these signals
+	-- report again: deferred, once per frame at most, it settles instead of running inside its own signal.
+	local fitQueued = false
+	local function queueFit()
+		if not fitQueued then
+			fitQueued = true
+			task.defer(function()
+				fitQueued = false
+				self:fitCard()
+			end)
+		end
+	end
 	table.insert(
 		self.connections,
 		(content:FindFirstChildOfClass("UIListLayout") :: UIListLayout)
 			:GetPropertyChangedSignal("AbsoluteContentSize")
-			:Connect(function()
-				self:fitCard()
-			end)
+			:Connect(queueFit)
 	)
 	table.insert(
 		self.connections,
@@ -486,17 +495,12 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 			if (gui.AbsoluteSize.X * 0.94 < NARROW_CARD) ~= self.narrow then
 				self:render() -- the rows' buttons move under the names, or back beside them (render fits the card)
 			else
-				self:fitCard()
+				queueFit()
 			end
 		end)
 	)
 	-- The list's window is only known once the card is laid out; measuring it settles the card in one more step.
-	table.insert(
-		self.connections,
-		content:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(function()
-			self:fitCard()
-		end)
-	)
+	table.insert(self.connections, content:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(queueFit))
 
 	backdrop.Parent = playerGui
 	gui.Parent = playerGui
