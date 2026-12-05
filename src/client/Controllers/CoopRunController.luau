@@ -651,7 +651,8 @@ local function onRewards(runId: number, earned: GameController.RunRewards)
 	end
 	rewards = earned
 	local views = GameController.getViews()
-	if views and views.hud:isGameOverOpen() then
+	-- A run that earned nothing (the tutorial played again) shows no "+0 EXP" bar, however late this comes.
+	if views and views.hud:isGameOverOpen() and (earned.expGained > 0 or #earned.titles > 0) then
 		views.hud:showRewards(earned)
 	end
 end

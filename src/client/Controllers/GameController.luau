@@ -629,6 +629,7 @@ function GameController.requestMenu()
 	if source then
 		source.leave() -- leaves the room and detaches
 	end
+	startToken += 1 -- a StartGame retry still waiting must not start a run behind the menu
 	hideGameOver()
 	notify(menuRequestedListeners)
 end
