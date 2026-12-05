@@ -55,6 +55,9 @@ export type CoopPromptView = typeof(setmetatable(
 	CoopPromptView
 ))
 
+-- The Co-op and PVP tutorials each have a popup; one is open at a time (see open).
+local shown: CoopPromptView? = nil
+
 local function line(name: string, order: number, value: string, font: Font, size: number, color: Color3): TextLabel
 	return create("TextLabel", {
 		Name = name,
@@ -259,6 +262,11 @@ function CoopPromptView.new(playerGui: PlayerGui): CoopPromptView
 end
 
 function CoopPromptView.open(self: CoopPromptView, request: Request)
+	local other = shown
+	if other and other ~= self and other:isOpen() then
+		other:press("close") -- the newer question replaces it, as if the player had closed it
+	end
+	shown = self
 	self.request = request
 	self.title.Text = request.title or DEFAULT_TITLE
 	self.body.Text = request.body or DEFAULT_BODY
