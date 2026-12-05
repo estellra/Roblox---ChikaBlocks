@@ -495,6 +495,10 @@ local source: GameController.Source = {
 			Net.PvpForfeit:FireServer(run.matchId)
 		end
 	end,
+	-- The match is over and its result panel has the keys (the board's controls and Pause stand down).
+	finished = function(): boolean
+		return sync ~= nil and sync.ended ~= nil
+	end,
 	slotCount = Config.PIECES_PER_SET,
 }
 

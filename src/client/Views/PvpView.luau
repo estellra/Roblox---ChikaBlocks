@@ -9,8 +9,10 @@
 --   * "Stuck! Board cleared" over the board and the tray locked with a countdown ring (12-match-stuck-locked)
 --   * the result panel (10-result-friendly-loss, 11-result-ranked-win)
 -- The opponent's card is OpponentBoardView; the clock is in the HUD bar. This only draws what PvpRunController tells it.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
@@ -955,6 +957,9 @@ function PvpView.showResult(self: PvpView, result: Result)
 	self.resultPanel.Position = UDim2.fromScale(0.5, 0.56)
 	local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	TweenService:Create(self.resultPanel, slide, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = Clay.face(if result.canPlayAgain then self.playAgainRoot else self.menuRoot)
+	end
 end
 
 --- What Play again does now: enabled or waiting, the line under it ("Mia wants a rematch"), or gone (the opponent left).
@@ -967,6 +972,10 @@ end
 
 function PvpView.hideResult(self: PvpView)
 	self.resultGui.Enabled = false
+	local selected = GuiService.SelectedObject
+	if selected and selected:IsDescendantOf(self.resultGui) then
+		GuiService.SelectedObject = nil
+	end
 end
 
 function PvpView.isResultOpen(self: PvpView): boolean
