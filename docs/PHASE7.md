@@ -328,7 +328,7 @@ Làm ngày 2026-12-01. Server và client của tutorial Co-op; đã chạy thử
 ### Ghi nhận
 
 - Bài 5 kẹt khá thường với người chơi máy: bot chỉ nhắm xóa hàng bị dọn bảng khoảng 0,7 lần mỗi ván (gần nửa số ván có ít nhất một lần), mỗi ván khoảng 40 nước. Tăng mercy lên không đổi đáng kể nên giữ x4. Cần xem người thật.
-- **Lỗi có sẵn, chưa sửa:** Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì chỉ "Leave run" kèm dòng "The board keeps going…": `GameController.attachSource` gọi `setMatchPause(false)` sau `setPartner` (từ phần PVP). Tutorial Co-op tự ghi đè nên không bị.
+- **Lỗi có sẵn, đã sửa sau:** Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì chỉ "Leave run" kèm dòng "The board keeps going…": `GameController.attachSource` gọi `setMatchPause(false)` sau `setPartner` (từ phần PVP). Tutorial Co-op tự ghi đè nên không bị. Nay `attachSource` đặt lại panel của PVP trước, rồi `setPartner`, rồi mới `setMatchPause(true)` nếu là ván PVP.
 - Một lần thấy cảnh báo "Maximum event re-entrancy depth exceeded … Hud" quanh panel hoàn tất trên iPhone dọc; chạy lại hai lần không thấy nữa.
 - Galaxy A06 ngang: ô khay trong tutorial 47 px nên hai khối của Blocky rất nhỏ.
 - Dữ liệu `PlayerData_Dev` của tài khoản thử được thêm EXP từ các lần thử, `coopTutorialDone` và `coopTutorialRewarded` đang là `true`; muốn thử lại popup và quà thì dùng `coopflags`.
@@ -350,7 +350,7 @@ Thay cho các mô tả 9 bài ở trên (đã duyệt sau khi xem thử):
 - Bong bóng của tutorial này cao theo chữ (`TutorialView.grows`); khi có nút thì trùm xuống khay (đang khóa). Bài kẹt qua ngay khi bị kẹt. Funnel `TutorialPvp` còn 6 bài + `Completed`.
 - Sửa bàn tay và ô đích bị nháy (gợi ý bị vẽ lại mỗi 0,25 giây).
 - `lune run tests/run.luau`: **516 pass, 0 fail**. Studio màn máy tính: đi qua bài 1–5, thẻ Start, vào ván thử (Next ở bài 1 bấm bằng chuột, còn lại qua lệnh debug).
-- Device Simulator (A06 dọc và ngang, iPhone 17 Pro dọc và ngang, đi qua bằng lệnh debug) tìm và sửa 3 lỗi: vòng khóa khay đè nút Next (ẩn khi đang hiện thẻ qua bài); điện thoại ngang màn thấp (< 400) dùng bố cục như ván PVP, bong bóng đè lên thẻ Blocky, cột IN co theo thẻ, chữ "No clock" không còn bị cắt; bong bóng bị dàn lại liên tục (ghi cỡ khung một lần mỗi lượt). Còn lại: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay (cả ván PVP thật).
+- Device Simulator (A06 dọc và ngang, iPhone 17 Pro dọc và ngang, đi qua bằng lệnh debug) tìm và sửa 3 lỗi: vòng khóa khay đè nút Next (ẩn khi đang hiện thẻ qua bài); điện thoại ngang màn thấp (< 400) dùng bố cục như ván PVP, bong bóng đè lên thẻ Blocky, cột IN co theo thẻ, chữ "No clock" không còn bị cắt; bong bóng bị dàn lại liên tục (ghi cỡ khung một lần mỗi lượt). Còn lại: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay (cả ván PVP thật). **Đã sửa sau:** vùng chạm của nút xoay (ít nhất 44 px, tâm ở góc dưới ô) lòi xuống dưới ô; ở bố cục ván PVP trên màn thấp (`raised` trong `Gui`), ô khay nay nằm sát mép trên của khay và cao tối đa bằng khay trừ 22 px, nên nút không chạm dòng chữ. Chưa xem lại trên Device Simulator / máy thật.
 - Sau đó đổi theo mockup đã duyệt cho điện thoại ngang (cả **ván PVP thường** lẫn tutorial, cùng bố cục `match`): thanh HUD lên vùng trống bên phải thanh trên của Roblox, thẻ đối thủ tách thành thanh tên + thẻ bàn lớn hơn (127 px thay cho khoảng 78 px). Bong bóng tutorial chỉ che thẻ bàn. Máy tính không đổi.
 - **Chưa xem** tablet, tay cầm, phím Enter, máy thật.
 

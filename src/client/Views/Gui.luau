@@ -253,6 +253,9 @@ function Gui.create(playerGui: PlayerGui): Gui
 		local raised = mode == "Landscape" and short and (variant == "match" or variant == "matchTutorial")
 		-- Bottom-aligned, a column holding more than its height pushes its first child (the bar) out above it.
 		sideLayout.VerticalAlignment = if raised then Enum.VerticalAlignment.Bottom else Enum.VerticalAlignment.Center
+		-- There the slots are small and each Rotate touch area (at least 44 px, centred on the slot's bottom corner)
+		-- hangs below its slot: keep the slots at the top of the tray, with room under them, clear of the hint line.
+		trayLayout.VerticalAlignment = if raised then Enum.VerticalAlignment.Top else Enum.VerticalAlignment.Center
 		opponentArea:SetAttribute("Split", raised)
 		if mode == "Portrait" then
 			local tutorial = variant == "tutorial" or variant == "matchTutorial"
@@ -287,7 +290,9 @@ function Gui.create(playerGui: PlayerGui): Gui
 			trayArea.Parent, trayArea.LayoutOrder, trayArea.Size = sideColumn, 3, LANDSCAPE_MATCH.tray
 			hint.Parent, hint.LayoutOrder, hint.Size = sideColumn, 4, LANDSCAPE_MATCH.hint
 			trayLayout.FillDirection = Enum.FillDirection.Horizontal
-			slotSize = LANDSCAPE_MATCH.slot
+			slotSize = if raised
+				then UDim2.new(LANDSCAPE_MATCH.slot.X.Scale, 0, 1, -Theme.MinTouchTarget.Y / 2)
+				else LANDSCAPE_MATCH.slot
 		elseif variant == "matchTutorial" then
 			rootLayout.FillDirection = Enum.FillDirection.Horizontal
 			boardArea.LayoutOrder, boardArea.Size = 1, LANDSCAPE.board

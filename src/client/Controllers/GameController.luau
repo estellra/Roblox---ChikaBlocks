@@ -857,8 +857,12 @@ function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
 	if views then
 		views.hud:setTutorialPause(false)
 		views.tray:configure(tray)
+		-- Reset a match's pause panel first: setPartner sets up the Co-op one, which setMatchPause(false) would undo.
+		views.hud:setMatchPause(false)
 		views.hud:setPartner(if tray then tray.partnerName else nil)
-		views.hud:setMatchPause(newSource.isMatch == true)
+		if newSource.isMatch then
+			views.hud:setMatchPause(true)
+		end
 		if newSource.isTutorial then
 			views.hud:setCoopTutorialPause(newSource.isMatch == true) -- the PVP tutorial keeps Rules
 		end

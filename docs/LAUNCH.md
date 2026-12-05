@@ -126,8 +126,8 @@ PVP chưa có mockup điện thoại và chưa được thử cảm ứng hay m�
 ### Nên coi là bắt buộc
 
 - [ ] Sửa các lỗi tìm được ở phần A, nhất là giao diện điện thoại
-- [ ] Lỗi đã biết: Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì "Leave run" (`GameController.attachSource`, xem M32 trong [PHASE7.md](PHASE7.md))
-- [ ] Lỗi đã biết: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay trong ván PVP
+- [x] Lỗi đã biết: Pause của ván Co-op thường hiện "Play again" và "Menu" thay vì "Leave run" (`GameController.attachSource`, xem M32 trong [PHASE7.md](PHASE7.md))
+- [x] Lỗi đã biết: trên điện thoại ngang, dòng "Rotate: 1 free" đè nhẹ lên nút xoay trong ván PVP (đã sửa, còn chờ xem lại trên máy thật)
 - [ ] Review code Co-op và PVP về bảo mật và mất dữ liệu (tài liệu mới ghi đợt review cho bản publish đầu, M11)
 - [ ] Creator Hub: bảng câu hỏi độ tuổi
 - [ ] Creator Hub: Developer Product *On Sale*, đúng giá (hồi sinh, gói xoay, donate)
