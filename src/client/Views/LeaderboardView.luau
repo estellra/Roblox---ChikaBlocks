@@ -118,7 +118,7 @@ local function text(
 end
 
 local function tabButton(name: string, label: string, order: number): Frame
-	return Clay.button({
+	local root = Clay.button({
 		name = name,
 		text = label,
 		style = "secondary",
@@ -126,6 +126,11 @@ local function tabButton(name: string, label: string, order: number): Frame
 		size = UDim2.new(0.5, -4, 0, TAB_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
+	-- Shrinks to fit a narrow tab (as MenuView's buttons do) instead of spilling past it.
+	local face = Clay.face(root)
+	face.TextScaled = true
+	create("UITextSizeConstraint", { MaxTextSize = Theme.TextSize.Label, MinTextSize = 11, Parent = face })
+	return root
 end
 
 -- The color of the medal behind a rank: gold, silver, bronze, or nothing.
