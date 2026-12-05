@@ -16,6 +16,9 @@ local BUTTON_HEIGHT = 52 + Theme.Spacing.ButtonLip -- the face is above the mini
 local ROW_HEIGHT = BUTTON_HEIGHT + 20
 local BUTTON_WIDTH = 140
 local PAIR_BUTTON_WIDTH = 100 -- each of Duel and Invite, side by side
+local NARROW_CARD = 420 -- below this card width Duel and Invite go under the name, which would have no room beside them
+local NAME_LINE = 24
+local STACKED_ROW_HEIGHT = NAME_LINE + 6 + BUTTON_HEIGHT + 20
 local CLOSE_SIZE = 44
 local HEADER_HEIGHT = 44
 local BODY_PADDING = 12 -- above and below what the card holds
@@ -62,6 +65,10 @@ type Callbacks = {
 
 type Row = {
 	frame: Frame,
+	layout: UIListLayout,
+	who: Frame, -- the name and level
+	whoFlex: UIFlexItem,
+	buttons: Frame,
 	name: TextLabel,
 	level: TextLabel,
 	button: Frame,
@@ -93,6 +100,7 @@ export type CoopView = typeof(setmetatable(
 		tutorialButton: Frame,
 		closeButton: TextButton,
 		pop: UIScale,
+		narrow: boolean, -- the rows were last drawn for a narrow card
 		state: State,
 		callbacks: Callbacks,
 		keyConnection: RBXScriptConnection?,
@@ -166,6 +174,28 @@ local function newRow(index: number): Row
 		textSize = Theme.TextSize.Label,
 	})
 	duelButton.Visible = false
+	local function line(): UIListLayout
+		return create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 12),
+		})
+	end
+	local who = create("Frame", {
+		Name = "Who",
+		LayoutOrder = 1,
+		Size = UDim2.fromScale(0, 1),
+		BackgroundTransparency = 1,
+	}, { line(), name, level })
+	local buttons = create("Frame", {
+		Name = "Buttons",
+		LayoutOrder = 2,
+		Size = UDim2.fromOffset(0, BUTTON_HEIGHT),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+	}, { line(), duelButton, button })
+	local layout = line()
 	-- A white card with a thin edge, like the mockups' rows.
 	local frame = create("Frame", {
 		Name = `Person{index}`,
@@ -178,21 +208,19 @@ local function newRow(index: number): Row
 		create("UICorner", { CornerRadius = Theme.Radius.Button }),
 		create("UIStroke", { Color = colors.RowBorder, Thickness = 2 }),
 		create("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 10) }),
-		create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 12),
-		}),
-		name,
-		level,
-		duelButton,
-		button,
+		layout,
+		who,
+		buttons,
 	})
-	-- The name takes whatever width the level and button leave.
+	-- The name takes whatever width the level and buttons leave.
 	create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = name })
+	local whoFlex = create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = who })
 	return {
 		frame = frame,
+		layout = layout,
+		who = who,
+		whoFlex = whoFlex,
+		buttons = buttons,
 		name = name,
 		level = level,
 		button = button,
@@ -422,6 +450,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		tutorialButton = tutorialRoot,
 		closeButton = closeButton,
 		pop = pop,
+		narrow = false,
 		state = {
 			people = {},
 			inRoom = false,
@@ -454,7 +483,11 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	table.insert(
 		self.connections,
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			self:fitCard()
+			if (gui.AbsoluteSize.X * 0.94 < NARROW_CARD) ~= self.narrow then
+				self:render() -- the rows' buttons move under the names, or back beside them (render fits the card)
+			else
+				self:fitCard()
+			end
 		end)
 	)
 	-- The list's window is only known once the card is laid out; measuring it settles the card in one more step.
@@ -524,12 +557,25 @@ end
 
 -- What a person's button says and whether it can be pressed, given who the player is already inviting. A button
 -- that can't be pressed is pale, whatever the reason.
-local function setAction(row: Row, person: Person, state: State)
+local function setAction(row: Row, person: Person, state: State, narrow: boolean)
 	-- Duel shows beside Invite only while the person can be invited; any other state is one button.
 	local free = person.busy == nil and state.invitingUserId ~= person.userId
 	local pair = state.canDuel and free
 	row.duelButton.Visible = pair
-	row.button.Size = UDim2.fromOffset(if pair then PAIR_BUTTON_WIDTH else BUTTON_WIDTH, BUTTON_HEIGHT)
+	-- On a narrow card the pair takes a line of its own under the name, each button half of it.
+	local stacked = pair and narrow
+	local half = UDim2.new(0.5, -6, 0, BUTTON_HEIGHT)
+	row.frame.Size = UDim2.new(1, 0, 0, if stacked then STACKED_ROW_HEIGHT else ROW_HEIGHT)
+	row.layout.FillDirection = if stacked then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
+	row.layout.Padding = UDim.new(0, if stacked then 6 else 12)
+	row.whoFlex.FlexMode = if stacked then Enum.UIFlexMode.None else Enum.UIFlexMode.Fill
+	row.who.Size = if stacked then UDim2.new(1, 0, 0, NAME_LINE) else UDim2.fromScale(0, 1)
+	row.buttons.AutomaticSize = if stacked then Enum.AutomaticSize.None else Enum.AutomaticSize.X
+	row.buttons.Size = if stacked then UDim2.new(1, 0, 0, BUTTON_HEIGHT) else UDim2.fromOffset(0, BUTTON_HEIGHT)
+	row.duelButton.Size = if stacked then half else UDim2.fromOffset(PAIR_BUTTON_WIDTH, BUTTON_HEIGHT)
+	row.button.Size = if stacked
+		then half
+		else UDim2.fromOffset(if pair then PAIR_BUTTON_WIDTH else BUTTON_WIDTH, BUTTON_HEIGHT)
 	if pair then
 		Clay.setEnabled(row.duelButton, not (state.inRoom or state.myBusy ~= nil or state.invitingUserId ~= nil))
 	end
@@ -585,13 +631,15 @@ function CoopView.render(self: CoopView)
 	self.status.Text = if waitingFor then `Waiting for {waitingFor} to answer…` else state.status or ""
 	self.status.Visible = self.status.Text ~= ""
 
+	local narrow = self.gui.AbsoluteSize.X * 0.94 < NARROW_CARD -- the card's width, before the opening pop
+	self.narrow = narrow
 	for index, person in state.people do
 		local row = rowAt(self, index)
 		row.userId = person.userId
 		row.name.Text = person.name
 		row.level.Text = if person.level then `Lv {person.level}` else ""
 		row.frame.Visible = true
-		setAction(row, person, state)
+		setAction(row, person, state, narrow)
 	end
 	for index = #state.people + 1, #self.rows do
 		self.rows[index].frame.Visible = false
