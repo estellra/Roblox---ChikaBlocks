@@ -167,5 +167,12 @@ return function(t: TestKit.TestKit)
 			local changes = Leaderboards.changes({ Highscore_all = 100, Level_all = 300, Level_week = 5 }, written)
 			t.expect(changes).toEqual({ Level_all = 300, Level_week = 5 })
 		end)
+
+		t.it("asks for each unknown real user id once, up to the limit", function()
+			local ids = { 7, 3, 7, 0, -1, 5, 3, 2.5, 9, 11 }
+			t.expect(Leaderboards.namesToFetch(ids, { [5] = "Known" }, 100)).toEqual({ 7, 3, 9, 11 })
+			t.expect(Leaderboards.namesToFetch(ids, {}, 2)).toEqual({ 7, 3 })
+			t.expect(Leaderboards.namesToFetch({}, {}, 100)).toEqual({})
+		end)
 	end)
 end

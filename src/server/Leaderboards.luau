@@ -167,4 +167,21 @@ function Leaderboards.changes(values: { [string]: number }, written: { [string]:
 	return changes
 end
 
+-- The user ids worth asking Roblox for names: each one once, real ids only, none already `known`, at most `limit`
+-- (UserService answers 250 ids a minute; the rest wait for the next refresh), in the order given.
+function Leaderboards.namesToFetch(userIds: { number }, known: { [number]: any }, limit: number): { number }
+	local fetch: { number } = {}
+	local seen: { [number]: boolean } = {}
+	for _, userId in userIds do
+		if #fetch >= limit then
+			break
+		end
+		if userId > 0 and userId % 1 == 0 and not known[userId] and not seen[userId] then
+			seen[userId] = true
+			table.insert(fetch, userId)
+		end
+	end
+	return fetch
+end
+
 return Leaderboards

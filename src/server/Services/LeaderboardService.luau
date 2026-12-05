@@ -30,6 +30,7 @@ local PVP_ON = Config.PVP.ENABLED or IS_STUDIO
 local SEASONS = Config.PVP.SEASONS_ENABLED
 local REFRESH_SECONDS = 60
 local REFRESH_SOON_SECONDS = 3 -- how long refreshSoon() waits, for a write to show up in the sorted read
+local NAMES_PER_REFRESH = 100 -- names asked of UserService per refresh (it answers 250 ids a minute)
 local SHUTDOWN_WAIT_SECONDS = 20 -- how long a closing server waits for leaderboard writes (the limit is 30)
 local PAIR_WRITE_GAP_SECONDS = 20 -- a pair's row is written at most this often after a run or a leave
 
@@ -211,17 +212,15 @@ local function flushPairs()
 end
 
 local function resolveNames(userIds: { number })
-	local missing = {}
 	for _, userId in userIds do
 		if not names[userId] then
 			local player = Players:GetPlayerByUserId(userId)
 			if player then
 				names[userId] = player.DisplayName
-			else
-				table.insert(missing, userId)
 			end
 		end
 	end
+	local missing = Leaderboards.namesToFetch(userIds, names, NAMES_PER_REFRESH)
 	if #missing == 0 then
 		return
 	end
