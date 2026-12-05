@@ -582,12 +582,10 @@ end
 local function onRoomFormed(room: Rooms.Room, inviteId: number?)
 	for _, member in room.players do
 		endTutorial(member) -- a room (Co-op or PVP) replaces the PVP tutorial
+		leaveQueue(member) -- and the queue: nobody waits for a match from inside a room
 	end
 	if room.mode ~= "pvp" then
 		return
-	end
-	for _, member in room.players do
-		leaveQueue(member)
 	end
 	local kind = "friendly"
 	if inviteId == nil then

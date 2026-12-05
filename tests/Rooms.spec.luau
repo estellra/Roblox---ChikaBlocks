@@ -167,6 +167,34 @@ return function(t: TestKit.TestKit)
 			t.expect(lines(h.events)).toEqual({ "A hears B:expired", "B hears A:expired" })
 		end)
 
+		t.it("ends an invitation as busy when either side can no longer play by the time it is accepted", function()
+			local h = harness({ "A", "B" })
+			local id = send(h, "A", "B")
+			h.ready.A = false -- A queued for ranked after inviting
+			table.clear(h.events)
+			t.expect(h.rooms:reply("B", id, true)).toEqual({ kind = "refused", reason = "inviterNotReady" })
+			t.expect(lines(h.events)).toEqual({ "A hears B:busy", "B hears A:cancelled" })
+			t.expect(h.rooms:roomOf("B")).toBe(nil)
+			t.expect(h.rooms:outgoingOf("A")).toBe(nil)
+
+			h.ready.A = true
+			id = send(h, "A", "B")
+			h.ready.B = false
+			t.expect(h.rooms:reply("B", id, true)).toEqual({ kind = "refused", reason = "targetNotReady" })
+			t.expect(h.rooms:roomOf("A")).toBe(nil)
+		end)
+
+		t.it("refuses a crossing invitation when the one who sent the first can no longer play", function()
+			local h = harness({ "A", "B" })
+			send(h, "B", "A")
+			h.ready.B = false
+			table.clear(h.events)
+			t.expect(h.rooms:invite("A", "B")).toEqual({ kind = "refused", reason = "targetNotReady" })
+			t.expect(lines(h.events)).toEqual({ "B hears A:busy", "A hears B:cancelled" })
+			t.expect(h.rooms:roomOf("A")).toBe(nil)
+			t.expect(h.rooms:footprint()).toBe(0)
+		end)
+
 		t.describe("pvp", function()
 			t.it("makes a pvp room from a pvp invitation, telling the invitee the mode", function()
 				local h = harness({ "A", "B" })
