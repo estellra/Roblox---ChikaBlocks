@@ -25,6 +25,8 @@
 -- <n> lesson jumps to lesson n; pvp nil nil tutorialend ends its match lesson now.
 -- pvpflags [userId] <pvp.games> <"000".."111"> sets the ranked games played and the PVP tutorial flags (done, rewarded,
 -- hints off), to try the popup, the reward and the in-match tips again; it answers with what they were, to put back.
+-- xserver [userId] nil "<args>" drives the shared queue (MatchmakingService.debug): "state", "queue", "fake <userId>",
+-- "cancel", "match <userId> ...", "read".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -34,6 +36,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require("./DataService")
 local GameService = require("./GameService")
 local LeaderboardService = require("./LeaderboardService")
+local MatchmakingService = require("./MatchmakingService")
 local PurchaseService = require("./PurchaseService")
 local PvpService = require("./PvpService")
 local Progression = require(ReplicatedStorage.Shared.Progression)
@@ -218,6 +221,8 @@ function DebugService.start(_self: any)
 			return PvpService.bot(player, extra or "start", value)
 		elseif command == "pvp" then
 			return PvpService.debug(player, extra, value)
+		elseif command == "xserver" then
+			return MatchmakingService.debug(player, extra)
 		elseif command == "fakepurchase" then
 			local productId = value or Config.REVIVE_PRODUCTS[1]
 			debugReceipts += 1

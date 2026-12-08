@@ -39,6 +39,14 @@ return function(t: TestKit.TestKit)
 			t.expect(pvp.GENERATOR.MERCY_SMALL_MULTIPLIER).toBe(1)
 		end)
 
+		t.it("renews shared queue entries and the lock well before they expire", function()
+			local mm = Config.MATCHMAKING
+			t.expect(mm.HEARTBEAT_SECONDS * 3 <= mm.ENTRY_TTL).toBe(true) -- two missed heartbeats don't drop a player
+			t.expect(mm.PASS_SECONDS * 2 <= mm.LOCK_TTL).toBe(true)
+			t.expect(mm.HEARTBEAT_SECONDS * 2 <= mm.CLAIM_TTL).toBe(true) -- the claim is seen before it expires
+			t.expect(mm.PASS_SECONDS <= mm.CANCEL_TTL).toBe(true)
+		end)
+
 		t.it("is frozen", function()
 			t.expect(table.isfrozen(Config)).toBe(true)
 		end)

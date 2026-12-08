@@ -16,9 +16,9 @@
 | Việc cần làm | Dùng | Ghi chú |
 |---|---|---|
 | Hàng chờ chung mọi server | `MemoryStoreSortedMap` `MM_<mode>` | Không dùng `MemoryStoreQueue`: queue chỉ lấy ra theo thứ tự FIFO, không chọn được người theo cửa sổ điểm. Sorted map cho đọc cả hàng (`GetRangeAsync`) và giành từng mục nguyên tử (`UpdateAsync`). |
-| Chỉ một server ghép cho mỗi mode | `MemoryStoreHashMap` `MM_Lock`, khóa giành bằng `UpdateAsync`, hết hạn 10 giây | Lý do ở mục [Vì sao một server ghép](#vì-sao-một-server-ghép). |
+| Chỉ một server ghép cho mỗi mode | `MemoryStoreSortedMap` `MM_Lock`, khóa giành bằng `UpdateAsync`, hết hạn 10 giây | Lý do ở mục [Vì sao một server ghép](#vì-sao-một-server-ghép). |
 | Server riêng cho trận | `TeleportService:ReserveServerAsync(placeId)` rồi `TeleportAsync` với `ReservedServerAccessCode` | Mỗi người được teleport từ server của chính họ, nên cần mã trước. `ShouldReserveServer` chỉ dùng được khi mọi người ở cùng một server. |
-| Thông tin trận | `MemoryStoreHashMap` `MM_Match`, khóa là `PrivateServerId` | **Không tin `TeleportData`**: client sửa được. |
+| Thông tin trận | `MemoryStoreSortedMap` `MM_Match`, khóa là `PrivateServerId` | **Không tin `TeleportData`**: client sửa được. |
 | Thử lại teleport | `TeleportInitFailed` + retry (theo mẫu của skill) | |
 | Màn chờ khi chuyển server | `TeleportService:SetTeleportGui` + màn tải trong `ReplicatedFirst` | |
 | Dữ liệu người chơi khi đổi server | ProfileStore (đã có, có khóa phiên) | Server mới chờ server cũ nhả khóa. Không cần viết thêm. |
@@ -139,11 +139,19 @@ export type Mode = {
 
 ### Tiến độ
 
-- **M37 xong (2026-12-08), chưa commit:**
+- **M37 xong (2026-12-08), commit `bbd7c36`:**
   - `src/server/Matchmaking/GlobalQueue.luau`: `publish`, `heartbeat`, `cancel` (hủy chuyển mục sang `cancelled`, không xóa, nên một lượt ghép đã đọc mục đó sẽ giành hụt), `lead`, `pass`, `record`. Store chỉ có ba hàm `update`/`get`/`list`; M38 nối chúng với MemoryStore.
   - `src/server/Matchmaking/MatchServer.luau`: `role`, `admits`, `arrive`, `leave`, `present`, `check`.
   - `Matchmaker.enqueue(key, rating, since?)`; hàng xếp theo `since` rồi thứ tự vào.
   - Test: `GlobalQueue.spec` (gồm hai lượt ghép chen nhau, hủy giữa lượt, hủy rồi vào lại, bài ngẫu nhiên 300 bước), `MatchServer.spec`, thêm một test `Matchmaker`. 554 test pass.
+- **M38 xong (2026-12-08), chưa commit:**
+  - `Config.MATCHMAKING` (thời hạn các mục, nhịp heartbeat và lượt ghép, `ARRIVAL_TIMEOUT`), kèm test kiểm các nhịp làm mới ngắn hơn thời hạn.
+  - `src/server/Matchmaking/Teleport.luau`: `toReserved`, `toPublic`, thử lại khi `TeleportAsync` lỗi và khi `TeleportInitFailed` báo lỗi tạm thời, `onFailed`.
+  - `src/server/Services/MatchmakingService.luau`: `register`, `role`, `isQueued`, `publish`, `cancel`, `returnToLobby`; vòng heartbeat, vòng lượt ghép (chỉ server công khai), phần server trận. Không teleport được về lobby thì kick kèm lời nhắn vào lại.
+  - **Mọi map đều là `MemoryStoreSortedMap`**, kể cả khóa và bản ghi trận. Lần thử đầu dùng hash map: `ListItemsAsync` trả về nhiều trang rỗng (map chia phân vùng), mỗi trang đều tốn request, và Studio vượt hạn mức chỉ với một mục. `GetRangeAsync` của sorted map đọc tối đa 200 mục trong một lần gọi.
+  - Debug: `xserver [userId] nil "<lệnh>"` với `state`, `queue`, `fake <userId>`, `cancel`, `match <userId> ...`, `read`. Mode `debug` chỉ có trong Studio.
+  - **Đã thử trong Studio:** vào hàng chờ chung, thêm một người giả, lượt ghép tạo trận, heartbeat thấy mục đã bị ghép rồi teleport. Server trận giả: đủ người thì trận bắt đầu; thiếu người thì hết 30 giây và đưa người về; người không có trong danh sách bị đẩy ra.
+  - **Studio có teleport:** phiên Play khởi động lại thành một server mới (`PrivateServerId` rỗng, không có `TeleportData`). Nghĩa là không giả được server đặt riêng; vai trò server trận chỉ thử được bằng `xserver match`. Teleport làm cắt ngang lệnh MCP đang chạy trên server cũ.
 
 Analytics thêm:
 - `PvpQueueWait` có thêm cách kết thúc `matched_global`.

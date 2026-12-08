@@ -319,6 +319,21 @@ local Config = {
 		}),
 	}),
 
+	-- The queue every server shares (see Matchmaking/GlobalQueue and MatchmakingService, docs/PHASE9.md). A waiting
+	-- entry lives ENTRY_TTL seconds and its server renews it every HEARTBEAT_SECONDS; the server holding a mode's lock
+	-- (LOCK_TTL) runs a pass every PASS_SECONDS. A claimed entry lives CLAIM_TTL, a cancelled one CANCEL_TTL, a match
+	-- record MATCH_TTL. A match server waits ARRIVAL_TIMEOUT seconds for its players, then sends those who came back.
+	MATCHMAKING = table.freeze({
+		ENTRY_TTL = 30,
+		CLAIM_TTL = 60,
+		CANCEL_TTL = 15,
+		LOCK_TTL = 10,
+		MATCH_TTL = 10 * 60,
+		HEARTBEAT_SECONDS = 3,
+		PASS_SECONDS = 3,
+		ARRIVAL_TIMEOUT = 30,
+	}),
+
 	-- Volume of the two sound channels, 0..1 (see Util/Audio and the Settings panel): a new player's levels, and the
 	-- step the sliders move by. PlayerData.TEMPLATE repeats the defaults (a test checks they match).
 	AUDIO = table.freeze({
