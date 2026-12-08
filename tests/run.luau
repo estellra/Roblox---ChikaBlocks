@@ -46,6 +46,8 @@ local specs = {
 	require("./PvpLockstep.spec"),
 	require("./Matchmaker.spec"),
 	require("./PairLimits.spec"),
+	require("./GlobalQueue.spec"),
+	require("./MatchServer.spec"),
 	require("./RankedRules.spec"),
 	require("./TutorialLessons.spec"),
 	require("./TutorialRuns.spec"),
