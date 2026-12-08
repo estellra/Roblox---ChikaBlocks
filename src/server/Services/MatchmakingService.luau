@@ -35,8 +35,9 @@ export type Mode = {
 	startMatch: (players: { Player }, record: GlobalQueue.MatchRecord) -> (),
 	-- Match server: someone never came. Default: send those who came back to the lobby.
 	onCancelled: ((players: { Player }, record: GlobalQueue.MatchRecord) -> ())?,
-	-- Lobby: a pass claimed the player and their teleport starts now.
-	onMatched: ((player: Player) -> ())?,
+	-- Lobby: a pass claimed the player and their teleport starts now. What it returns goes as their TeleportData (for
+	-- analytics or the UI only: clients can change it).
+	onMatched: ((player: Player) -> { [string]: any }?)?,
 	-- Lobby: the player is no longer in the shared queue though nobody cancelled (entry expired, teleport failed).
 	onDropped: ((player: Player, why: string) -> ())?,
 }
@@ -166,12 +167,10 @@ local function goToMatch(player: Player, modeName: string, entry: GlobalQueue.En
 	waiting[player] = nil
 	teleporting[player] = modeName
 	local onMatched = modes[modeName].onMatched
-	if onMatched then
-		onMatched(player)
-	end
+	local data = if onMatched then onMatched(player) else nil
 	task.spawn(function()
 		local accessCode = entry.accessCode :: string
-		if not Teleport.toReserved({ player }, game.PlaceId, accessCode) and player.Parent == Players then
+		if not Teleport.toReserved({ player }, game.PlaceId, accessCode, data) and player.Parent == Players then
 			teleporting[player] = nil
 			dropped(player, modeName, "teleport")
 		end
@@ -187,6 +186,12 @@ end
 --- This server's role: "public", "private" (VIP) or "match".
 function MatchmakingService.role(): MatchServer.Role
 	return role
+end
+
+--- On a match server, where its match stands ("waiting" for players, "started", "over" after a timeout); nil elsewhere
+--- or before its record is read.
+function MatchmakingService.hostedPhase(): MatchServer.Phase?
+	return if hosted then hosted.server.phase else nil
 end
 
 --- Whether the player is in a shared queue or on their way to a match.
@@ -358,6 +363,7 @@ function MatchmakingService.init(_self: any)
 end
 
 function MatchmakingService.start(_self: any)
+	ReplicatedStorage:SetAttribute("ServerRole", role) -- the client shows a match server's wait instead of the menu
 	Players.PlayerRemoving:Connect(function(player: Player)
 		local modeName = waiting[player]
 		waiting[player] = nil
@@ -421,17 +427,18 @@ local debugMode: Mode = {
 		log(`match cancelled, {#players} came; sending them back`)
 		MatchmakingService.returnToLobby(players, { reason = "opponent_missing" })
 	end,
-	onMatched = function(player: Player)
+	onMatched = function(player: Player): { [string]: any }?
 		log(`{player.UserId} matched, teleporting`)
+		return nil
 	end,
 	onDropped = function(player: Player, why: string)
 		log(`{player.UserId} dropped: {why}`)
 	end,
 }
 
---- Studio debug: "state" | "queue" (puts the player in the debug mode's shared queue) | "fake <userId>" (adds a
---- waiting entry from a made-up server) | "cancel" | "match <userId> ..." (hosts a made-up match here, as a match
---- server would) | "read" (lists the debug queue as stored).
+--- Studio debug: "state" | "queue" (puts the player in the debug mode's shared queue) | "fake <userId> [mode]
+--- [rating]" (adds a waiting entry from a made-up server) | "cancel" | "match [mode] <userId> ..." (hosts a made-up
+--- match here, as a match server would) | "read [mode]" (lists a mode's queue as stored). The mode defaults to "debug".
 function MatchmakingService.debug(player: Player, args: string?): string
 	if modes.debug == nil then
 		MatchmakingService.register(debugMode)
@@ -442,8 +449,9 @@ function MatchmakingService.debug(player: Player, args: string?): string
 		return `publish: {MatchmakingService.publish(player, "debug", 1000, os.time())}`
 	elseif command == "fake" then
 		local userId = tonumber(words[2])
-		if not userId then
-			return "fake <userId>"
+		local modeName = words[3] or "debug"
+		if not userId or not modes[modeName] then
+			return "fake <userId> [mode] [rating]"
 		end
 		local fake = GlobalQueue.new({
 			store = store,
@@ -452,10 +460,11 @@ function MatchmakingService.debug(player: Player, args: string?): string
 			reserve = reserve,
 			settings = MM,
 		})
-		return `fake publish: {fake:publish("debug", userId, 1000, os.time())}`
+		return `fake publish: {fake:publish(modeName, userId, tonumber(words[4]) or 1000, os.time())}`
 	elseif command == "cancel" then
 		return `cancel: {MatchmakingService.cancel(player)}`
 	elseif command == "match" then
+		local modeName = if modes[words[2]] then words[2] else "debug"
 		local userIds = {}
 		for i = 2, #words do
 			local userId = tonumber(words[i])
@@ -467,10 +476,11 @@ function MatchmakingService.debug(player: Player, args: string?): string
 			return "match <userId> ... (once per server)"
 		end
 		role = "match"
-		task.spawn(host, { mode = "debug", userIds = userIds, createdAt = os.time() }, debugMode)
+		ReplicatedStorage:SetAttribute("ServerRole", role)
+		task.spawn(host, { mode = modeName, userIds = userIds, createdAt = os.time() }, modes[modeName])
 		return `hosting a match for {table.concat(userIds, ",")}`
 	elseif command == "read" then
-		local ok, values = store.list(GlobalQueue.queueMap("debug"))
+		local ok, values = store.list(GlobalQueue.queueMap(words[2] or "debug"))
 		local lines = { `list ok={ok} n={#values}` }
 		for _, value in values do
 			table.insert(lines, `{value.userId} {value.state} job={value.jobId} match={value.matchId}`)

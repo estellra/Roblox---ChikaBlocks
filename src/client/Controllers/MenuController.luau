@@ -4,6 +4,7 @@
 -- always starts the tutorial run.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local CoopController = require("./CoopController")
@@ -106,9 +107,9 @@ function MenuController.openCoop()
 end
 
 -- Swaps the menu for the ranked queue screen (the player joins the queue); going back brings the menu back.
-function MenuController.openRanked()
+function MenuController.openRanked(note: string?)
 	MenuController.hide()
-	QueueController.open(MenuController.show)
+	QueueController.open(MenuController.show, note)
 end
 
 -- The menu's Ranked button: a player who hasn't had the PVP tutorial is offered it first (M33).
@@ -168,7 +169,16 @@ function MenuController.start(_self: any)
 	end)
 	GameController.onMenuRequested(MenuController.show)
 	refresh(view) -- the profile may have arrived before this controller started
-	MenuController.show()
+	-- Where the shared queue sent the player (docs/PHASE9.md): a match server waits for the opponent; back from one
+	-- with Queue again (or after the match fell through), the queue screen opens again. TeleportData is only a hint.
+	local hint = TeleportService:GetLocalPlayerTeleportData()
+	if ReplicatedStorage:GetAttribute("ServerRole") == "match" then
+		QueueController.showArrival(MenuController.show)
+	elseif typeof(hint) == "table" and hint.requeue == true then
+		MenuController.openRanked(if hint.reason == "opponent_missing" then "Your opponent couldn't join." else nil)
+	else
+		MenuController.show()
+	end
 	Net.ClientReady:FireServer()
 end
 

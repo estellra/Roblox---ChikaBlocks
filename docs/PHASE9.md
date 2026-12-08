@@ -144,18 +144,49 @@ export type Mode = {
   - `src/server/Matchmaking/MatchServer.luau`: `role`, `admits`, `arrive`, `leave`, `present`, `check`.
   - `Matchmaker.enqueue(key, rating, since?)`; hàng xếp theo `since` rồi thứ tự vào.
   - Test: `GlobalQueue.spec` (gồm hai lượt ghép chen nhau, hủy giữa lượt, hủy rồi vào lại, bài ngẫu nhiên 300 bước), `MatchServer.spec`, thêm một test `Matchmaker`. 554 test pass.
-- **M38 xong (2026-12-08), chưa commit:**
+- **M38 xong (2026-12-08), commit `5a4a9ea`:**
   - `Config.MATCHMAKING` (thời hạn các mục, nhịp heartbeat và lượt ghép, `ARRIVAL_TIMEOUT`), kèm test kiểm các nhịp làm mới ngắn hơn thời hạn.
   - `src/server/Matchmaking/Teleport.luau`: `toReserved`, `toPublic`, thử lại khi `TeleportAsync` lỗi và khi `TeleportInitFailed` báo lỗi tạm thời, `onFailed`.
   - `src/server/Services/MatchmakingService.luau`: `register`, `role`, `isQueued`, `publish`, `cancel`, `returnToLobby`; vòng heartbeat, vòng lượt ghép (chỉ server công khai), phần server trận. Không teleport được về lobby thì kick kèm lời nhắn vào lại.
   - **Mọi map đều là `MemoryStoreSortedMap`**, kể cả khóa và bản ghi trận. Lần thử đầu dùng hash map: `ListItemsAsync` trả về nhiều trang rỗng (map chia phân vùng), mỗi trang đều tốn request, và Studio vượt hạn mức chỉ với một mục. `GetRangeAsync` của sorted map đọc tối đa 200 mục trong một lần gọi.
   - Debug: `xserver [userId] nil "<lệnh>"` với `state`, `queue`, `fake <userId>`, `cancel`, `match <userId> ...`, `read`. Mode `debug` chỉ có trong Studio.
   - **Đã thử trong Studio:** vào hàng chờ chung, thêm một người giả, lượt ghép tạo trận, heartbeat thấy mục đã bị ghép rồi teleport. Server trận giả: đủ người thì trận bắt đầu; thiếu người thì hết 30 giây và đưa người về; người không có trong danh sách bị đẩy ra.
-  - **Studio có teleport:** phiên Play khởi động lại thành một server mới (`PrivateServerId` rỗng, không có `TeleportData`). Nghĩa là không giả được server đặt riêng; vai trò server trận chỉ thử được bằng `xserver match`. Teleport làm cắt ngang lệnh MCP đang chạy trên server cũ.
+  - **Studio có teleport:** phiên Play khởi động lại thành một server mới (`PrivateServerId` rỗng; `TeleportData` vẫn đi qua, M39 đã thấy). Nghĩa là không giả được server đặt riêng; vai trò server trận chỉ thử được bằng `xserver match`. Teleport làm cắt ngang lệnh MCP đang chạy trên server cũ, và phiên dựng lại có thể chạy một bản code cũ hơn bản Rojo vừa sync.
+- **M39 xong (2026-12-08), chưa commit.** Các thay đổi trong code PVP của teammate được giữ hẹp và liệt kê ở đây:
+  - `src/server/PvpMatchmaking.luau` (mới): `MODE = "pvp_ranked"`, `group` dựng lại `Matchmaker` từ các mục, mỗi lượt một lần.
+  - `PvpService`:
+    - Đăng ký mode ranked. Người chờ trong server quá `QUEUE.GLOBAL_AFTER` (8 giây) thì chuyển lên hàng chờ chung (`goGlobal`). Không ghi được thì quay lại hàng chờ trong server và chờ `GLOBAL_RETRY_SECONDS` (30 giây) mới thử lại.
+    - `leaveQueue` hủy cả mục trong hàng chờ chung. `joinQueue` không vào hai lần.
+    - `PvpQueueState` thêm `global` và `matched`.
+    - Server trận: `startMatch` lấy `pairRated` từ `PairLimits` rồi gọi `RoomService.form`, nên trận chạy đúng đường ranked cũ. Hết giờ chờ thì gọi `returnToLobby` kèm `{ requeue, reason = "opponent_missing" }`. Trên server trận, `PvpQueue(true)` (Queue again) và rời phòng (Menu) đưa người chơi về server công khai, mỗi người một lần (`sendBack`). Đường rời phòng chờ 1 giây, vì Queue again cũng rời phòng trước khi gửi `PvpQueue(true)` kèm `requeue`.
+    - Bị từ chối vì dữ liệu đang nạp thì tự vào hàng khi dữ liệu nạp xong, trừ khi người chơi đã hủy (`joinWhenLoaded`).
+  - `MatchmakingService`: `onMatched` trả về TeleportData (mã vé hàng chờ, chỉ dùng cho funnel), `hostedPhase()`, attribute `ServerRole`, lệnh debug nhận tên mode (`fake <id> pvp_ranked <điểm>`, `match pvp_ranked <id> ...`, `read pvp_ranked`).
+  - Client:
+    - `QueueController` có các trạng thái "Finding an opponent on all servers…", "Match found! Moving you to the match…" và `showArrival` (server trận: "Match found! Waiting for your opponent…"; Cancel đưa về server công khai).
+    - Bị ghép đúng lúc vừa đóng màn hàng chờ thì màn tự mở lại.
+    - Một lần mở được gọi trước khi màn được dựng thì chạy khi màn dựng xong.
+    - `MenuController`: trên server trận thì mở màn chờ thay cho menu. Về lại kèm `requeue` thì mở màn hàng chờ, có lời báo "Your opponent couldn't join." khi đối thủ không vào được.
+  - Analytics: `PvpQueueWait` có thêm `matched_global`; sự kiện `XServer` với `teleport_fail` và `arrival_timeout` (một sự kiện có trường, thay cho hai sự kiện như plan).
+  - Bỏ so với plan: không thêm lý do `"match_server"` vào `RankedRules`, vì trên server trận `PvpQueue` không bao giờ tới `canQueue`. Không dùng `SetTeleportGui`.
+  - Test: `PvpMatchmaking.spec`, thêm test `Telemetry` và `Config`. 559 test pass.
+  - **Đã thử trong Studio:**
+    - Sau 8 giây màn hình chuyển sang "on all servers", thời gian chờ không bị đặt lại.
+    - Thêm đối thủ giả gần điểm: lượt ghép tạo trận, màn hình báo "Match found", funnel ghi Matched, teleport mang theo mã vé.
+    - Server trận PVP giả thiếu đối thủ: sau 30 giây ghi `XServer arrival_timeout` và đưa người chơi về kèm `requeue`; client mở màn hàng chờ kèm lời báo.
+  - **Chưa kiểm được trong Studio:** phiên Play dựng lại sau teleport chạy một bản code cũ, nên chưa thấy `joinWhenLoaded` tự vào hàng sau khi về. Màn chờ của server trận (`showArrival`) cũng chỉ hiện khi vào server trận thật.
+  - **Test thủ công** (sau khi publish, hai tài khoản thật ở hai server khác nhau, cả hai đã xong tutorial và đủ level):
+    1. Cả hai bấm Ranked. Sau khoảng 8 giây hai màn chuyển sang "on all servers", rồi "Match found", rồi teleport. Trên server trận thấy "Waiting for your opponent…", sau đó trận ranked bắt đầu.
+    2. Chơi hết trận: điểm rank đổi đúng, và `PvpPairs` tính cặp (trận thứ ba trong ngày là "unrated").
+    3. Queue again: về server công khai và màn hàng chờ tự mở, vào hàng được ngay. Menu: về server công khai, thấy menu.
+    4. Bấm Cancel đúng lúc vừa được ghép: vẫn được đưa vào trận.
+    5. Một người đóng game trong lúc teleport: người kia sau 30 giây về lobby với lời báo, và không mất điểm.
+    6. Thoát giữa trận trên server trận: bị tính thua như M27.
+    7. Server VIP: nút Ranked vẫn khóa.
+    8. Xem trên Analytics: `PvpQueueWait` `matched_global`, `XServer`, funnel `PvpQueue` đủ 4 bước cho trận liên server.
 
 Analytics thêm:
 - `PvpQueueWait` có thêm cách kết thúc `matched_global`.
-- Sự kiện `XServerTeleportFail` và `XServerArrivalTimeout`.
+- Sự kiện `XServer` với trường `teleport_fail` hoặc `arrival_timeout`.
 - Funnel `PvpQueue` giữ nguyên các bước.
 
 ## Rủi ro

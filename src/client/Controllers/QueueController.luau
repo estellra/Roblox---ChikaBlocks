@@ -4,6 +4,9 @@
 -- answers with Net.PvpQueueState (queued since when, how many others are waiting, or why the player can't join). When
 -- a pair is made the match starts and PvpRunController takes over the screen (the menu's screens are dismissed).
 -- After QUEUE_OFFER_SECONDS with nobody to play, the screen offers practice against the bot and inviting friends.
+-- The shared queue (docs/PHASE9.md): after a few seconds the server searches all servers (`global`); once paired the
+-- screen says the match was found (`matched`) while the player is teleported. On the match server the same screen
+-- waits for the opponent (showArrival); Cancel there goes back to a public server.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SocialService = game:GetService("SocialService")
@@ -28,13 +31,25 @@ local REFUSALS: { [string]: string } = {
 	loading = "Loading your data…",
 }
 
-type QueueState = { queued: boolean, since: number?, others: number, refusal: string? }
+type QueueState = {
+	queued: boolean,
+	since: number?,
+	others: number,
+	refusal: string?,
+	global: boolean,
+	matched: boolean,
+}
+
+local IDLE: QueueState = table.freeze({ queued = false, others = 0, global = false, matched = false })
 
 local QueueController = {}
 
 local view: QueueView.QueueView? = nil
 local onClosed: (() -> ())? = nil
-local state: QueueState = { queued = false, since = nil, others = 0, refusal = nil }
+local state: QueueState = IDLE
+local notice: string? = nil -- said above the status until the player leaves the screen (e.g. after a match fell through)
+local arrival = false -- on a match server, waiting for the opponent
+local pending: (() -> ())? = nil -- an open asked for before start() built the screen (controllers start in any order)
 local offerDismissed = false
 local canInviteFriends = false
 local clockToken = 0
@@ -95,22 +110,33 @@ local function render()
 	local status
 	if state.refusal then
 		status = REFUSALS[state.refusal] or "You can't play ranked right now."
+	elseif state.matched then
+		status = "Match found! Moving you to the match…"
+	elseif arrival then
+		status = "Match found! Waiting for your opponent…"
 	elseif state.queued then
-		status = "Finding an opponent…"
+		status = if state.global then "Finding an opponent on all servers…" else "Finding an opponent…"
 	else
 		status = "Joining the queue…"
 	end
+	if notice and not state.matched and not arrival then
+		status = `{notice} {status}`
+	end
 	local others = state.others
+	local waitedLine = ""
+	if state.queued then
+		waitedLine = if state.global
+			then `Waited {clockText(waited)} · searching all servers`
+			else `Waited {clockText(waited)} · {others} other {if others == 1 then "player" else "players"} can be matched here`
+	end
 	ui:setState({
 		tier = tier,
 		rankLine = `{tier} · {Format.withCommas(points)}`,
 		recordLine = if PVP.SEASONS_ENABLED then `{wins}W {losses}L · Season {season}` else `{wins}W {losses}L`,
-		searching = state.queued,
+		searching = state.queued or state.matched or arrival,
 		status = status,
-		waitedLine = if state.queued
-			then `Waited {clockText(waited)} · {others} other {if others == 1 then "player" else "players"} can be matched here`
-			else "",
-		offer = waited >= PVP.QUEUE_OFFER_SECONDS and not offerDismissed,
+		waitedLine = waitedLine,
+		offer = state.queued and waited >= PVP.QUEUE_OFFER_SECONDS and not offerDismissed,
 		canInviteFriends = canInviteFriends,
 	})
 end
@@ -136,19 +162,31 @@ local function onQueueState(newState: unknown)
 		since = if typeof(value.since) == "number" then value.since else nil,
 		others = if typeof(value.others) == "number" then value.others else 0,
 		refusal = if typeof(value.refusal) == "string" then value.refusal else nil,
+		global = value.global == true,
+		matched = value.matched == true,
 	}
+	if state.matched and view and not view:isOpen() then
+		-- Paired just as the player left the screen: they are going to the match all the same.
+		view:open()
+		startClock()
+	end
 	render()
 end
 
---- Opens the screen and joins the queue; `closed` runs when the player goes back.
-function QueueController.open(closed: () -> ())
+--- Opens the screen and joins the queue; `closed` runs when the player goes back. `note` is said above the status.
+function QueueController.open(closed: () -> (), note: string?)
 	local ui = view
 	if not ui then
+		pending = function()
+			QueueController.open(closed, note)
+		end
 		return
 	end
 	onClosed = closed
 	offerDismissed = false
-	state = { queued = false, since = nil, others = 0, refusal = nil }
+	state = IDLE
+	notice = note
+	arrival = false
 	ui:open()
 	render()
 	startClock()
@@ -160,6 +198,25 @@ function QueueController.open(closed: () -> ())
 		canInviteFriends = ok and can == true
 		render()
 	end)
+end
+
+--- On a match server: the screen waits for the opponent instead of the menu. Cancel goes back to a public server
+--- (the server sends the player there); `closed` runs then.
+function QueueController.showArrival(closed: () -> ())
+	local ui = view
+	if not ui then
+		pending = function()
+			QueueController.showArrival(closed)
+		end
+		return
+	end
+	onClosed = closed
+	state = IDLE
+	notice = nil
+	arrival = true
+	ui:open()
+	render()
+	startClock()
 end
 
 --- Leaves the queue and the screen (the X, Cancel, Escape); the menu comes back.
@@ -181,6 +238,7 @@ end
 --- Closes the screen without going back to the menu: a match is starting over it (the server has taken the player
 --- out of the queue already).
 function QueueController.dismiss()
+	pending = nil
 	onClosed = nil
 	clockToken += 1
 	if view and view:isOpen() then
@@ -195,7 +253,7 @@ end
 --- For the Studio debug bridge.
 function QueueController.describe(): string
 	return if view
-		then `{view:describe()} queued={state.queued} others={state.others} refusal={state.refusal}`
+		then `{view:describe()} queued={state.queued} global={state.global} matched={state.matched} arrival={arrival} others={state.others} refusal={state.refusal}`
 		else "not started"
 end
 
@@ -251,6 +309,11 @@ function QueueController.start(_self: any)
 	GameController.onProfileChanged(function()
 		render()
 	end)
+	local opening = pending
+	pending = nil
+	if opening then
+		opening()
+	end
 end
 
 return QueueController

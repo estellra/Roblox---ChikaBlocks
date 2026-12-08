@@ -208,10 +208,16 @@ function Telemetry.pvpQueueStep(self: Telemetry, player: any, ticket: string, st
 	self.sink.funnel(player, "PvpQueue", ticket, step, PVP_QUEUE_STEPS[step])
 end
 
--- How long a player waited in the queue, and how the wait ended: "matched", "cancelled", "bot" (they chose practice)
--- or "left" (the server).
+-- How long a player waited in the queue, and how the wait ended: "matched", "matched_global" (by the shared queue),
+-- "cancelled", "bot" (they chose practice) or "left" (the server).
 function Telemetry.pvpQueueWait(self: Telemetry, player: any, seconds: number, how: string)
 	self.sink.custom(player, "PvpQueueWait", math.floor(seconds), { how })
+end
+
+-- Something went wrong in the shared queue for the player (docs/PHASE9.md): "teleport_fail" (they couldn't be sent to
+-- their match) or "arrival_timeout" (their opponent never reached the match server).
+function Telemetry.xServer(self: Telemetry, player: any, what: string)
+	self.sink.custom(player, "XServer", 1, { what })
 end
 
 -- A PVP match is over for the player. No user ids or names in any field.

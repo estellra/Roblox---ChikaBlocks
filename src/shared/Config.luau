@@ -274,13 +274,18 @@ local Config = {
 
 		-- The queue (see Matchmaker): each player accepts an opponent within WINDOW_BASE + WINDOW_PER_SECOND points per
 		-- second waited, at most WINDOW_MAX; two players are matched when each is within the other's window. A pair that
-		-- met in the last RECENT_SECONDS is matched only when nobody else fits. Pairs are made every TICK_SECONDS.
+		-- met in the last RECENT_SECONDS is matched only when nobody else fits. Pairs are made every TICK_SECONDS. A player
+		-- of a public server not matched there after GLOBAL_AFTER seconds moves to the queue every server shares
+		-- (docs/PHASE9.md); when that fails they come back to this server's queue and don't try again for
+		-- GLOBAL_RETRY_SECONDS.
 		QUEUE = table.freeze({
 			WINDOW_BASE = 100,
 			WINDOW_PER_SECOND = 20,
 			WINDOW_MAX = 400,
 			RECENT_SECONDS = 10 * 60,
 			TICK_SECONDS = 1,
+			GLOBAL_AFTER = 8,
+			GLOBAL_RETRY_SECONDS = 30,
 		}),
 
 		-- Rank points for ranked matches (see Elo and PvpRating). A player's change is

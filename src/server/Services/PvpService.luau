@@ -13,6 +13,11 @@
 -- (settled before the data is released, or the next time it loads). For the Studio debug bridge the practice bot can
 -- also be put in the queue (see bot()), so one Studio window is enough to play a ranked match.
 --
+-- The shared queue (docs/PHASE9.md, M39): a player of a public server not matched here after QUEUE.GLOBAL_AFTER seconds
+-- moves to the queue every server shares (MatchmakingService, mode PvpMatchmaking.MODE). Once a pass pairs them, they
+-- are teleported to a match server of this place, where rankedMode.startMatch forms their room and the ranked match runs as
+-- here; Queue again and Menu there send them back to a public server.
+--
 -- The PVP tutorial (M33, see PvpTutorial) runs in PvpTutorialRuns, apart from the matches and the rooms: while a
 -- player has one, their PvpPlace, PvpRotate, PvpRequestState and PvpForfeit go to it, and anything else they start
 -- (the queue, practice, a solo run, a room) ends it first.
@@ -28,9 +33,11 @@ local DataService = require("./DataService")
 local GameService = require("./GameService")
 local HttpService = game:GetService("HttpService")
 local LeaderboardService = require("./LeaderboardService")
+local MatchmakingService = require("./MatchmakingService")
 local RewardService = require("./RewardService")
 local Matchmaker = require("../Matchmaker")
 local PairLimits = require("../PairLimits")
+local PvpMatchmaking = require("../PvpMatchmaking")
 local PvpRating = require("../PvpRating")
 local RankedRules = require("../RankedRules")
 local RateLimiter = require("../Util/RateLimiter")
@@ -74,6 +81,10 @@ local rankedOf: { [number]: RankedMatch } = {} -- by match id
 local pairRated: { [any]: boolean } = {} -- set by the queue for the room it is about to form
 local queueLimiter = RateLimiter.new(2, 1, os.clock)
 local tickets: { [any]: { id: string, since: number } } = {} -- the queue ticket of each waiting player (analytics)
+local globalSince: { [Player]: number } = {} -- os.clock() each player in the shared queue started waiting
+local noGlobalUntil: { [Player]: number } = {} -- after the shared queue failed them, they wait here until then
+local joinWhenLoaded: { [Player]: boolean } = {} -- asked to queue before their data loaded (e.g. back from a match)
+local sentBack: { [Player]: boolean } = {} -- match server: on their way back to a public server
 local seasonShift = 0 -- months added to the clock's season, for the Studio debug bridge
 local RANK_WRITE_GAP_SECONDS = 20 -- the Rank board is written at most this often per player
 local practiceLimiter = RateLimiter.new(1, 2, os.clock)
@@ -121,6 +132,17 @@ end
 
 local function userIdOf(who: any): number
 	return (who :: any).UserId
+end
+
+-- In this server's queue, in the shared one, or on the way to a match from it.
+local function isQueued(who: any): boolean
+	return matchmaker:isQueued(who) or (isPlayer(who) and MatchmakingService.isQueued(who :: Player))
+end
+
+-- Seconds the player has waited in either queue, nil when they aren't in one.
+local function queuedWait(who: any): number?
+	local since = globalSince[who]
+	return matchmaker:waited(who) or (if since then os.clock() - since else nil)
 end
 
 -- A player's rank points: their saved data's, or the practice bot's own.
@@ -491,7 +513,7 @@ function PvpService.startTutorial(player: Player, lesson: number?): (boolean, st
 		return false, "loading"
 	elseif not data.tutorialDone then
 		return false, "tutorial"
-	elseif RoomService.roomOf(player) ~= nil or matchmaker:isQueued(player) then
+	elseif RoomService.roomOf(player) ~= nil or isQueued(player) then
 		return false, "busy"
 	end
 	GameService.abandonRun(player, "pvp") -- one thing at a time: the solo run is over
@@ -546,23 +568,33 @@ local function rematch(player: any, matchId: unknown)
 	end
 end
 
--- The queue state as the player's queue screen shows it.
-local function sendQueueState(player: any, refusal: RankedRules.Refusal?)
-	local waited = matchmaker:waited(player)
-	local others = matchmaker:count() - (if waited then 1 else 0)
+-- The queue state as the player's queue screen shows it: `global` while they are in the shared queue, `matched` once
+-- a pass paired them and they are about to be teleported.
+local function sendQueueState(player: any, refusal: RankedRules.Refusal?, matched: boolean?)
+	local waited = queuedWait(player)
+	local others = matchmaker:count() - (if matchmaker:isQueued(player) then 1 else 0)
 	fire(player, Net.PvpQueueState, {
 		queued = waited ~= nil,
 		since = if waited then workspace:GetServerTimeNow() - waited else nil,
 		others = others,
 		refusal = refusal,
+		global = globalSince[player] ~= nil,
+		matched = matched == true,
 	})
 end
 
 -- Takes the player out of the queue; `how` is how the wait ended for the analytics ("cancelled", "bot", "left"),
 -- nil when a match was made (logged when the pair is made).
 local function leaveQueue(player: any, how: string?)
-	local waited = matchmaker:waited(player)
-	if matchmaker:cancel(player) and isPlayer(player) then
+	joinWhenLoaded[player] = nil
+	local waited = queuedWait(player)
+	local wasGlobal = globalSince[player] ~= nil
+	if wasGlobal then
+		globalSince[player] = nil
+		-- Too late when a pass took them first: then onMatched has told them, and they go to the match.
+		task.spawn(MatchmakingService.cancel, player)
+	end
+	if (matchmaker:cancel(player) or wasGlobal) and isPlayer(player) then
 		RoomService.setQueued(player :: Player, false)
 		local ticket = tickets[player]
 		if how and waited then
@@ -598,6 +630,11 @@ end
 local function onMemberLeft(room: Rooms.Room, player: Player, _seat: number)
 	if room.mode ~= "pvp" then
 		return
+	end
+	if MatchmakingService.role() == "match" and player.Parent == Players then
+		-- Menu after the match: nothing else to do here. Queue again also leaves the room, then sends PvpQueue(true),
+		-- which goes back with the requeue hint: wait a moment for it.
+		task.delay(1, PvpService.sendBack, player, nil)
 	end
 	local info = matches:leave(player)
 	if info then
@@ -656,9 +693,23 @@ local function eligibility(player: Player): (boolean, RankedRules.Refusal?)
 end
 
 local function joinQueue(player: Player)
+	if isQueued(player) then
+		sendQueueState(player)
+		return
+	end
 	local ok, refusal = eligibility(player)
 	if not ok then
 		sendQueueState(player, refusal)
+		if refusal == "loading" and not joinWhenLoaded[player] then
+			joinWhenLoaded[player] = true
+			task.spawn(function()
+				DataService.waitForData(player, DATA_WAIT_SECONDS)
+				if joinWhenLoaded[player] and player.Parent == Players then
+					joinWhenLoaded[player] = nil
+					joinQueue(player)
+				end
+			end)
+		end
 		return
 	end
 	local data = DataService.get(player)
@@ -721,10 +772,119 @@ local function matchQueue()
 			sendQueueState(player) -- who else is waiting changes
 		end
 	end
+	if MatchmakingService.role() == "public" then
+		for _, player in Players:GetPlayers() do
+			local waited = matchmaker:waited(player)
+			if waited and waited >= PVP.QUEUE.GLOBAL_AFTER and os.clock() >= (noGlobalUntil[player] or 0) then
+				task.spawn(PvpService.goGlobal, player, waited)
+			end
+		end
+	end
 end
+
+--- Match server: sends the player back to a public server, once.
+function PvpService.sendBack(player: Player, hint: { [string]: any }?)
+	if sentBack[player] or player.Parent ~= Players then
+		return
+	end
+	sentBack[player] = true
+	MatchmakingService.returnToLobby({ player }, hint)
+end
+
+--- Moves a player who waited `waited` seconds in this server's queue to the shared one; back here if that fails.
+function PvpService.goGlobal(player: Player, waited: number)
+	if not matchmaker:cancel(player) then
+		return
+	end
+	globalSince[player] = os.clock() - waited
+	local ok = MatchmakingService.publish(player, PvpMatchmaking.MODE, ratingOf(player), os.time() - math.floor(waited))
+	if not ok and globalSince[player] then
+		globalSince[player] = nil
+		noGlobalUntil[player] = os.clock() + PVP.QUEUE.GLOBAL_RETRY_SECONDS
+		if player.Parent == Players then
+			matchmaker:enqueue(player, ratingOf(player), os.clock() - waited)
+		end
+	end
+	sendQueueState(player)
+end
+
+-- The shared queue's ranked PVP mode (see MatchmakingService). Lobby side: matched, dropped. Match server side:
+-- startMatch, onCancelled.
+local function returnHint(reason: string?): { [string]: any }
+	return { requeue = true, reason = reason }
+end
+
+local rankedMode: MatchmakingService.Mode = {
+	name = PvpMatchmaking.MODE,
+	groupSize = 2,
+	group = function(entries: { any }, now: number): { { any } }
+		return PvpMatchmaking.group(entries, now, PVP.QUEUE)
+	end,
+	onMatched = function(player: Player): { [string]: any }?
+		local waited = queuedWait(player)
+		globalSince[player] = nil
+		local ticket = tickets[player]
+		if ticket then
+			telemetry():pvpQueueStep(player, ticket.id, 2) -- Matched
+			telemetry():pvpQueueWait(player, waited or 0, "matched_global")
+		end
+		sendQueueState(player, nil, true)
+		return if ticket then { ticket = ticket.id } else nil
+	end,
+	onDropped = function(player: Player, why: string)
+		globalSince[player] = nil
+		noGlobalUntil[player] = os.clock() + PVP.QUEUE.GLOBAL_RETRY_SECONDS
+		if string.sub(why, 1, 8) == "teleport" then
+			telemetry():xServer(player, "teleport_fail")
+		end
+		-- Back to waiting here, as long as they waited.
+		local ticket = tickets[player]
+		if ticket and player.Parent == Players and RoomService.roomOf(player) == nil then
+			matchmaker:enqueue(player, ratingOf(player), ticket.since)
+		elseif player.Parent == Players then
+			RoomService.setQueued(player, false)
+		end
+		sendQueueState(player)
+	end,
+	startMatch = function(players: { Player }, _record: any)
+		if #players ~= 2 then
+			MatchmakingService.returnToLobby(players, returnHint("opponent_missing"))
+			return
+		end
+		local a, b = players[1], players[2]
+		for _, player in players do
+			-- The lobby's queue ticket, for the funnel only (clients can change TeleportData).
+			local data = player:GetJoinData().TeleportData
+			if typeof(data) == "table" and typeof(data.ticket) == "string" and #data.ticket <= 64 then
+				tickets[player] = { id = data.ticket, since = os.clock() }
+			end
+		end
+		local rated = pairLimits:isRated(a.UserId, b.UserId)
+		pairRated[a], pairRated[b] = rated, rated -- read by startMatch when the room forms
+		if not RoomService.form(a, b, "pvp") then
+			pairRated[a], pairRated[b] = nil, nil
+			MatchmakingService.returnToLobby(players, returnHint("opponent_missing"))
+			return
+		end
+		for index, player in players do
+			telemetry():pvpMatched(player, ratingOf(player) - ratingOf(players[3 - index]), not rated)
+			local ticket = tickets[player]
+			if ticket and matches:peek(player) then
+				telemetry():pvpQueueStep(player, ticket.id, 3) -- Started
+			end
+		end
+	end,
+	onCancelled = function(players: { Player }, _record: any)
+		for _, player in players do
+			telemetry():xServer(player, "arrival_timeout")
+		end
+		MatchmakingService.returnToLobby(players, returnHint("opponent_missing"))
+	end,
+}
 
 function PvpService.init(_self: any)
 	matchmaker = Matchmaker.new({ clock = os.clock, settings = PVP.QUEUE })
+	MatchmakingService.register(rankedMode)
 	pairLimits = PairLimits.new({
 		store = pairStore(),
 		clock = os.time,
@@ -819,6 +979,14 @@ function PvpService.start(_self: any)
 
 	Net.PvpQueue.OnServerEvent:Connect(function(player: Player, join: unknown)
 		if not enabled() or not queueLimiter:allow(player) or typeof(join) ~= "boolean" then
+			return
+		end
+		if MatchmakingService.role() == "match" then
+			-- A match server has no queue: Queue again goes back to a public server and queues there; leaving the
+			-- wait for the opponent goes back too. Queue again while the match is still to start does nothing.
+			if not join or MatchmakingService.hostedPhase() ~= "waiting" then
+				PvpService.sendBack(player, if join then returnHint() else nil)
+			end
 			return
 		end
 		if join then
@@ -922,6 +1090,10 @@ function PvpService.start(_self: any)
 		leaveQueue(player, "left")
 		matchmaker:remove(player)
 		tickets[player] = nil
+		globalSince[player] = nil
+		noGlobalUntil[player] = nil
+		joinWhenLoaded[player] = nil
+		sentBack[player] = nil
 		queueLimiter:forget(player)
 		practiceLimiter:forget(player)
 		tutorialRuns:remove(player)
