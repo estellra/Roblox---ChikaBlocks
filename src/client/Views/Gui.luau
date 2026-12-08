@@ -65,10 +65,10 @@ local LANDSCAPE = {
 }
 -- The side column of a PVP match (shares of the side column, like LANDSCAPE's).
 local LANDSCAPE_MATCH = {
-	hud = UDim2.fromScale(1, 0.19),
-	opponent = UDim2.fromScale(1, 0.42),
+	hud = UDim2.fromScale(1, 0.17),
+	opponent = UDim2.fromScale(1, 0.48),
 	tray = UDim2.fromScale(1, 0.25),
-	hint = UDim2.fromScale(1, 0.08),
+	hint = UDim2.fromScale(1, 0.04), -- with the three gaps (0.06) the shares come to 1
 	slot = UDim2.fromScale(0.3, 1),
 }
 
