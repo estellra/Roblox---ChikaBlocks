@@ -54,6 +54,7 @@
 --   EquipCosmetic(slot, id)                      wear an owned cosmetic (see Cosmetics); answered with Profile
 --   SetVolume(channel, level)                    save a Settings slider: channel "music" or "sfx", level 0..1 (no answer:
 --                                                the client has already applied it)
+--   RedeemCode(code)                             claim a redeem code as typed (see RedeemCodes); answered with RedeemResult
 -- Server -> client
 --   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive". A tutorial
 --                                                run's state also has tutorial = { lesson, done }
@@ -72,6 +73,8 @@
 --                                                the Robux price of the next one. A Co-op run offers it to both players
 --   ReviveResult(runId, ok)                      the revive didn't happen (purchase cancelled or not possible)
 --   Donated(amount, total)                       a donation was granted: its Robux, and the player's total
+--   RedeemResult(result)                         the answer to RedeemCode: { status, rewards?, egg?, retryIn? }
+--                                                (RedeemCodes.Result); a claimed code also sends Profile
 --   Leaderboard(snapshot)                        top entries of every board (the Co-op board by pair) and the
 --                                                player's own values (see LeaderboardService.Snapshot)
 --   CoopInvited(inviteId, fromUserId, expiresAt, mode)
@@ -221,11 +224,13 @@ return {
 	PvpHints = remoteEvent("PvpHints"),
 	EquipCosmetic = remoteEvent("EquipCosmetic"),
 	SetVolume = remoteEvent("SetVolume"),
+	RedeemCode = remoteEvent("RedeemCode"),
 	PvpQueueState = remoteEvent("PvpQueueState"),
 	PvpEvent = remoteEvent("PvpEvent"),
 	PvpOpponentBoard = unreliableEvent("PvpOpponentBoard"),
 	CoopPartnerHover = unreliableEvent("CoopPartnerHover"),
 	Donated = remoteEvent("Donated"),
+	RedeemResult = remoteEvent("RedeemResult"),
 	GameState = remoteEvent("GameState"),
 	MoveResult = remoteEvent("MoveResult"),
 	Profile = remoteEvent("Profile"),

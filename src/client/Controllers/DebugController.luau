@@ -54,6 +54,7 @@ local GamepadController = require("./GamepadController")
 local CosmeticController = require("./CosmeticController")
 local Net = require(ReplicatedStorage.Shared.Net)
 local LeaderboardController = require("./LeaderboardController")
+local RedeemController = require("./RedeemController")
 local SupportController = require("./SupportController")
 local MenuController = require("./MenuController")
 local PvpRunController = require("./PvpRunController")
@@ -349,6 +350,17 @@ local function handle(rng: Random, command: string, ...: any): string
 			SupportController.close()
 		end
 		return `open={SupportController.isOpen()} menuOpen={MenuController.isOpen()}\n{SupportController.describe()}`
+	elseif command == "redeem" then
+		local action, code = ...
+		if action == "open" then
+			MenuController.openCodes()
+		elseif action == "submit" then
+			RedeemController.submit(tostring(code))
+			task.wait(1) -- the server's answer
+		elseif action == "close" then
+			RedeemController.close()
+		end
+		return `open={RedeemController.isOpen()} menuOpen={MenuController.isOpen()}\n{RedeemController.describe()}`
 	elseif command == "cooptutorial" then
 		local action, first = ...
 		if action == "open" then

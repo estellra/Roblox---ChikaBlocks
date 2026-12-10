@@ -324,6 +324,13 @@ local Theme: Theme = {
 		MascotHappy = "rbxassetid://118309270467534",
 		MascotCheer = "rbxassetid://93948772498372",
 		MascotSad = "rbxassetid://112838677243386",
+		-- Enter code screen (assets/redeem/, cut from the mockup by cut_layers.py; RedeemView places them).
+		RedeemTitle = "rbxassetid://117765308589436",
+		RedeemMascot = "rbxassetid://103878828437042",
+		RedeemBar = "rbxassetid://115444822018050",
+		RedeemSubmit = "rbxassetid://98681969485311",
+		RedeemDecorLeft = "rbxassetid://78407209698331",
+		RedeemDecorRight = "rbxassetid://128402219713109",
 		-- Rank badges (Figma component set "RankBadge" 81:6639, exported to assets/rank/ at 256 px).
 		RankBronze = "rbxassetid://76245593339217",
 		RankSilver = "rbxassetid://135553059458816",

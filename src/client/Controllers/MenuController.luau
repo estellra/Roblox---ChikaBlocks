@@ -15,6 +15,7 @@ local MenuView = require("../Views/MenuView")
 local PvpTutorialHooks = require("../Util/PvpTutorialHooks")
 local QueueController = require("./QueueController")
 local SettingsController = require("./SettingsController")
+local RedeemController = require("./RedeemController")
 local SupportController = require("./SupportController")
 local Audio = require("../Util/Audio")
 
@@ -59,6 +60,7 @@ function MenuController.leaveForGame()
 	leaving = true
 	LeaderboardController.close()
 	SupportController.close()
+	RedeemController.close()
 	CosmeticController.close()
 	SettingsController.close()
 	CoopController.dismiss()
@@ -78,6 +80,12 @@ end
 function MenuController.openSupport()
 	MenuController.hide()
 	SupportController.open(MenuController.show)
+end
+
+-- Swaps the menu for the Enter code screen; going back brings the menu back.
+function MenuController.openCodes()
+	MenuController.hide()
+	RedeemController.open(MenuController.show)
 end
 
 -- Swaps the menu for the wardrobe; going back brings the menu back.
@@ -119,12 +127,13 @@ local function pressRanked()
 	end
 end
 
--- True on the menu, on screens opened from it (the leaderboard, the Support, wardrobe, Co-op and queue screens) and
+-- True on the menu, on screens opened from it (the leaderboard, the Support, Enter code, wardrobe, Co-op and queue screens) and
 -- while the Co-op or PVP tutorial popup is up.
 function MenuController.isOpen(): boolean
 	return (menu ~= nil and menu:isOpen())
 		or LeaderboardController.isOpen()
 		or SupportController.isOpen()
+		or RedeemController.isOpen()
 		or CosmeticController.isOpen()
 		or (SettingsController.isOpen() and not GameController.isPaused()) -- opened from the menu, not the pause panel
 		or CoopController.isOpen()
@@ -148,7 +157,8 @@ function MenuController.start(_self: any)
 		MenuController.openCoop,
 		pressRanked,
 		MenuController.openWardrobe,
-		MenuController.openSettings
+		MenuController.openSettings,
+		MenuController.openCodes
 	)
 	-- A locked Ranked (level too low) still offers the PVP tutorial, which needs no level; then says why it is locked.
 	view:setRankedLockedHandler(function(showNote: () -> ())

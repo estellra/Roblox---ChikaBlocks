@@ -1,7 +1,7 @@
 --!strict
 -- Main menu, as in the mockups: the two-line logo and the mascot, a Best pill and a level pill, Play and
--- Leaderboard (with Wardrobe beside it), Ranked and Co-op when those are on, a Tutorial button, a small Support us button in
--- the other top corner, and blocks floating on the sky behind. Landscape puts the logo
+-- Leaderboard (with Wardrobe beside it), Ranked and Co-op when those are on, a Tutorial button, small Support us and
+-- Codes (redeem codes) buttons in the other top corner, and blocks floating on the sky behind. Landscape puts the logo
 -- and mascot beside the buttons; portrait stacks them.
 -- Play works by click/tap, Enter or Space, and the gamepad A button (Play is selected for gamepads).
 local GuiService = game:GetService("GuiService")
@@ -27,6 +27,7 @@ local LANDSCAPE_MIN_RATIO = 1.1 -- width / height of the safe area
 local DECOR_CELL = 26 -- pixels per cell of the floating blocks
 local OPEN_START_SCALE = 0.96 -- the menu grows from this as it opens
 local CORNER_ROW = 12 + 44 + Theme.Spacing.ButtonLip + 8 -- Support us, Settings and Tutorial along the top, and a gap
+local CODES_ROW_MIN_WIDTH = 12 + 124 + 10 + 124 + 10 + 44 + 10 + 124 + 12 -- Codes fits in the top row
 -- Floating blocks: piece, position (share of the screen), tilt in degrees.
 local DECOR = {
 	{ id = "L3_2", x = 0.12, y = 0.24, tilt = -8 },
@@ -73,6 +74,9 @@ export type MenuView = typeof(setmetatable(
 		short: boolean, -- a low landscape screen: Ranked, Co-op and Leaderboard share one row
 		helpButton: TextButton,
 		supportButton: TextButton,
+		codesRoot: Frame,
+		codesButton: TextButton,
+		codesStacked: boolean,
 		settingsButton: TextButton,
 		floaters: { Tween },
 		ready: boolean, -- false until the saved profile has arrived
@@ -124,7 +128,8 @@ function MenuView.new(
 	onCoop: () -> (),
 	onRanked: (() -> ())?,
 	onWardrobe: () -> (),
-	onSettings: () -> ()
+	onSettings: () -> (),
+	onCodes: () -> ()
 ): MenuView
 	local colors, fonts = Theme.Colors, Theme.Fonts
 	local lip = Theme.Spacing.ButtonLip
@@ -337,6 +342,15 @@ function MenuView.new(
 		textSize = Theme.TextSize.Label,
 	})
 	supportRoot.Position = UDim2.fromOffset(12, 12)
+	-- Codes (redeem codes) right of Support us; layout() moves it right of Settings on a short screen.
+	local codesRoot = Clay.button({
+		name = "Codes",
+		text = "Codes",
+		style = "reward",
+		size = UDim2.fromOffset(124, 44 + lip),
+		textSize = Theme.TextSize.Label,
+	})
+	codesRoot.Position = UDim2.fromOffset(12 + 124 + 10, 12)
 	-- Settings: a round icon left of Tutorial, as tall as the button's face.
 	local settingsButton = Clay.iconButton({ name = "Settings", image = Theme.Images.Settings })
 	settingsButton.AnchorPoint = Vector2.new(1, 0)
@@ -346,7 +360,7 @@ function MenuView.new(
 		Name = "Content",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-	}, { main, helpRoot, supportRoot, settingsButton })
+	}, { main, helpRoot, supportRoot, codesRoot, settingsButton })
 	local gui = create("ScreenGui", {
 		Name = "Menu",
 		DisplayOrder = 11,
@@ -361,6 +375,7 @@ function MenuView.new(
 	local coopButton = Clay.face(coopRoot)
 	local rankedButton = Clay.face(rankedRoot)
 	local supportButton = Clay.face(supportRoot)
+	local codesButton = Clay.face(codesRoot)
 	local wardrobeButton = Clay.face(wardrobeRoot)
 	local helpButton = Clay.face(helpRoot)
 	local self = setmetatable({
@@ -397,6 +412,9 @@ function MenuView.new(
 		short = false,
 		helpButton = helpButton,
 		supportButton = supportButton,
+		codesRoot = codesRoot,
+		codesButton = codesButton,
+		codesStacked = false,
 		settingsButton = settingsButton,
 		floaters = floaters,
 		ready = false,
@@ -459,6 +477,7 @@ function MenuView.new(
 		end)
 	)
 	table.insert(self.connections, supportButton.Activated:Connect(onSupport))
+	table.insert(self.connections, codesButton.Activated:Connect(onCodes))
 	table.insert(self.connections, settingsButton.Activated:Connect(onSettings))
 	table.insert(
 		self.connections,
@@ -524,6 +543,13 @@ function MenuView.layout(self: MenuView)
 	self.settingsButton.Position = if short
 		then UDim2.fromOffset(12 + 124 + 10, 12)
 		else UDim2.new(1, -12 - 124 - 10, 0, 12)
+	-- Codes goes right of Support us, right of Settings on a short screen, and under Support us when the top row has
+	-- no room for it (a phone held upright).
+	self.codesStacked = size.X < CODES_ROW_MIN_WIDTH
+	self.codesRoot.Position = if self.codesStacked
+		then UDim2.fromOffset(12, CORNER_ROW)
+		elseif short then UDim2.fromOffset(12 + 124 + 10 + 44 + 10, 12)
+		else UDim2.fromOffset(12 + 124 + 10, 12)
 	local layout = self.main:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	layout.FillDirection = if landscape then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	layout.Padding = UDim.new(0, math.floor(gap))
@@ -539,7 +565,8 @@ function MenuView.placeMain(self: MenuView)
 		return
 	end
 	local free = height - mainHeight
-	local top = math.max(free / 2, math.min(CORNER_ROW, free))
+	local cornerRow = if self.codesStacked then CORNER_ROW * 2 - 12 else CORNER_ROW -- Codes adds a row under Support us
+	local top = math.max(free / 2, math.min(cornerRow, free))
 	self.main.Position = UDim2.new(0.5, 0, 0, math.floor(top + mainHeight / 2))
 end
 
@@ -661,6 +688,7 @@ function MenuView.hide(self: MenuView)
 		or selected == self.rankedButton
 		or selected == self.helpButton
 		or selected == self.supportButton
+		or selected == self.codesButton
 		or selected == self.settingsButton
 		or selected == self.wardrobeButton
 	then

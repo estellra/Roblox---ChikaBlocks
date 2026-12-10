@@ -34,6 +34,7 @@ export type PlayerData = {
 	-- Cosmetics (see Shared.Cosmetics): ids owned among the items that aren't free, and slot -> id worn.
 	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
 	volume: Volume, -- the Settings panel's sliders
+	redeemed: { [string]: number }, -- redeem codes claimed: code -> os.time() of the claim (see Shared.RedeemCodes)
 }
 
 -- How loud each sound channel plays, 0..1 in steps of VOLUME_STEP.
@@ -135,6 +136,7 @@ PlayerData.TEMPLATE = table.freeze({
 	cosmetics = table.freeze({ owned = table.freeze({}), equipped = table.freeze({}) }), -- no migration: empty is right
 	-- Config.AUDIO.MUSIC and SFX (a test checks they match). No migration: old players get the defaults.
 	volume = table.freeze({ music = 0.5, sfx = 0.8 }),
+	redeemed = table.freeze({}), -- no migration: empty is right
 })
 
 -- Brings saved data up to the current version in place. Run before Reconcile.
