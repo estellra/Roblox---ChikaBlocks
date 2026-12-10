@@ -82,6 +82,11 @@ function OpponentBoardView.new(parent: GuiObject): OpponentBoardView
 	}, {
 		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		create("UIStroke", { Color = colors.Outline, Thickness = 2 }),
+		create("ImageLabel", {
+			Name = "Avatar",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }),
 	})
 	local nameLabel = create("TextLabel", {
 		Name = "Name",
@@ -367,9 +372,11 @@ function OpponentBoardView.new(parent: GuiObject): OpponentBoardView
 	}, OpponentBoardView)
 end
 
---- Who the opponent is: the name next to the circle.
-function OpponentBoardView.setName(self: OpponentBoardView, name: string)
+--- Who the opponent is: the name next to the circle, and their avatar in it (a plain circle for a bot).
+function OpponentBoardView.setName(self: OpponentBoardView, name: string, userId: number?)
 	self.nameLabel.Text = name
+	local avatar = self.circle:FindFirstChild("Avatar") :: ImageLabel
+	avatar.Image = Format.headshot(userId)
 end
 
 --- The block skin the opponent wears.

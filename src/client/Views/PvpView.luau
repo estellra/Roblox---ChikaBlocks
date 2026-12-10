@@ -46,7 +46,8 @@ local PUSH_FROM =
 -- One player's card on the VS screen; `tier` adds their rank badge before the subtitle ("Gold · 1,320").
 export type Card = {
 	name: string,
-	initial: string,
+	initial: string, -- shown when there is no avatar (a bot)
+	userId: number?, -- whose avatar fills the circle
 	subtitle: string,
 	color: Color3,
 	subtitleColor: Color3?,
@@ -76,7 +77,15 @@ export type Result = {
 
 export type Callbacks = { onPlayAgain: () -> (), onMenu: () -> () }
 
-type VsCardView = { root: Frame, circle: Frame, initial: TextLabel, name: TextLabel, subtitle: TextLabel, badge: Frame }
+type VsCardView = {
+	root: Frame,
+	circle: Frame,
+	avatar: ImageLabel,
+	initial: TextLabel,
+	name: TextLabel,
+	subtitle: TextLabel,
+	badge: Frame,
+}
 
 local PvpView = {}
 PvpView.__index = PvpView
@@ -177,6 +186,12 @@ local function circleWith(initial: TextLabel, size: number): Frame
 		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Panel }),
 		initial,
+		create("ImageLabel", {
+			Name = "Avatar",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }),
 	})
 end
 
@@ -772,6 +787,7 @@ function PvpView.new(
 			{
 				root = youCard,
 				circle = youCircle,
+				avatar = youCircle:FindFirstChild("Avatar") :: ImageLabel,
 				initial = youInitial,
 				name = youName,
 				subtitle = youSubtitle,
@@ -780,6 +796,7 @@ function PvpView.new(
 			{
 				root = oppCard,
 				circle = oppCircle,
+				avatar = oppCircle:FindFirstChild("Avatar") :: ImageLabel,
 				initial = oppInitial,
 				name = oppName,
 				subtitle = oppSubtitle,
@@ -877,7 +894,9 @@ function PvpView.showVs(self: PvpView, info: VsInfo)
 	self.vsLabel.Text = info.label
 	for index, card in { info.you, info.opponent } do
 		local view = self.vsCards[index]
+		view.avatar.Image = Format.headshot(card.userId)
 		view.initial.Text = card.initial
+		view.initial.Visible = view.avatar.Image == ""
 		view.circle.BackgroundColor3 = card.color
 		view.name.Text = card.name
 		view.subtitle.Text = card.subtitle

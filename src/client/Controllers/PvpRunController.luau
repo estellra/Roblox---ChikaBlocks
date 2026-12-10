@@ -358,6 +358,7 @@ local function tick()
 				you = {
 					name = "You",
 					initial = string.upper(string.sub(Players.LocalPlayer.DisplayName, 1, 1)),
+					userId = Players.LocalPlayer.UserId,
 					subtitle = if ranked then rankLine(me) elseif profile then `Level {profile.level}` else "",
 					color = Theme.Colors.Button,
 					tier = if ranked then ranked.tiers[me] else nil,
@@ -365,6 +366,7 @@ local function tick()
 				opponent = {
 					name = name,
 					initial = string.upper(string.sub(name, 1, 1)),
+					userId = opponentId,
 					subtitle = if ranked
 						then rankLine(them)
 						elseif run.kind == "bot" or run.kind == "tutorial" then "Practice bot"
@@ -570,7 +572,7 @@ local function enter(state: any)
 		view:setPending(run.session.pending)
 	end
 	if opponentView then
-		opponentView:setName(opponentName())
+		opponentView:setName(opponentName(), (info :: MatchInfo).userIds[opponentSeat(run)])
 		local opponent = Players:GetPlayerByUserId((info :: MatchInfo).userIds[opponentSeat(run)] or 0)
 		local skin = if opponent then opponent:GetAttribute("BlockSkin") else nil
 		opponentView:setSkin(if typeof(skin) == "string" then skin else "classic") -- a bot has no attribute
