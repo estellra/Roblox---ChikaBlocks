@@ -28,6 +28,8 @@
 --   CoopRematch()                                Play again after a Co-op game over; needs both players
 --   CoopTutorialStart()                          play the Co-op tutorial (see CoopTutorial); ignored unless the player has
 --                                                done the solo one and is in no room
+--   CoopPractice()                               play Co-op with Blocky, a partner that plays on the server; ignored
+--                                                unless the player has done the solo tutorial and is in no room
 --   CoopTutorialSkip(playing)                    don't offer the Co-op tutorial again (its Skip, or "Don't ask again");
 --                                                playing true: they go on to play it, so it isn't counted as a skip.
 --                                                Leaving it is CoopLeave
@@ -196,6 +198,7 @@ return {
 	CoopTakeOver = remoteEvent("CoopTakeOver"),
 	CoopRematch = remoteEvent("CoopRematch"),
 	CoopTutorialStart = remoteEvent("CoopTutorialStart"),
+	CoopPractice = remoteEvent("CoopPractice"),
 	CoopTutorialSkip = remoteEvent("CoopTutorialSkip"),
 	CoopState = remoteEvent("CoopState"),
 	CoopEvent = remoteEvent("CoopEvent"),

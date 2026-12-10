@@ -39,9 +39,9 @@ local RoomService = require("./RoomService")
 local Rooms = require("../Rooms")
 
 local IS_STUDIO = RunService:IsStudio()
-local SIZE = Config.GRID_SIZE
 local BOT_FIRST_USER_ID = -7001
 local PAIR_FLUSH_GAP_SECONDS = 20 -- the pair's row on the Co-op board is written at most this often after a run
+local PRACTICE_RATE = 1 -- how often the practice partner of practice() may move, a second
 local TUTORIAL_TICK_SECONDS = 0.2 -- how often the tutorial's partner looks at the board
 local TUTORIAL_AIM_SECONDS = 0.5 -- it holds a piece over its cell this long before letting go, like a person
 
@@ -141,10 +141,11 @@ local function creditMove(players: { any }, present: { boolean }, teamScore: num
 	end
 end
 
--- The pair's counted score goes to the Co-op board's row for them (written by LeaderboardService).
+-- The pair's counted score goes to the Co-op board's row for them (written by LeaderboardService). A pair with the
+-- practice partner has no row: the board is for two people.
 local function recordPair(players: { any }, countedScore: number, writeNow: boolean)
 	local first, second = players[1], players[2]
-	if first and second then
+	if first and second and isPlayer(first) and isPlayer(second) then
 		LeaderboardService.recordCoop((first :: Player).UserId, (second :: Player).UserId, countedScore, writeNow)
 	end
 end
@@ -423,14 +424,17 @@ local function onRoomFormed(room: Rooms.Room, inviteId: number?)
 		return
 	end
 	if inviteId == nil then
-		-- No invitation: only the tutorial makes a Co-op room that way.
+		-- No invitation: only the tutorial and practice() make a Co-op room that way.
 		local partner = bots[room.players[CoopTutorial.PARTNER_SEAT]]
-		if partner and partner.tutorial then
+		if not partner then
+			return
+		elseif partner.tutorial then
 			beginTutorial(room)
+			return
 		end
-		return
+	else
+		inviteOf[room.id] = inviteId
 	end
-	inviteOf[room.id] = inviteId
 	for _, member in room.players do
 		if isPlayer(member) then
 			GameService.abandonRun(member :: Player) -- one thing at a time: the solo run is over
@@ -528,6 +532,13 @@ function CoopService.start(_self: any)
 		end
 	end)
 
+	-- No arguments: who plays with Blocky, and whether they may, is all the server's.
+	Net.CoopPractice.OnServerEvent:Connect(function(player: Player)
+		if tutorialLimiter:allow(player) then
+			CoopService.practice(player)
+		end
+	end)
+
 	-- Skip inside the tutorial, or "Don't ask again" on the popup. Leaving the room is the client's CoopLeave.
 	Net.CoopTutorialSkip.OnServerEvent:Connect(function(player: Player, playing: unknown)
 		if not skipLimiter:allow(player) then
@@ -565,30 +576,9 @@ function CoopService.start(_self: any)
 	end)
 end
 
--- The practice partner's legal moves right now, or none.
-local function botMoves(bot: any): ({ { number } }, number?)
-	local view = runs:peek(bot)
-	if not view then
-		return {}, nil
-	end
-	local coop = view.coop
-	local moves: { { number } } = {}
-	for slot, piece in coop.session.tray do
-		if piece and coop:mayPlace(view.seat, slot) then
-			for y = 0, SIZE - piece.height do
-				for x = 0, SIZE - piece.width do
-					if coop:canPlace(view.seat, slot, x, y) then
-						table.insert(moves, { slot, x, y })
-					end
-				end
-			end
-		end
-	end
-	return moves, view.runId
-end
-
+-- A practice partner outside the tutorial: answers the player's pieces with its best move (CoopTutorial's free
+-- play), every 1 / rate seconds at most, and plays again when the game is over.
 local function playBot(bot: any, state: Bot)
-	local random = Random.new()
 	while bots[bot] == state do
 		task.wait(1 / state.rate)
 		if state.afk or bots[bot] ~= state then
@@ -597,19 +587,20 @@ local function playBot(bot: any, state: Bot)
 		local view = runs:peek(bot)
 		if view and view.coop.session.isOver then
 			rematch(bot) -- a practice partner is always up for another game
-		else
-			local moves, runId = botMoves(bot)
-			if #moves > 0 and runId then
-				local move = moves[random:NextInteger(1, #moves)]
+		elseif view then
+			local move = CoopTutorial.freePlayMove(view.coop, view.seat)
+			if move then
 				-- Like a person, it holds the piece over the cell for a moment before letting go.
-				local aim = runs:hover(bot, move[1], move[2], move[3])
+				local aim = runs:hover(bot, move.slot, move.x, move.y)
 				if aim then
 					fire(aim.to, Net.CoopPartnerHover, aim.slot, aim.x, aim.y)
 					task.wait(math.min(0.5, 0.4 / state.rate))
 				end
-				if bots[bot] == state and not state.afk then
+				view = runs:peek(bot) -- the board may have changed under it meanwhile
+				local still = if view then CoopTutorial.freePlayMove(view.coop, view.seat) else nil
+				if view and still and bots[bot] == state and not state.afk then
 					state.nextMoveId += 1
-					CoopService.place(bot, runId, state.nextMoveId, move[1], move[2], move[3])
+					CoopService.place(bot, view.runId, state.nextMoveId, still.slot, still.x, still.y)
 				end
 			end
 		end
@@ -660,7 +651,25 @@ function CoopService.startTutorial(player: Player): boolean
 	return true
 end
 
--- For the Studio debug bridge. Pairs the player with a practice partner that plays random legal moves
+-- A Co-op game with Blocky, for when nobody else in the server can play: a room of the two without an invitation
+-- (so it stays out of the invitation funnel), then a run like any other, except that it has no row on the Co-op
+-- board. False when the player can't have it right now (in a room, in the queue, solo tutorial not done).
+function CoopService.practice(player: Player): boolean
+	if not (Config.COOP.ENABLED or IS_STUDIO) or RoomService.roomOf(player) then
+		return false
+	end
+	local bot = newBot(CoopTutorial.PARTNER_NAME, CoopTutorial.PARTNER_NAME)
+	local state: Bot = { rate = PRACTICE_RATE, afk = false, nextMoveId = 0 }
+	bots[bot] = state -- before the room: onRoomFormed looks here
+	if not RoomService.form(player, bot, "coop") then
+		bots[bot] = nil
+		return false
+	end
+	task.spawn(playBot, bot, state)
+	return true
+end
+
+-- For the Studio debug bridge. Pairs the player with a practice partner that plays its best moves
 -- (`rate` a second), or changes the one they have: "afk" stops it moving (so the take over button can be tried),
 -- "back" lets it move again, "leave" takes it out of the room. Returns a line saying what happened.
 function CoopService.bot(player: Player, action: string, rate: number?): string

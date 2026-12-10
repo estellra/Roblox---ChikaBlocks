@@ -343,6 +343,35 @@ return function(t: TestKit.TestKit)
 			end
 			print(`  [Co-op tutorial] 40 free plays: {moves} moves, {retries} boards cleared for a stuck team`)
 		end)
+
+		-- CoopService.practice(): Blocky as the partner of an ordinary run, moved by freePlayMove.
+		t.it("partners a player through ordinary Co-op runs to game over", function()
+			local total = 0
+			for seed = 1, 40 do
+				local h = harness(seed)
+				assert(h.runs:start(ROOM), "the run starts")
+				local over = false
+				for _ = 1, 2000 do
+					local coop = view(h).coop
+					if coop.session.isOver then
+						over = true
+						break
+					end
+					local move = CoopTutorial.freePlayMove(coop, 2)
+					if move then
+						t.expect(move.slot >= 3).toBe(true) -- only its own pieces
+						accepted(place(h, BLOCKY, move.slot, move.x, move.y))
+					else
+						local slot, x, y = myMove(h)
+						assert(slot, `seed {seed}: nobody moves at score {coop.session.score}`)
+						accepted(place(h, ME, slot, x, y))
+					end
+					total += 1
+				end
+				t.expect(over).toBe(true)
+			end
+			print(`  [Co-op practice] 40 runs with Blocky: {total} moves`)
+		end)
 	end)
 
 	t.describe("CoopTutorial data and analytics", function()

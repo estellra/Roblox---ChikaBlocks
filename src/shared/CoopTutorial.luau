@@ -281,17 +281,23 @@ local function piecesOf(coop: any, seat: number): ({ number }, number)
 	return slots, count
 end
 
--- What Blocky plays now in lesson `index`, or nil when it waits. `coop` is the run's CoopSession. In free play
--- Blocky leaves the player the first go and answers each of their pieces, unless they have nothing that fits.
+-- What a bot partner in `seat` plays in free play, or nil when it waits: it leaves the other player the first go
+-- and answers each of their pieces, unless they have nothing that fits. Also the practice partner outside the
+-- tutorial (CoopService).
+function CoopTutorial.freePlayMove(coop: any, seat: number): Move?
+	local slots, mine = piecesOf(coop, seat)
+	local _, theirs = piecesOf(coop, 3 - seat)
+	if mine > theirs or not coop:hasMove(3 - seat) then
+		return bestMove(coop, seat, slots)
+	end
+	return nil
+end
+
+-- What Blocky plays now in lesson `index`, or nil when it waits. `coop` is the run's CoopSession.
 function CoopTutorial.botMove(index: number, coop: any): Move?
 	local lesson = lessonAt(index)
 	if lesson.goal == "score" then
-		local slots, mine = piecesOf(coop, PARTNER_SEAT)
-		local _, theirs = piecesOf(coop, PLAYER_SEAT)
-		if mine > theirs or not coop:hasMove(PLAYER_SEAT) then
-			return bestMove(coop, PARTNER_SEAT, slots)
-		end
-		return nil
+		return CoopTutorial.freePlayMove(coop, PARTNER_SEAT)
 	end
 	for _, move in lesson.script or {} do
 		if coop.session.tray[move.slot] then

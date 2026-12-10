@@ -14,6 +14,7 @@ local SocialService = game:GetService("SocialService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local CoopInviteView = require("../Views/CoopInviteView")
 local CoopPromptView = require("../Views/CoopPromptView")
+local CoopTutorial = require(ReplicatedStorage.Shared.CoopTutorial)
 local CoopView = require("../Views/CoopView")
 local GameController = require("./GameController")
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -83,10 +84,14 @@ end
 
 local function nameOf(userId: number): string?
 	local player = Players:GetPlayerByUserId(userId)
-	return if player then player.DisplayName else nil
+	if player then
+		return player.DisplayName
+	end
+	-- The server's bots have ids from -7002 down; Studio's test players have small negative ones.
+	return if userId <= -7000 then CoopTutorial.PARTNER_NAME else nil
 end
 
--- The display name of a player in the server, or nil (they left, or it is a practice partner).
+-- The display name of a player in the server, Blocky for the practice partner, or nil (they left).
 CoopController.nameOf = nameOf
 
 local function peopleList(): { CoopView.Person }
@@ -531,6 +536,18 @@ function CoopController.start(_self: any)
 		end,
 		onInviteFriends = inviteFriends,
 		onTutorial = CoopController.startTutorial,
+		onPractice = function()
+			Net.CoopPractice:FireServer()
+		end,
+		onPracticeDuel = function()
+			-- As with Practice on the queue screen, a player new to PVP is offered its tutorial first.
+			local function practice()
+				Net.PvpPractice:FireServer()
+			end
+			if not PvpTutorialHooks.offer(practice) then
+				practice()
+			end
+		end,
 	})
 	prompt = CoopPromptView.new(playerGui)
 	local cards = CoopInviteView.new(playerGui, answer)

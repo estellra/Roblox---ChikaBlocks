@@ -61,6 +61,8 @@ type Callbacks = {
 	onLeave: () -> (),
 	onInviteFriends: () -> (),
 	onTutorial: () -> (),
+	onPractice: () -> (), -- Co-op with Blocky, the bot
+	onPracticeDuel: () -> (), -- a practice PVP match against Blocky
 }
 
 type Row = {
@@ -98,6 +100,8 @@ export type CoopView = typeof(setmetatable(
 		friendsButton: Frame,
 		leaveButton: Frame,
 		tutorialButton: Frame,
+		practiceButton: Frame,
+		practiceDuelButton: Frame,
 		closeButton: TextButton,
 		pop: UIScale,
 		narrow: boolean, -- the rows were last drawn for a narrow card
@@ -329,6 +333,23 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		textSize = Theme.TextSize.Label,
 	})
 	friendsRoot.Visible = false
+	-- Blocky, the bot, for when nobody else can play: always under everything else.
+	local practiceRoot = Clay.button({
+		name = "PracticeCoop",
+		text = "Co-op with Blocky (bot)",
+		style = "secondary",
+		order = 9,
+		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
+		textSize = Theme.TextSize.Label,
+	})
+	local practiceDuelRoot = Clay.button({
+		name = "PracticeDuel",
+		text = "Duel Blocky (bot)",
+		style = "secondary",
+		order = 10,
+		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
+		textSize = Theme.TextSize.Label,
+	})
 	local empty = create("Frame", {
 		Name = "Empty",
 		LayoutOrder = 7,
@@ -381,6 +402,8 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		roomCard,
 		list,
 		empty,
+		practiceRoot,
+		practiceDuelRoot,
 	})
 
 	local closeButton = Clay.iconButton({ name = "Close", image = Theme.Images.Close })
@@ -448,6 +471,8 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		friendsButton = friendsRoot,
 		leaveButton = leaveRoot,
 		tutorialButton = tutorialRoot,
+		practiceButton = practiceRoot,
+		practiceDuelButton = practiceDuelRoot,
 		closeButton = closeButton,
 		pop = pop,
 		narrow = false,
@@ -471,6 +496,8 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	table.insert(self.connections, Clay.face(leaveRoot).Activated:Connect(callbacks.onLeave))
 	table.insert(self.connections, Clay.face(friendsRoot).Activated:Connect(callbacks.onInviteFriends))
 	table.insert(self.connections, Clay.face(tutorialRoot).Activated:Connect(callbacks.onTutorial))
+	table.insert(self.connections, Clay.face(practiceRoot).Activated:Connect(callbacks.onPractice))
+	table.insert(self.connections, Clay.face(practiceDuelRoot).Activated:Connect(callbacks.onPracticeDuel))
 	-- The card follows what it holds, and the screen it has to fit on. Fitting resizes the card, which these signals
 	-- report again: deferred, once per frame at most, it settles instead of running inside its own signal.
 	local fitQueued = false
@@ -664,7 +691,11 @@ function CoopView.render(self: CoopView)
 		friends.Parent = self.content
 	end
 	friends.Visible = state.canInviteFriends
-	Clay.setEnabled(self.tutorialButton, not state.inRoom and state.myBusy == nil)
+	local free = not state.inRoom and state.myBusy == nil
+	Clay.setEnabled(self.tutorialButton, free)
+	Clay.setEnabled(self.practiceButton, free and state.invitingUserId == nil)
+	self.practiceDuelButton.Visible = state.canDuel
+	Clay.setEnabled(self.practiceDuelButton, free and state.invitingUserId == nil)
 	self:fitCard()
 end
 
