@@ -10,10 +10,12 @@
 -- (CoopEvent "lesson"): the board of a new lesson is loaded a moment after the move that passed the last one, with no
 -- input meanwhile, nothing turns, and it ends on "Tutorial complete" instead of game over. CoopTutorialController
 -- draws the guidance on top.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CoopController = require("./CoopController")
+local CoopIntroView = require("../Views/CoopIntroView")
 local CoopSession = require(ReplicatedStorage.Shared.CoopSession)
 local CoopSync = require("../Util/CoopSync")
 local CoopTutorial = require(ReplicatedStorage.Shared.CoopTutorial)
@@ -34,6 +36,7 @@ local STATE_GAP_SECONDS = 1 -- the full state is asked for at most this often
 local CLOCK_SECONDS = 0.25 -- how often the Take over button is checked
 local AIM_GAP_SECONDS = 0.1 -- where the player aims a piece is sent at most this often (10 a second)
 local AIM_RENEW_SECONDS = 0.5 -- and sent again this often while it stays put, so the partner's shadow doesn't expire
+local INTRO_SECONDS = 1.8 -- how long "Mochi joined!" covers a game started from the menu
 local PARTNER_AIM_EXPIRES_SECONDS = 1.2 -- the partner's shadow goes if it isn't renewed by then (a lost message)
 
 local CoopRunController = {}
@@ -64,6 +67,8 @@ local aimSent: { slot: number, x: number, y: number }? = nil -- what the server 
 local aimSentAt = -math.huge
 local aimFlushToken = 0 -- identifies the latest delayed send
 local partnerAimToken = 0 -- identifies the latest shadow of the partner's, for its expiry
+local intro: CoopIntroView.CoopIntroView? = nil
+local introToken = 0 -- identifies the latest intro, so an older one's timer doesn't hide it
 
 local DEPS: CoopSync.Deps = { CoopSession = CoopSession, Pieces = Pieces }
 
@@ -246,6 +251,10 @@ local function detach()
 	sync = nil
 	tutorial = nil
 	lessonToken += 1
+	introToken += 1
+	if intro then
+		intro:hide()
+	end
 	clockToken += 1
 	aimWanted, aimSent = nil, nil
 	partnerAimToken += 1
@@ -486,6 +495,7 @@ end
 
 -- A run starts (or starts again): the screen is the Co-op run's from now on.
 local function enter(state: CoopSync.State, players: { number })
+	local fromMenu = sync == nil -- not Play again, which starts a new run in the same room
 	local run = CoopSync.new(DEPS, state)
 	sync = run
 	userIds = players
@@ -506,6 +516,23 @@ local function enter(state: CoopSync.State, players: { number })
 	refreshPlayAgain()
 	startClock(run)
 	tutorialChanged()
+	if fromMenu and not tutorial then
+		if not intro then
+			intro = CoopIntroView.new(Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui)
+		end
+		local view = intro :: CoopIntroView.CoopIntroView
+		view:show(
+			{ name = "You", userId = Players.LocalPlayer.UserId },
+			{ name = partnerName(), userId = players[3 - state.seat] }
+		)
+		introToken += 1
+		local token = introToken
+		task.delay(INTRO_SECONDS, function()
+			if token == introToken and intro then
+				intro:hide()
+			end
+		end)
+	end
 end
 
 local function onState(state: any, reason: unknown)
