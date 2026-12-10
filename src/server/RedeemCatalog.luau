@@ -8,7 +8,7 @@
 
 local catalog = {
 	CHIKA2026 = {
-		rewards = { { kind = "exp", amount = 300 }, { kind = "rotations", amount = 3 } },
+		rewards = { { kind = "rotations", amount = 3 }, { kind = "revive", amount = 1 } },
 		expiresAt = 1798761600,
 	},
 	ELPSYKONGROO = {
