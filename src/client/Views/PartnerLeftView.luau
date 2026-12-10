@@ -63,7 +63,6 @@ export type PartnerLeftView = typeof(setmetatable(
 		partner: Face,
 		badge: Frame,
 		badgeIcon: ImageLabel,
-		badgeMark: TextLabel,
 		request: Request?,
 		keyConnection: RBXScriptConnection?,
 		fitting: boolean,
@@ -195,19 +194,8 @@ function PartnerLeftView.new(playerGui: PlayerGui): PartnerLeftView
 		Name = "Icon",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.6, 0.6),
+		Size = UDim2.fromScale(0.68, 0.68),
 		BackgroundTransparency = 1,
-		Image = Theme.Images.Home,
-		ZIndex = 4,
-	})
-	local badgeMark = create("TextLabel", {
-		Name = "Mark",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		FontFace = fonts.Title,
-		TextSize = 22,
-		TextColor3 = colors.Text,
-		Text = "!",
 		ZIndex = 4,
 	})
 	local badge = create("Frame", {
@@ -221,7 +209,6 @@ function PartnerLeftView.new(playerGui: PlayerGui): PartnerLeftView
 		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel }),
 		badgeIcon,
-		badgeMark,
 	})
 	badge.Parent = partner.circle
 	local faces = create("Frame", {
@@ -364,7 +351,6 @@ function PartnerLeftView.new(playerGui: PlayerGui): PartnerLeftView
 		partner = partner,
 		badge = badge,
 		badgeIcon = badgeIcon,
-		badgeMark = badgeMark,
 		request = nil,
 		keyConnection = nil,
 		fitting = false,
@@ -396,10 +382,9 @@ function PartnerLeftView.open(self: PartnerLeftView, request: Request)
 	self.chip.Text = `Co-op score locked at <b>{Format.withCommas(request.countedScore)}</b>`
 	paint(self.you, request.you.name, request.you.userId)
 	paint(self.partner, request.partner.name, request.partner.userId)
-	-- Gold with the home icon: they went back to the menu. Coral with "!": the connection went.
+	-- Gold with a door: they went out of the room. Coral with crossed-out wifi: the connection went.
 	self.badge.BackgroundColor3 = if lost then Theme.Colors.Pieces[8] else Theme.Colors.Reward
-	self.badgeIcon.Visible = not lost
-	self.badgeMark.Visible = lost
+	self.badgeIcon.Image = if lost then Theme.Images.WifiOff else Theme.Images.Exit
 	layOut(self)
 	self.pop.Scale = 1
 	self.backdrop.Enabled = true
