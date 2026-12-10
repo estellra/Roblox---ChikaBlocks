@@ -33,9 +33,11 @@ local replyLimiter = RateLimiter.new(4, 2, os.clock)
 local cancelLimiter = RateLimiter.new(1, 1, os.clock)
 local leaveLimiter = RateLimiter.new(1, 1, os.clock)
 local formedListeners: { (room: Rooms.Room, inviteId: number?) -> () } = {}
-local leftListeners: { (room: Rooms.Room, player: Player, seat: number) -> () } = {}
+export type LeftHow = "room" | "server" -- left the room (or was put out of it), or left the server
+local leftListeners: { (room: Rooms.Room, player: Player, seat: number, how: LeftHow) -> () } = {}
 local closedListeners: { (room: Rooms.Room) -> () } = {}
 local queued: { [Player]: boolean } = {} -- in the ranked queue: can't be invited (PvpService says)
+local leavingServer: { [Player]: boolean } = {} -- being taken out of their room because they left the server
 
 -- The Co-op remotes do nothing until the mode is playable, except in Studio where it is being built. Duels likewise.
 local function enabled(): boolean
@@ -127,8 +129,9 @@ local function emit(event: Rooms.Event)
 			task.spawn(listener, event.room, event.inviteId)
 		end
 	elseif event.kind == "memberLeft" then
+		local how: LeftHow = if leavingServer[event.player] then "server" else "room"
 		for _, listener in leftListeners do
-			task.spawn(listener, event.room, event.player :: Player, event.seat)
+			task.spawn(listener, event.room, event.player :: Player, event.seat, how)
 		end
 	else
 		for _, listener in closedListeners do
@@ -231,8 +234,8 @@ function RoomService.onRoomFormed(callback: (room: Rooms.Room, inviteId: number?
 	table.insert(formedListeners, callback)
 end
 
--- Called with the room (as it is after) when a player leaves it, by leaving or by leaving the server.
-function RoomService.onMemberLeft(callback: (room: Rooms.Room, player: Player, seat: number) -> ())
+-- Called with the room (as it is after) when a player leaves it, by leaving or by leaving the server (`how`).
+function RoomService.onMemberLeft(callback: (room: Rooms.Room, player: Player, seat: number, how: LeftHow) -> ())
 	table.insert(leftListeners, callback)
 end
 
@@ -262,7 +265,9 @@ end
 -- since the order of PlayerRemoving handlers across services is not fixed.
 function RoomService.forget(player: Player)
 	queued[player] = nil
+	leavingServer[player] = true
 	rooms:remove(player)
+	leavingServer[player] = nil
 	inviteLimiter:forget(player)
 	replyLimiter:forget(player)
 	cancelLimiter:forget(player)

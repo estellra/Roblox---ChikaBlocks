@@ -447,12 +447,13 @@ local function onRoomFormed(room: Rooms.Room, inviteId: number?)
 	end
 end
 
-local function onMemberLeft(room: Rooms.Room, player: Player, _seat: number)
+local function onMemberLeft(room: Rooms.Room, player: Player, _seat: number, how: RoomService.LeftHow)
 	local outcome = runs:leave(player)
 	-- Leaving a tutorial ends nothing worth recording.
 	if outcome and not outcome.summary.tutorial then
 		if outcome.stayer and outcome.state then
-			fire(outcome.stayer, Net.CoopState, wireState(outcome.state), "takeover")
+			-- The stayer is asked whether to play on: "left" the room, or "lost" (Roblox took them off the server).
+			fire(outcome.stayer, Net.CoopState, wireState(outcome.state), if how == "server" then "lost" else "left")
 		end
 		departed(player, outcome.stayer, room.players, outcome.summary, "left")
 	end
@@ -671,7 +672,8 @@ end
 
 -- For the Studio debug bridge. Pairs the player with a practice partner that plays its best moves
 -- (`rate` a second), or changes the one they have: "afk" stops it moving (so the take over button can be tried),
--- "back" lets it move again, "leave" takes it out of the room. Returns a line saying what happened.
+-- "back" lets it move again, "leave" takes it out of the room, "lost" as if it had left the server. Returns a line
+-- saying what happened.
 function CoopService.bot(player: Player, action: string, rate: number?): string
 	if not IS_STUDIO then
 		return "practice partners are for Studio only"
@@ -685,12 +687,15 @@ function CoopService.bot(player: Player, action: string, rate: number?): string
 			end
 		end
 	end
-	if action == "afk" or action == "back" or action == "leave" then
+	if action == "afk" or action == "back" or action == "leave" or action == "lost" then
 		if not partner then
 			return "no practice partner in the player's room"
 		elseif action == "leave" then
 			RoomService.leave(partner)
 			return "the partner left"
+		elseif action == "lost" then
+			RoomService.forget(partner)
+			return "the partner left the server"
 		end
 		(bots[partner] :: Bot).afk = action == "afk"
 		return `the partner is {if action == "afk" then "idle" else "playing"}`

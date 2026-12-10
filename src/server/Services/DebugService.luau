@@ -16,7 +16,8 @@
 -- rewarded), to try the popup and the reward again; it answers with what they were, to put back.
 -- coop lists the Co-op invitations, rooms and rests, every player's CoopBusy and Level attributes, and their Co-op run.
 -- coopbot [userId] [moves per second] pairs the player with a practice partner that plays on the server (it also
--- plays again when the game is over); coopbot nil nil afk / back / leave idles it, wakes it, or takes it out.
+-- plays again when the game is over); coopbot nil nil afk / back / leave / lost idles it, wakes it, takes it out
+-- of the room, or takes it out as if it had left the server.
 -- pvpbot [userId] [moves per second] starts a practice PVP match against a bot that plays on the server (it also plays
 -- again); pvpbot nil nil afk / back / leave as for coopbot; pvpbot nil <points> queue puts a bot with those rank points
 -- in the ranked queue instead. pvp [userId] describes the player's match; pvp nil <n>

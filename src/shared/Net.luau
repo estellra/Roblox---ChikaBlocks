@@ -84,7 +84,9 @@
 --                                                present and userIds go by seat; nil when the player has no room
 --   CoopState(state, reason)                     the full Co-op run: { runId, seq, seat, userIds, session, takeOverAt? } with the
 --                                                CoopSession snapshot; reason is "start", "resync", "takeover" (the
---                                                partner is gone and every piece is the player's now) or "revive" (the
+--                                                player took over: every piece is theirs now), "left" or "lost" (the
+--                                                partner left the room, or the server: every piece is the player's
+--                                                now and they are asked whether to play on) or "revive" (the
 --                                                run was revived: a new set and a cleared middle). A tutorial run's state also
 --                                                has tutorial = { lesson, done }
 --   CoopEvent("move", runId, seq, seat, moveId, slot, x, y, score, set, isOver, takeOverAt)

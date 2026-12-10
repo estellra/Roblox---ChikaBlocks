@@ -27,6 +27,7 @@ local Format = require("../Views/Format")
 local GameController = require("./GameController")
 local MenuController = require("./MenuController")
 local Net = require(ReplicatedStorage.Shared.Net)
+local PartnerLeftView = require("../Views/PartnerLeftView")
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local Theme = require("../Views/Theme")
 
@@ -69,6 +70,7 @@ local aimFlushToken = 0 -- identifies the latest delayed send
 local partnerAimToken = 0 -- identifies the latest shadow of the partner's, for its expiry
 local intro: CoopIntroView.CoopIntroView? = nil
 local introToken = 0 -- identifies the latest intro, so an older one's timer doesn't hide it
+local partnerGone: PartnerLeftView.PartnerLeftView? = nil -- the card that asks whether to play on alone
 
 local DEPS: CoopSync.Deps = { CoopSession = CoopSession, Pieces = Pieces }
 
@@ -254,6 +256,9 @@ local function detach()
 	introToken += 1
 	if intro then
 		intro:hide()
+	end
+	if partnerGone then
+		partnerGone:close()
 	end
 	clockToken += 1
 	aimWanted, aimSent = nil, nil
@@ -537,6 +542,23 @@ local function enter(state: CoopSync.State, players: { number })
 	end
 end
 
+-- The partner has gone (no rejoin): every piece is the player's already, so Continue solo only closes the card.
+local function askToPlayOn(how: PartnerLeftView.How, run: CoopSync.CoopSync)
+	if not partnerGone then
+		partnerGone = PartnerLeftView.new(Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui)
+	end
+	local view = partnerGone :: PartnerLeftView.PartnerLeftView
+	local me = Players.LocalPlayer
+	view:open({
+		how = how,
+		you = { name = me.DisplayName, userId = me.UserId },
+		partner = { name = partnerName(), userId = userIds[3 - run.seat] },
+		countedScore = run:session().countedScore,
+		onSolo = function() end,
+		onMenu = GameController.requestMenu,
+	})
+end
+
 local function onState(state: any, reason: unknown)
 	if
 		typeof(state) ~= "table"
@@ -575,6 +597,9 @@ local function onState(state: any, reason: unknown)
 		presentTutorialComplete(0)
 	end
 	tutorialChanged()
+	if (reason == "left" or reason == "lost") and not tutorial and not run:session().session.isOver then
+		askToPlayOn(reason, run)
+	end
 end
 
 local function onMove(
@@ -693,6 +718,13 @@ local function onVotes(newVotes: { boolean })
 	end
 end
 
+-- Presses Continue solo or Back to menu on the card that comes when the partner has gone; for the Studio debug bridge.
+function CoopRunController.pressPartnerGone(button: "solo" | "menu")
+	if partnerGone then
+		partnerGone:press(button)
+	end
+end
+
 -- Presses Take over for the player (the button does the same); for the Studio debug bridge.
 function CoopRunController.takeOver()
 	source.takeOver()
@@ -751,10 +783,11 @@ function CoopRunController.describe(): string
 		return "no Co-op run"
 	end
 	local shown = run:session()
+	local gone = if partnerGone then partnerGone:describe() else "closed"
 	return `run={run.runId} seat={run.seat} seq={run.seq} pending={run:pendingCount()} partner="{partnerName()}" left={partnerLeft()} score={shown.session.score} counted={shown.countedScore} over={shown.session.isOver} revives={shown.session.revivesUsed} free={table.concat(
 		shown.freeRotations,
 		"/"
-	)} votes={tostring(votes[1])}/{tostring(votes[2])} takeOverAt={run.takeOverAt} status="{statusText()}"`
+	)} votes={tostring(votes[1])}/{tostring(votes[2])} takeOverAt={run.takeOverAt} status="{statusText()}" partnerGone={gone}`
 end
 
 function CoopRunController.start(_self: any)

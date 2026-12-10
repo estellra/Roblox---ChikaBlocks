@@ -28,8 +28,10 @@
 --           page, "hints" flips the match tips; "move" plays the hand's move (or any move), "finish" plays moves until
 --           the tutorial is over or the time runs out. Lessons can be jumped with ChikaServerDebug "pvp" nil n "lesson")
 --           coop run | coop play [moves] | coop again | coop leave | coop takeover | coop rotate [slot] | coop revive
+--           coop solo | coop menu
 --           (the Co-op run on this screen: its state, play random moves of the player's own, Play again, Menu / Leave
---           run, Take over. Pair with the practice partner first: ServerStorage.ChikaServerDebug "coopbot")
+--           run, Take over, and the buttons of the card that comes when the partner has gone. Pair with the practice
+--           partner first: ServerStorage.ChikaServerDebug "coopbot")
 --           sounds [clear] (the sound cues asked for lately, oldest first, and the music track; clear empties the list)
 -- Screen positions are in GUI space (as AbsolutePosition); `inset` is GuiService:GetGuiInset().
 local GuiService = game:GetService("GuiService")
@@ -503,6 +505,8 @@ local function handle(rng: Random, command: string, ...: any): string
 			GameController.requestMenu()
 		elseif action == "takeover" then
 			CoopRunController.takeOver()
+		elseif action == "solo" or action == "menu" then
+			CoopRunController.pressPartnerGone(action)
 		elseif action == "rotate" then
 			local turned = GameController.tryRotate(tonumber(first) or 1)
 			task.wait(0.1)
