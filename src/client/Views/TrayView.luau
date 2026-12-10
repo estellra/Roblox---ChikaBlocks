@@ -94,20 +94,15 @@ function TrayView.new(parent: GuiObject, onRotate: (slot: number) -> ()): TrayVi
 			AutoButtonColor = false,
 			Text = "",
 		})
-		-- The visible disc. The game fonts have no turn arrow; its glyph comes from the emoji fallback.
-		local disc = Clay.iconButton({ name = "Disc", text = "🔄" })
+		-- The visible disc, with the turn arrow.
+		local disc = Clay.iconButton({ name = "Disc", image = Theme.Images.Rotate })
 		disc.AnchorPoint = Vector2.new(0.5, 0.5)
 		disc.Position = UDim2.fromScale(0.5, 0.5)
 		disc.Size = UDim2.fromScale(0.8, 0.8)
 		disc.Interactable = false -- presses fall through to the touch area around it
 		disc.ZIndex = 3
-		local glyph = disc:FindFirstChild("Icon")
-		if glyph and glyph:IsA("TextLabel") then
-			glyph.TextScaled = true
-			glyph.AnchorPoint = Vector2.new(0.5, 0.5)
-			glyph.Position = UDim2.fromScale(0.5, 0.5)
-			glyph.Size = UDim2.fromScale(0.6, 0.6) -- the emoji's square must stay inside the disc
-		end
+		local glyph = disc:FindFirstChild("Icon") :: ImageLabel
+		glyph.Size = UDim2.fromScale(0.66, 0.66)
 		-- The touch area is a square that is never smaller than the minimum touch target, even when the slot is
 		-- tiny (a phone held sideways); the disc inside may be smaller. setLayout() places it.
 		local rotate = create("TextButton", {

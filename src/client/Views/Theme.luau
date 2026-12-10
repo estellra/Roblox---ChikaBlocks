@@ -316,6 +316,7 @@ local Theme: Theme = {
 		Sound = "rbxassetid://124579777068793",
 		Close = "rbxassetid://103108059044688",
 		Crown = "rbxassetid://81606146791219",
+		Rotate = "rbxassetid://109343890077056", -- assets/rotate.png
 		Hand = "rbxassetid://124249155588203",
 		Sparkle = "rbxassetid://133617760185793",
 		MascotHappy = "rbxassetid://118309270467534",

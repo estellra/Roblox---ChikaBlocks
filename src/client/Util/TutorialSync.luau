@@ -109,7 +109,7 @@ local COPY: { [string]: { [Device]: Text } } = {
 		gamepad = { title = "Build a combo", subtitle = "Clear 3 times in a row" },
 	},
 	rotate = {
-		pointer = { title = "Turn the block", subtitle = "Press 🔄, then place it" },
+		pointer = { title = "Turn the block", subtitle = "Press the arrow, then place it" },
 		keyboard = { title = "Turn the block", subtitle = "R turns, then place it" },
 		gamepad = { title = "Turn the block", subtitle = "Y turns, then place it" },
 	},
