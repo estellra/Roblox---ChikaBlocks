@@ -712,9 +712,9 @@ function Hud.setForfeitArmed(self: Hud, armed: boolean)
 	self.pauseMenuButton.Text = if armed then "Sure? Tap again" else "Forfeit"
 end
 
--- The partner's name in the bar and the Co-op pause panel (nil for a solo run).
-function Hud.setPartner(self: Hud, name: string?)
-	self.bar:setPartner(name)
+-- The partner's name (and avatar) in the bar and the Co-op pause panel (nil for a solo run).
+function Hud.setPartner(self: Hud, name: string?, userId: number?)
+	self.bar:setPartner(name, userId)
 	self.pauseRestartRoot.Visible = name == nil -- a Co-op run has no restart: leaving is the other choice
 	self.pauseNote.Visible = name ~= nil
 	self.pauseMenuButton.Text = if name then "Leave run" else "Menu"

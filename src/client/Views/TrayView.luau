@@ -36,7 +36,7 @@ TrayView.__index = TrayView
 
 -- own: the slots that are the player's (the other two are the partner's). fitName: shrink the partner's name to the
 -- card rather than cutting it (the Co-op tutorial's tray is small on a phone).
-export type Coop = { own: { number }, partnerName: string, fitName: boolean? }
+export type Coop = { own: { number }, partnerName: string, partnerUserId: number?, fitName: boolean? }
 
 export type TrayView = typeof(setmetatable(
 	{} :: {

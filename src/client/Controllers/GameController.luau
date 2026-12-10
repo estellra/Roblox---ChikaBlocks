@@ -865,7 +865,7 @@ function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
 		views.tray:configure(tray)
 		-- Reset a match's pause panel first: setPartner sets up the Co-op one, which setMatchPause(false) would undo.
 		views.hud:setMatchPause(false)
-		views.hud:setPartner(if tray then tray.partnerName else nil)
+		views.hud:setPartner(if tray then tray.partnerName else nil, if tray then tray.partnerUserId else nil)
 		if newSource.isMatch then
 			views.hud:setMatchPause(true)
 		end

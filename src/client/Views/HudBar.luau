@@ -1,8 +1,9 @@
 --!strict
--- The bar above the board: pause button, score, best score (in Co-op: who the player is with) and combo. In a PVP
+-- The bar above the board: pause button, score, best score (in Co-op: both players' avatars instead) and combo. In a PVP
 -- match the match clock (TIME) takes the pills' place (setTimer). In landscape it sits on a card in the
 -- side column; in portrait it floats on the sky across the top. All sizes are shares of the HUD area, so it
 -- keeps its proportions on any screen. The score counts up to each new value instead of jumping.
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
 local Clay = require("./Clay")
@@ -18,6 +19,47 @@ local PILL_MIN, PILL_MAX = 22, 32
 local PILL_ROW_MAX = 28 -- side by side in a short bar
 local PILL_ROW_MIN_WIDTH = 400 -- a short bar narrower than this has no room for two pills beside the score
 local SCORE_POP_SCALE = 1.1 -- the score swells to this as it goes up
+local AVATAR_MIN, AVATAR_MAX = 24, 44 -- the Co-op avatars, from the pill height
+local AVATAR_OVERLAP = 0.3 -- the partner's avatar covers this share of the player's
+
+-- A round avatar with an initial under it, for a player with none (Blocky).
+local function avatarCircle(name: string, order: number, color: Color3): Frame
+	local colors = Theme.Colors
+	return create("Frame", {
+		Name = name,
+		LayoutOrder = order,
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		ZIndex = order,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = colors.Outline, Thickness = 2 }),
+		create("TextLabel", {
+			Name = "Initial",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			FontFace = Theme.Fonts.Title,
+			TextScaled = true,
+			TextColor3 = colors.Text,
+			ZIndex = order,
+			Text = "",
+		}, { create("UIPadding", { PaddingTop = UDim.new(0.2, 0), PaddingBottom = UDim.new(0.2, 0) }) }),
+		create("ImageLabel", {
+			Name = "Avatar",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = order,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }),
+	})
+end
+
+local function paintAvatar(circle: Frame, name: string, userId: number?)
+	local avatar = circle:FindFirstChild("Avatar") :: ImageLabel
+	local initial = circle:FindFirstChild("Initial") :: TextLabel
+	avatar.Image = Format.headshot(userId)
+	initial.Text = string.upper(string.sub(name, 1, 1))
+	initial.Visible = avatar.Image == ""
+end
 local COMBO_POP_SCALE = 0.7 -- the combo pill grows from this
 
 local HudBar = {}
@@ -39,6 +81,13 @@ export type HudBar = typeof(setmetatable(
 		scoreCounter: NumberValue, -- the number on show, tweened toward the score
 		scoreTween: Tween?,
 		score: number,
+		caption: TextLabel,
+		partner: string?, -- the Co-op partner's name; nil in a solo run
+		team: Frame, -- the two players' avatars, in Co-op
+		teamLabel: TextLabel,
+		youAvatar: Frame,
+		partnerAvatar: Frame,
+		faceLayout: UIListLayout,
 		bestPill: Frame,
 		comboPill: Frame,
 		comboPop: UIScale,
@@ -107,6 +156,47 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 	local bestPill = Clay.pill({ name = "Best", text = "0", icon = Theme.Images.Crown, order = 1 })
 	local comboPill = Clay.pill({ name = "Combo", text = "Combo x2", style = "reward", order = 2 })
 	comboPill.Visible = false
+	-- Co-op: the two players' avatars, the partner's over the player's, and "You & Mochi" under them.
+	local youAvatar = avatarCircle("You", 1, colors.Button)
+	local partnerAvatar = avatarCircle("Partner", 2, colors.ButtonSecondary)
+	local faceLayout = create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+	})
+	local teamLabel = create("TextLabel", {
+		Name = "Names",
+		LayoutOrder = 2,
+		Size = UDim2.fromOffset(0, 14),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		FontFace = fonts.Label,
+		TextSize = 13,
+		TextColor3 = colors.Text,
+		Text = "",
+	})
+	local team = create("Frame", {
+		Name = "Team",
+		LayoutOrder = 0,
+		Size = UDim2.new(),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, {
+		create("UIListLayout", {
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 2),
+		}),
+		create("Frame", {
+			Name = "Faces",
+			LayoutOrder = 1,
+			Size = UDim2.new(),
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+		}, { faceLayout, youAvatar, partnerAvatar }),
+		teamLabel,
+	})
 	local comboPop = create("UIScale", { Parent = comboPill })
 	local pillLayout = create("UIListLayout", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
@@ -121,6 +211,7 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 		BackgroundTransparency = 1,
 	}, {
 		pillLayout,
+		team,
 		bestPill,
 		comboPill,
 	})
@@ -201,6 +292,11 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 		score = 0,
 		caption = caption,
 		partner = nil,
+		team = team,
+		teamLabel = teamLabel,
+		youAvatar = youAvatar,
+		partnerAvatar = partnerAvatar,
+		faceLayout = faceLayout,
 		bestPill = bestPill,
 		comboPill = comboPill,
 		comboPop = comboPop,
@@ -228,6 +324,12 @@ function HudBar.fitPills(self: HudBar)
 	self.pillLayout.FillDirection = if row then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	Clay.setPillHeight(self.bestPill, height)
 	Clay.setPillHeight(self.comboPill, height)
+	-- A short bar has room for the avatars only, at pill height.
+	local face = if short then height else math.clamp(math.floor(height * 1.35), AVATAR_MIN, AVATAR_MAX)
+	self.youAvatar.Size = UDim2.fromOffset(face, face)
+	self.partnerAvatar.Size = UDim2.fromOffset(face, face)
+	self.faceLayout.Padding = UDim.new(0, -math.floor(face * AVATAR_OVERLAP))
+	self.teamLabel.Visible = not short
 	self.comboFits = row or not short
 	self.comboPill.Visible = self.combo >= 2 and self.comboFits
 	-- Not during the tutorial either: an empty card around one button would look like a panel.
@@ -291,23 +393,24 @@ function HudBar.setScore(self: HudBar, score: number, best: number)
 			self.scoreCounter.Value = score -- a new run starts from where it is, at once
 		end
 	end
-	local bestText = if self.partner then `With {self.partner}` else Format.withCommas(best)
+	local bestText = Format.withCommas(best)
 	local bestLabel = Clay.pillLabel(self.bestPill)
-	if bestLabel.Text ~= bestText then
+	if not self.partner and bestLabel.Text ~= bestText then
 		bestLabel.Text = bestText
 	end
 end
 
--- In Co-op the score is the team's and the best-score pill says who the player is with; nil goes back to solo.
-function HudBar.setPartner(self: HudBar, name: string?)
+-- In Co-op the score is the team's and both players' avatars take the best-score pill's place; nil goes back to solo.
+function HudBar.setPartner(self: HudBar, name: string?, userId: number?)
 	self.partner = name
 	self.caption.Text = if name then "TEAM SCORE" else "SCORE"
-	local icon = self.bestPill:FindFirstChild("Icon") :: ImageLabel?
-	if icon then
-		icon.Visible = name == nil
-	end
+	self.bestPill.Visible = name == nil
+	self.team.Visible = name ~= nil
 	if name then
-		Clay.pillLabel(self.bestPill).Text = `With {name}`
+		local me = Players.LocalPlayer
+		paintAvatar(self.youAvatar, me.DisplayName, me.UserId)
+		paintAvatar(self.partnerAvatar, name, userId)
+		self.teamLabel.Text = `You & {name}`
 	end
 end
 

@@ -508,10 +508,12 @@ local function enter(state: CoopSync.State, players: { number })
 		notify(tutorialStartedListeners)
 	end
 	MenuController.leaveForGame()
-	GameController.attachSource(
-		if tutorial then tutorialSource else source,
-		{ own = CoopSession.slotsOf(run.seat), partnerName = partnerName(), fitName = tutorial ~= nil }
-	)
+	GameController.attachSource(if tutorial then tutorialSource else source, {
+		own = CoopSession.slotsOf(run.seat),
+		partnerName = partnerName(),
+		partnerUserId = players[3 - run.seat],
+		fitName = tutorial ~= nil,
+	})
 	GameController.sourceReplaced()
 	refreshPlayAgain()
 	startClock(run)
