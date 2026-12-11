@@ -28,12 +28,19 @@ local DECOR_CELL = 26 -- pixels per cell of the floating blocks
 local OPEN_START_SCALE = 0.96 -- the menu grows from this as it opens
 local CORNER_ROW = 12 + 44 + Theme.Spacing.ButtonLip + 8 -- Support us, Settings and Tutorial along the top, and a gap
 local CODES_ROW_MIN_WIDTH = 12 + 124 + 10 + 124 + 10 + 44 + 10 + 124 + 12 -- Codes fits in the top row
--- Floating blocks: piece, position (share of the screen), tilt in degrees.
+-- Floating blocks: piece, position (share of the screen), tilt in degrees. Kept near the edges, clear of the logo and
+-- the buttons, in every block colour.
 local DECOR = {
-	{ id = "L3_2", x = 0.12, y = 0.24, tilt = -8 },
+	{ id = "L3_2", x = 0.12, y = 0.44, tilt = -8 },
 	{ id = "I3_H", x = 0.42, y = 0.19, tilt = 6 },
 	{ id = "T4_2", x = 0.87, y = 0.34, tilt = -10 },
 	{ id = "O2", x = 0.09, y = 0.93, tilt = 8 },
+	{ id = "S_V", x = 0.05, y = 0.62, tilt = -6 },
+	{ id = "Dot", x = 0.6, y = 0.09, tilt = 12 },
+	{ id = "J4_1", x = 0.95, y = 0.64, tilt = 10 },
+	{ id = "Z_H", x = 0.82, y = 0.95, tilt = -7 },
+	{ id = "I2_V", x = 0.4, y = 0.9, tilt = 9 },
+	{ id = "L4_2", x = 0.33, y = 0.1, tilt = -12 },
 }
 
 local MenuView = {}
@@ -101,7 +108,8 @@ local function text(name: string, order: number, value: string, font: Font, size
 	})
 end
 
--- Blocks drifting up and down behind the menu; returns the tweens so they can be paused while it is closed.
+-- Blocks drifting and swaying behind the menu, each on its own rhythm, so one that stops (the Liminal Lobby's door,
+-- PHASE10) stands out. Returns the tweens, two per block, so they can be paused while the menu is closed.
 local function addFloaters(parent: GuiObject): { Tween }
 	local tweens = {}
 	for index, decor in DECOR do
@@ -112,9 +120,16 @@ local function addFloaters(parent: GuiObject): { Tween }
 		frame.Position = UDim2.fromScale(decor.x, decor.y)
 		frame.Rotation = decor.tilt
 		frame.Parent = parent
-		local info = TweenInfo.new(2.2 + index * 0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-		local drift = TweenService:Create(frame, info, { Position = UDim2.new(decor.x, 0, decor.y, -10) })
-		table.insert(tweens, drift)
+		-- Spread from the index so neighbours never move together: 18..31 px sideways, 26..45 px up, 8..12 degrees.
+		local dx = (if index % 2 == 0 then 1 else -1) * (18 + (index * 7) % 14)
+		local dy = -(26 + (index * 11) % 20)
+		local sway = (if index % 3 == 0 then -1 else 1) * (8 + index % 5)
+		local move =
+			TweenInfo.new(2.6 + (index * 0.43) % 1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+		local turn =
+			TweenInfo.new(3.1 + (index * 0.61) % 1.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+		table.insert(tweens, TweenService:Create(frame, move, { Position = UDim2.new(decor.x, dx, decor.y, dy) }))
+		table.insert(tweens, TweenService:Create(frame, turn, { Rotation = decor.tilt + sway }))
 	end
 	return tweens
 end
