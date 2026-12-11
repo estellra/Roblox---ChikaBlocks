@@ -125,6 +125,25 @@ return function(t: TestKit.TestKit)
 			end
 		end)
 
+		t.it("sends the house drawing's pieces only with the drawing", function()
+			for _, note in Arg.stateFor(at(Arg.ENDED)).notes do
+				t.expect(note.pieces ~= nil).toBe(note.drawing == true)
+			end
+			t.expect(#Arg.stateFor(at(2)).notes > 0).toBe(true)
+			for _, note in Arg.stateFor(at(2)).notes do
+				t.expect(note.pieces).toBe(nil)
+			end
+		end)
+
+		t.it("marks notes new until the Lobby is entered in their chapter", function()
+			local state = at(3)
+			t.expect(Arg.stateFor(state).seenChapter).toBe(1)
+			Arg.report(state, "lobby", NO_FACTS, NOW) -- refused: the music is on
+			t.expect(state.seenChapter).toBe(1)
+			Arg.report(state, "lobby", { musicOff = true, visitedLobby = false }, NOW)
+			t.expect(Arg.stateFor(state).seenChapter).toBe(3)
+		end)
+
 		t.it("sends a copy, never the content's own tables", function()
 			local note = Arg.stateFor(at(2)).notes[1]
 			t.expect(note == (ArgContent.NOTES[1] :: any)).toBe(false)

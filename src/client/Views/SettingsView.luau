@@ -6,6 +6,7 @@
 -- plays and saves it. Closing works by the X button, Escape or Backspace, and the gamepad B button.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -23,6 +24,9 @@ local BAR_HEIGHT = 12
 local KNOB_SIZE = 30
 local HIT_HEIGHT = 44 -- the slider's touch target, taller than the bar it draws
 local STICK_PUSH = 0.6 -- how far the left stick goes before it counts as a step
+local WHISPER_FADE = TweenInfo.new(1.2, Enum.EasingStyle.Sine)
+local WHISPER_HOLD = 3.5
+local WHISPER_LEVEL = 0.45 -- the whisper's text transparency at its clearest
 local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Escape] = true,
 	[Enum.KeyCode.Backspace] = true,
@@ -59,6 +63,8 @@ export type SettingsView = typeof(setmetatable(
 		gui: ScreenGui,
 		pop: UIScale,
 		sliders: { Slider },
+		whisperLabel: TextLabel, -- a faint line under the sliders (PHASE10), hidden until whisper()
+		whisperToken: number,
 		dragging: { slider: Slider, input: InputObject }?,
 		stickSide: number, -- -1, 0 or 1: where the left stick was last, so holding it is one step
 		onClose: () -> (),
@@ -231,6 +237,19 @@ function SettingsView.new(
 		frame.Parent = body
 		table.insert(sliders, slider)
 	end
+	local whisperLabel = create("TextLabel", {
+		Name = "Whisper",
+		LayoutOrder = #ROWS + 1,
+		Size = UDim2.new(1, 0, 0, 22),
+		BackgroundTransparency = 1,
+		FontFace = Theme.Fonts.Body,
+		TextSize = 15,
+		TextColor3 = colors.TextMuted,
+		TextTransparency = 1,
+		Text = "",
+		Visible = false,
+		Parent = body,
+	})
 	sliders[1].hit.NextSelectionDown = sliders[2].hit
 	sliders[2].hit.NextSelectionUp = sliders[1].hit
 
@@ -272,6 +291,8 @@ function SettingsView.new(
 		gui = gui,
 		pop = pop,
 		sliders = sliders,
+		whisperLabel = whisperLabel,
+		whisperToken = 0,
 		dragging = nil,
 		stickSide = 0,
 		onClose = onClose,
@@ -411,6 +432,8 @@ function SettingsView.close(self: SettingsView)
 	end
 	self.backdrop.Enabled = false
 	self.gui.Enabled = false
+	self.whisperToken += 1 -- a line still showing is gone when the panel opens again
+	self.whisperLabel.Visible = false
 	local selected = GuiService.SelectedObject
 	if selected and selected:IsDescendantOf(self.gui) then
 		GuiService.SelectedObject = nil
@@ -419,6 +442,29 @@ function SettingsView.close(self: SettingsView)
 		self.keyConnection:Disconnect()
 		self.keyConnection = nil
 	end
+end
+
+-- A faint line that fades in under the sliders, stays a few seconds and fades away.
+function SettingsView.whisper(self: SettingsView, line: string)
+	self.whisperToken += 1
+	local token = self.whisperToken
+	local label = self.whisperLabel
+	label.Text = line
+	label.TextTransparency = 1
+	label.Visible = true
+	TweenService:Create(label, WHISPER_FADE, { TextTransparency = WHISPER_LEVEL }):Play()
+	task.delay(WHISPER_FADE.Time + WHISPER_HOLD, function()
+		if self.whisperToken ~= token then
+			return
+		end
+		local out = TweenService:Create(label, WHISPER_FADE, { TextTransparency = 1 })
+		out.Completed:Connect(function()
+			if self.whisperToken == token then
+				label.Visible = false
+			end
+		end)
+		out:Play()
+	end)
 end
 
 function SettingsView.isOpen(self: SettingsView): boolean

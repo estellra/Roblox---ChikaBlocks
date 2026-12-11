@@ -213,6 +213,25 @@ Khác plan:
 
 Studio (2026-12-11, Play một người, PC ngang): `volume music 0` → server ghi `silence`, client mascot buồn, khối bay dừng (ảnh), `ambient=whisper`; `volume music 0.5` → hết im lặng. Xoay khay 2 qua `tryRotate` 20 lần → chương 2, câu "Turning it won't make it fit..." hiện, `hushed=true` (ảnh). `ArgReport("forgotten_move")` 47 giây sau khi bắt đầu ván bị từ chối; sau `arg idle` thì nhận: 5 khối mờ lần lượt (mỗi khối ~4 giây, cách ~2 giây), đúng ô của The Promise, câu thoại cùng khối thứ hai; bấm chuột thì dừng và xoá khối đang hiện. Output không lỗi. Chưa xem Device Simulator (để vào lượt thử sau khi publish).
 
+## Kết quả M43
+
+Làm ngày 2026-12-11. Lune: 599 test pass (thêm: chỉ ghi chú bức vẽ mang ô của ngôi nhà; ghi chú mới cho tới khi vào Lobby trong chương của nó); selene sạch.
+
+- Cửa vào: khi Lobby đã mở (chương ≥ 2), lưu Music = 0 thì server gửi `ArgEvent("quiet", { text })` và Settings hiện mờ "It's quieter on the other side." (`SettingsView.whisper`). Mỗi khi Music ở 0, menu im lặng (`ArgController.updateQuiet`): mascot buồn, nghiêng về phía cửa, các khối dừng, riêng khối `DOOR` trôi chậm về phía mascot. Khối đó là một nút (chạm, chuột; tay cầm: sang trái từ Play), bấm vào thì vào Lobby. Kéo Music lên thì menu trở lại bình thường. Vào game mà Music vẫn ở 0 thì cửa có sẵn.
+- `LobbyController` + `Views/LiminalView`: bầu trời của menu với logo trượt xuống và mờ, không có nút hay mascot, vài khối đứng yên sai chỗ, lớp phai màu kiểu ảnh cũ (tắt sau ending), tiếng gió (`Theme.Ambient.wind`, id trống). Các ghi chú nằm trên lưới 5×4, mỗi ghi chú giữ chỗ khi có thêm ghi chú mới. Bấm ghi chú thì mở tờ giấy: số, tiêu đề ("Development Note", "Unsaved"), chữ, và hình với ghi chú #11. Quay lại bằng nút góc, Escape, Backspace hoặc nút B (đóng tờ giấy trước).
+- Ghi chú mới sáng lên (viền vàng nhấp nháy, đứng yên khi Reduce Motion) nếu chương của nó lớn hơn `arg.seenChapter`. Server ghi `seenChapter` khi nhận `ArgReport("lobby")`. Đọc rồi thì hết sáng trong lần vào đó.
+- Bức vẽ ngôi nhà: `stateFor` gửi `pieces = ArgPatterns.PROMISE` kèm ghi chú bức vẽ. Khi chưa có ảnh, client vẽ 20 ô màu phẳng, hơi lệch như nét trẻ con, trên nền xanh. Đọc nó thì gửi `ArgReport("house_drawing")`.
+- Debug client: `ChikaDebug("lobby" [, "door" | "read", id | "back"])`.
+
+Khác plan:
+- Chưa có ảnh mascot nhìn nghiêng: `Theme.Images.MascotAside` để trống, mascot buồn nghiêng 8° về phía cửa thay vào đó.
+- Mẩu giấy là khung màu kem do code vẽ (chưa có ảnh giấy). Bức vẽ ngôi nhà dùng ảnh khi `ArgContent` có id, không thì vẽ bằng ô.
+- `seenChapter` là trường mới trong `arg` (Reconcile, không migration).
+- Ghi chú mới mở trong lúc đang ở Lobby (sau bức vẽ) chỉ hiện ở lần vào sau.
+
+Studio (2026-12-11, Play một người, PC ngang 960×520): chương 1, Music = 0 → chỉ có Silence (không cửa). Chương 2: bấm chuột mở Settings, Music = 0 → câu mờ hiện dưới thanh trượt (ảnh); đóng Settings bằng chuột → chỉ khối cửa còn di chuyển (đo vị trí 10 khối trong 2 giây), mascot `Rotation = -8` (trên ảnh khó thấy). Bấm chuột vào khối cửa → Lobby mở, server ghi `lobby`, tiếng gió thay tiếng thì thầm, 5 ghi chú cùng sáng; đọc #05 thì hết sáng. Quay lại → menu, tiếng thì thầm trở lại. Chạy lại Play với Music vẫn 0 ở chương 3: cửa có sẵn, chỉ 6 ghi chú chương 3 sáng; đọc #11 → hình 20 ô, server mở chương 4. Chương 6: 20 ghi chú có #34, không còn lớp phai. Music lên 0,5 → hết im lặng, hết cửa. Output không lỗi.
+Chưa xem: hình của Lobby và tờ giấy (cửa sổ Studio bị ẩn giữa chừng nên không chụp được), tay cầm, Device Simulator (cảm ứng, màn dọc).
+
 ## Điều kiện kích hoạt
 
 Phiên riêng sẽ chốt điều kiện và điền vào `ArgConfig` (server). Mỗi egg có:

@@ -166,11 +166,15 @@ function ArgService.turned(player: Player, slot: number)
 	end
 end
 
--- The saved Music level changed (SettingsService). At 0 the silence answers (Silence Secret).
+-- The saved Music level changed (SettingsService). At 0 the silence answers (Silence Secret), and once the Lobby is
+-- open the Settings panel says where the quiet leads.
 function ArgService.musicChanged(player: Player, level: number)
 	local data = DataService.get(player)
 	if not data or level ~= 0 then
 		return
+	end
+	if data.arg.chapter >= 2 then
+		ArgService.event(player, "quiet", { text = ArgContent.LINES.silenceHint })
 	end
 	if Arg.check(data.arg, "silence", ArgService.context(player, data, visitOf(player).mode)) then
 		ArgService.event(player, "silence")

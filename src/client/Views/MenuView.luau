@@ -42,6 +42,10 @@ local DECOR = {
 	{ id = "I2_V", x = 0.4, y = 0.9, tilt = 9 },
 	{ id = "L4_2", x = 0.33, y = 0.1, tilt = -12 },
 }
+local DOOR = 1 -- the block that keeps drifting when the menu goes quiet: the Liminal Lobby's door (PHASE10)
+local DOOR_DRIFT = TweenInfo.new(7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+local DOOR_REACH = 0.3 -- how far toward the mascot it drifts, as a share of the way
+local DOOR_PAD = 16 -- the door's touch target reaches this far past the block
 
 local MenuView = {}
 MenuView.__index = MenuView
@@ -86,7 +90,11 @@ export type MenuView = typeof(setmetatable(
 		codesStacked: boolean,
 		settingsButton: TextButton,
 		floaters: { Tween },
+		floaterFrames: { Frame },
 		silent: boolean, -- the Silence Secret's look (PHASE10): the mascot sad, the blocks still
+		doorButton: TextButton, -- over the DOOR block; only there while the door is open
+		doorDrift: Tween?,
+		onDoor: (() -> ())?,
 		ready: boolean, -- false until the saved profile has arrived
 		onPlay: () -> (),
 		keyConnection: RBXScriptConnection?,
@@ -110,9 +118,10 @@ local function text(name: string, order: number, value: string, font: Font, size
 end
 
 -- Blocks drifting and swaying behind the menu, each on its own rhythm, so one that stops (the Liminal Lobby's door,
--- PHASE10) stands out. Returns the tweens, two per block, so they can be paused while the menu is closed.
-local function addFloaters(parent: GuiObject): { Tween }
-	local tweens = {}
+-- PHASE10) stands out. Returns the tweens, two per block, so they can be paused while the menu is closed, and the
+-- blocks.
+local function addFloaters(parent: GuiObject): ({ Tween }, { Frame })
+	local tweens, frames = {}, {}
 	for index, decor in DECOR do
 		local piece = Pieces.BY_ID[decor.id]
 		local frame = PieceView.build(piece)
@@ -121,6 +130,7 @@ local function addFloaters(parent: GuiObject): { Tween }
 		frame.Position = UDim2.fromScale(decor.x, decor.y)
 		frame.Rotation = decor.tilt
 		frame.Parent = parent
+		table.insert(frames, frame)
 		-- Spread from the index so neighbours never move together: 18..31 px sideways, 26..45 px up, 8..12 degrees.
 		local dx = (if index % 2 == 0 then 1 else -1) * (18 + (index * 7) % 14)
 		local dy = -(26 + (index * 11) % 20)
@@ -132,7 +142,7 @@ local function addFloaters(parent: GuiObject): { Tween }
 		table.insert(tweens, TweenService:Create(frame, move, { Position = UDim2.new(decor.x, dx, decor.y, dy) }))
 		table.insert(tweens, TweenService:Create(frame, turn, { Rotation = decor.tilt + sway }))
 	end
-	return tweens
+	return tweens, frames
 end
 
 function MenuView.new(
@@ -160,7 +170,17 @@ function MenuView.new(
 	}, { sky })
 	backdrop.IgnoreGuiInset = true
 	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
-	local floaters = addFloaters(sky)
+	local floaters, floaterFrames = addFloaters(sky)
+	local doorButton = create("TextButton", {
+		Name = "Door",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, DOOR_PAD * 2, 1, DOOR_PAD * 2),
+		BackgroundTransparency = 1,
+		Text = "",
+		Visible = false,
+		Parent = floaterFrames[DOOR],
+	})
 
 	-- Logo: two lines of chunky text, the second pink with an outline, slightly overlapping the first.
 	local logoTop = text("Chika", 1, Theme.Text.LogoLines[1], fonts.Title, 72, colors.Text)
@@ -433,7 +453,11 @@ function MenuView.new(
 		codesStacked = false,
 		settingsButton = settingsButton,
 		floaters = floaters,
+		floaterFrames = floaterFrames,
 		silent = false,
+		doorButton = doorButton,
+		doorDrift = nil,
+		onDoor = nil,
 		ready = false,
 		onPlay = onPlay,
 		keyConnection = nil,
@@ -496,6 +520,15 @@ function MenuView.new(
 	table.insert(self.connections, supportButton.Activated:Connect(onSupport))
 	table.insert(self.connections, codesButton.Activated:Connect(onCodes))
 	table.insert(self.connections, settingsButton.Activated:Connect(onSettings))
+	table.insert(
+		self.connections,
+		doorButton.Activated:Connect(function()
+			local onDoor = self.onDoor
+			if onDoor then
+				onDoor()
+			end
+		end)
+	)
 	table.insert(
 		self.connections,
 		wardrobeButton.Activated:Connect(function()
@@ -685,10 +718,12 @@ function MenuView.show(self: MenuView)
 	end
 end
 
--- Starts the floating blocks, unless the menu is closed, silent, or the player asked for less motion.
+-- Starts the floating blocks, unless the menu is closed, silent, or the player asked for less motion. While the door
+-- is open its block drifts on its own.
 function MenuView.playFloaters(self: MenuView)
+	local still = GuiService.ReducedMotionEnabled -- the player's Reduce Motion setting: the blocks stay still
 	for _, tween in self.floaters do
-		if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: the blocks stay still
+		if still then
 			tween:Cancel()
 		elseif self.silent or not self.gui.Enabled then
 			tween:Pause()
@@ -696,13 +731,63 @@ function MenuView.playFloaters(self: MenuView)
 			tween:Play()
 		end
 	end
+	local drift = self.doorDrift
+	if drift then
+		if still then
+			drift:Cancel()
+		elseif self.gui.Enabled then
+			drift:Play()
+		else
+			drift:Pause()
+		end
+	end
 end
 
--- The Silence Secret's look: the mascot loses its smile and every floating block stops where it is.
-function MenuView.setSilent(self: MenuView, on: boolean)
+-- The Silence Secret's look: the mascot loses its smile and every floating block stops where it is. With `onDoor`
+-- (the Liminal Lobby is open) the mascot turns toward one block that keeps drifting its way, and pressing or
+-- selecting that block calls onDoor.
+function MenuView.setSilent(self: MenuView, on: boolean, onDoor: (() -> ())?)
+	local door = if on then onDoor else nil
 	self.silent = on
-	self.mascot.Image = if on then Theme.Images.MascotSad else Theme.Images.MascotHappy
+	self.onDoor = door
+	local aside = Theme.Images.MascotAside
+	self.mascot.Image = if door and aside ~= ""
+		then aside
+		elseif on then Theme.Images.MascotSad
+		else Theme.Images.MascotHappy
+	local block = self.floaterFrames[DOOR]
+	if self.doorDrift then
+		self.doorDrift:Cancel()
+		self.doorDrift:Destroy()
+		self.doorDrift = nil
+	end
+	self.doorButton.Visible = door ~= nil
+	self.playButton.NextSelectionLeft = if door then self.doorButton else nil
+	self.doorButton.NextSelectionRight = self.playButton
+	self.mascot.Rotation = 0
+	if door then
+		local decor = DECOR[DOOR]
+		local from = block.AbsolutePosition + block.AbsoluteSize / 2
+		local to = self.mascot.AbsolutePosition + self.mascot.AbsoluteSize / 2
+		local reach = (to - from) * DOOR_REACH
+		self.mascot.Rotation = if aside ~= "" then 0 elseif to.X > from.X then -8 else 8 -- leans toward the block
+		self.doorDrift = TweenService:Create(block, DOOR_DRIFT, {
+			Position = UDim2.new(decor.x, reach.X, decor.y, reach.Y),
+		})
+	elseif GuiService.SelectedObject == self.doorButton then
+		GuiService.SelectedObject = self.playButton
+	end
 	self:playFloaters()
+end
+
+-- For the Studio debug bridge: as if the door's block were pressed. False when there is no door.
+function MenuView.pressDoor(self: MenuView): boolean
+	local onDoor = self.onDoor
+	if onDoor and self.gui.Enabled then
+		onDoor()
+		return true
+	end
+	return false
 end
 
 function MenuView.hide(self: MenuView)
@@ -710,6 +795,9 @@ function MenuView.hide(self: MenuView)
 	self.gui.Enabled = false
 	for _, tween in self.floaters do
 		tween:Pause()
+	end
+	if self.doorDrift then
+		self.doorDrift:Pause()
 	end
 	local selected = GuiService.SelectedObject
 	if
@@ -722,6 +810,7 @@ function MenuView.hide(self: MenuView)
 		or selected == self.codesButton
 		or selected == self.settingsButton
 		or selected == self.wardrobeButton
+		or selected == self.doorButton
 	then
 		GuiService.SelectedObject = nil
 	end

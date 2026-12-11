@@ -36,6 +36,8 @@
 --           arg [line <text> | report <id> | idle] (the ARG state the server sent; line shows an Echo line, report sends
 --           ArgReport, idle acts as if the player had been still long enough for The Forgotten Move.
 --           volume <music|sfx> <level> (as if the Settings slider were let go at that level)
+--           lobby [door | read <id> | back] (the Liminal Lobby's notes; door presses the menu's door, read a note, back
+--           leaves the Lobby)
 --           Drive the server side with ServerStorage.ChikaServerDebug "arg")
 -- Screen positions are in GUI space (as AbsolutePosition); `inset` is GuiService:GetGuiInset().
 local GuiService = game:GetService("GuiService")
@@ -60,6 +62,7 @@ local CosmeticController = require("./CosmeticController")
 local Net = require(ReplicatedStorage.Shared.Net)
 local LeaderboardController = require("./LeaderboardController")
 local RedeemController = require("./RedeemController")
+local LobbyController = require("./LobbyController")
 local SettingsController = require("./SettingsController")
 local SupportController = require("./SupportController")
 local MenuController = require("./MenuController")
@@ -356,6 +359,20 @@ local function handle(rng: Random, command: string, ...: any): string
 			SupportController.close()
 		end
 		return `open={SupportController.isOpen()} menuOpen={MenuController.isOpen()}\n{SupportController.describe()}`
+	elseif command == "lobby" then
+		local action, value = ...
+		if action == "door" then
+			if not MenuController.debugPressDoor() then
+				return "no door on the menu"
+			end
+			task.wait(1) -- the server's answer to entering, if it counts
+		elseif action == "read" then
+			LobbyController.press(tonumber(value) or 0)
+			task.wait(1) -- the server's answer to the house drawing, if it counts
+		elseif action == "back" then
+			LobbyController.close()
+		end
+		return LobbyController.describe()
 	elseif command == "volume" then
 		local channel, level = ...
 		SettingsController.debugSet(channel, tonumber(level) or 0)

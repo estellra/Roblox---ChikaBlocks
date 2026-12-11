@@ -45,6 +45,13 @@ function SettingsController.debugSet(channel: Audio.Channel, level: number)
 	end
 end
 
+-- A faint line in the open panel (the Lobby's hint, PHASE10); nothing when it is closed.
+function SettingsController.whisper(line: string)
+	if view and view:isOpen() then
+		view:whisper(line)
+	end
+end
+
 function SettingsController.isOpen(): boolean
 	return view ~= nil and view:isOpen()
 end

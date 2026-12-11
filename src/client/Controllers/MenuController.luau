@@ -11,6 +11,7 @@ local CoopController = require("./CoopController")
 local CosmeticController = require("./CosmeticController")
 local GameController = require("./GameController")
 local LeaderboardController = require("./LeaderboardController")
+local LobbyController = require("./LobbyController")
 local MenuView = require("../Views/MenuView")
 local PvpTutorialHooks = require("../Util/PvpTutorialHooks")
 local QueueController = require("./QueueController")
@@ -61,6 +62,7 @@ function MenuController.leaveForGame()
 	LeaderboardController.close()
 	SupportController.close()
 	RedeemController.close()
+	LobbyController.close()
 	CosmeticController.close()
 	SettingsController.close()
 	CoopController.dismiss()
@@ -127,20 +129,42 @@ local function pressRanked()
 	end
 end
 
--- The Silence Secret's look on the menu (see MenuView.setSilent).
-function MenuController.setSilent(on: boolean)
+export type Lobby = LobbyController.Lobby
+
+-- The Silence Secret's look on the menu, with the Liminal Lobby's door when `lobby` is given (see MenuView.setSilent):
+-- pressing it swaps the menu for the Lobby, with the notes `lobby()` gives at that moment.
+function MenuController.setSilent(on: boolean, lobby: (() -> Lobby)?)
 	if menu then
-		menu:setSilent(on)
+		menu:setSilent(
+			on,
+			if lobby
+				then function()
+					MenuController.hide()
+					LobbyController.open(lobby(), MenuController.show)
+				end
+				else nil
+		)
 	end
 end
 
--- True on the menu, on screens opened from it (the leaderboard, the Support, Enter code, wardrobe, Co-op and queue screens) and
+-- For the Studio debug bridge (see MenuView.pressDoor).
+function MenuController.debugPressDoor(): boolean
+	return menu ~= nil and menu:pressDoor()
+end
+
+function MenuController.isLobbyOpen(): boolean
+	return LobbyController.isOpen()
+end
+
+-- True on the menu, on screens opened from it (the leaderboard, the Support, Enter code, Liminal Lobby, wardrobe, Co-op and
+-- queue screens) and
 -- while the Co-op or PVP tutorial popup is up.
 function MenuController.isOpen(): boolean
 	return (menu ~= nil and menu:isOpen())
 		or LeaderboardController.isOpen()
 		or SupportController.isOpen()
 		or RedeemController.isOpen()
+		or LobbyController.isOpen()
 		or CosmeticController.isOpen()
 		or (SettingsController.isOpen() and not GameController.isPaused()) -- opened from the menu, not the pause panel
 		or CoopController.isOpen()

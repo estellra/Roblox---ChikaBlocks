@@ -4,8 +4,9 @@
 -- story live here: they arrive with the events that use them.
 --
 -- Events: "line" { text }; "rotate" { text } (the music cuts while the line shows); "silence" (the menu goes quiet
--- until the Music slider is raised again); "forgotten_move" { text, pieces, shows } (faded pieces on the board, one
--- after another, until the player touches anything).
+-- until the Music slider is raised again); "quiet" { text } (a faint line in Settings: the Lobby's hint);
+-- "forgotten_move" { text, pieces, shows } (faded pieces on the board, one after another, until the player touches
+-- anything). Once the Lobby is open, the menu also goes quiet whenever Music is at 0, with the Lobby's door.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -14,6 +15,7 @@ local Audio = require("../Util/Audio")
 local EchoLine = require("../Views/EchoLine")
 local GameController = require("./GameController")
 local MenuController = require("./MenuController")
+local SettingsController = require("./SettingsController")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 
@@ -30,7 +32,9 @@ local lastInput = os.clock()
 local idleReported = false -- The Forgotten Move was reported for this stretch without input
 local echoToken = 0 -- bumped by any input: faded pieces still to come never show
 local hushToken = 0
-local silent = false
+local silenceHeard = false -- the Silence Secret happened and the music hasn't come back since
+local silent = false -- the menu's quiet look is on
+local door = false -- with the Lobby's door
 
 ArgController.stateChanged = stateChanged.Event -- fires with the new state
 
@@ -68,10 +72,27 @@ local function playRotate(text: string)
 	end)
 end
 
-local function setSilent(on: boolean)
-	silent = on
-	MenuController.setSilent(on)
-	Audio.setAmbient(if on then "whisper" else nil)
+local function lobbyNow(): MenuController.Lobby
+	return { notes = state.notes, seenChapter = state.seenChapter, ended = state.ended }
+end
+
+-- The menu's quiet look: after the Silence Secret, and whenever Music is at 0 once the Lobby is open (with its door).
+local function updateQuiet()
+	local quiet = Audio.getVolume("music") == 0
+	if not quiet then
+		silenceHeard = false
+	end
+	local lobby = state ~= nil and state.lobby
+	local wantSilent = quiet and (silenceHeard or lobby)
+	local wantDoor = wantSilent and lobby
+	if wantSilent == silent and wantDoor == door then
+		return
+	end
+	silent, door = wantSilent, wantDoor
+	MenuController.setSilent(silent, if door then lobbyNow else nil)
+	if not MenuController.isLobbyOpen() then -- the Lobby plays its own wind
+		Audio.setAmbient(if silent then "whisper" else nil)
+	end
 end
 
 local function stopEcho()
@@ -123,9 +144,7 @@ end
 
 -- Once a second: report a long stillness in a solo run, and leave the silence when the music comes back.
 local function tick()
-	if silent and Audio.getVolume("music") > 0 then
-		setSilent(false)
-	end
+	updateQuiet()
 	local move = state and state.eggs.forgotten_move
 	if move and not idleReported and os.clock() - lastInput >= move.idleSeconds and playingSolo() then
 		idleReported = true
@@ -151,7 +170,7 @@ function ArgController.describe(): string
 	return `chapter={state.chapter} lobby={state.lobby} ended={state.ended} notes={table.concat(notes, ",")} eggs={table.concat(
 		eggs,
 		","
-	)} offset={offsetMinutes()} echo={if echo and echo:isShowing() then echo.label.Text else "none"} silent={silent} hushed={hushed} ambient={ambient or "none"} idle={math.floor(
+	)} offset={offsetMinutes()} echo={if echo and echo:isShowing() then echo.label.Text else "none"} silent={silent} door={door} hushed={hushed} ambient={ambient or "none"} idle={math.floor(
 		os.clock() - lastInput
 	)} solo={playingSolo()}`
 end
@@ -175,7 +194,10 @@ function ArgController.start(_self: any)
 		elseif name == "rotate" and text then
 			playRotate(text)
 		elseif name == "silence" then
-			setSilent(true)
+			silenceHeard = true
+			updateQuiet()
+		elseif name == "quiet" and text then
+			SettingsController.whisper(text)
 		elseif name == "forgotten_move" and text and typeof(data.pieces) == "table" and #data.pieces > 0 then
 			task.spawn(playForgottenMove, data)
 		end

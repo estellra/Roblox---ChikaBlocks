@@ -50,6 +50,8 @@ export type Theme = {
 		Tiers: { [string]: Color3 }, -- the badge of each rank tier (Config.PVP.TIERS ids)
 		RankUp: Color3, -- a rise in rank points
 		RankDown: Color3, -- a fall in rank points
+		Paper: Color3, -- a note in the Liminal Lobby (PHASE10)
+		Faded: Color3, -- the old-photo wash over the Liminal Lobby
 	},
 	Transparency: {
 		Overlay: number,
@@ -60,6 +62,7 @@ export type Theme = {
 		Blocked: number, -- a piece held with keys over cells it can't land on
 		NoMoves: number, -- board dimmer at game over
 		Echo: number, -- the Echo's faded blocks on the board (PHASE10)
+		Faded: number, -- the Liminal Lobby's wash, before the ending
 	},
 	Motion: { -- durations in seconds
 		Pickup: number,
@@ -192,6 +195,8 @@ local Theme: Theme = {
 		Title = Color3.fromHex("#9f86e6"),
 		ExpTrack = Color3.fromHex("#eaf4fb"),
 		ExpFill = Color3.fromHex("#74c690"),
+		Paper = Color3.fromHex("#fff4d6"),
+		Faded = Color3.fromHex("#efe4d2"),
 		Pieces = {
 			Color3.fromHex("#ffe08a"), -- 1 butter (Dot)
 			Color3.fromHex("#9fd8ff"), -- 2 sky (Bar)
@@ -234,6 +239,7 @@ local Theme: Theme = {
 		Blocked = 0.6,
 		NoMoves = 0.45,
 		Echo = 0.6,
+		Faded = 0.45,
 	},
 	Motion = {
 		Pickup = 0.14,
@@ -327,6 +333,7 @@ local Theme: Theme = {
 		MascotHappy = "rbxassetid://118309270467534",
 		MascotCheer = "rbxassetid://93948772498372",
 		MascotSad = "rbxassetid://112838677243386",
+		MascotAside = "", -- MascotSad turned to one side (PHASE10); "" falls back to MascotSad
 		-- Enter code screen (assets/redeem/, cut from the mockup by cut_layers.py; RedeemView places them).
 		RedeemTitle = "rbxassetid://117765308589436",
 		RedeemMascot = "rbxassetid://103878828437042",
@@ -382,6 +389,7 @@ local Theme: Theme = {
 	-- PHASE10 placeholders: nothing that gives the story away lives here (those ids come from the server).
 	Ambient = {
 		whisper = { id = "", volume = 0.35 }, -- faint, unclear whispering, 10-20 s loop
+		wind = { id = "", volume = 0.3 }, -- a light wind, ~30 s loop (the Liminal Lobby)
 	},
 	MinTouchTarget = Vector2.new(44, 44),
 }

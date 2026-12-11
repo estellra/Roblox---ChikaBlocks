@@ -147,6 +147,7 @@ PlayerData.TEMPLATE = table.freeze({
 		chapterAt = 0,
 		runsInChapter = 0,
 		tries = table.freeze({}),
+		seenChapter = 1,
 	}),
 })
 

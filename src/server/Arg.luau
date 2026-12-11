@@ -4,6 +4,7 @@
 -- about the ARG's story (PHASE10 decision 13).
 local ArgConfig = require("./ArgConfig")
 local ArgContent = require("./ArgContent")
+local ArgPatterns = require("./ArgPatterns")
 
 -- Saved in PlayerData.arg.
 export type State = {
@@ -13,6 +14,7 @@ export type State = {
 	chapterAt: number, -- os.time() the current chapter opened
 	runsInChapter: number, -- runs played since then
 	tries: { [string]: number }, -- egg id -> chances rolled without a hit (chance + pityAfter)
+	seenChapter: number, -- the chapter the Lobby was last entered in: its notes are no longer new
 }
 
 export type Egg = {
@@ -71,11 +73,20 @@ export type Facts = {
 export type Turns = { slot: number?, count: number }
 
 -- What a client is told (ArgState): only what the current chapter needs.
-export type Note = { id: number, title: string?, text: string, image: string?, drawing: boolean? }
+export type Note = {
+	id: number,
+	chapter: number,
+	title: string?,
+	text: string,
+	image: string?,
+	drawing: boolean?, -- the house drawing: finding it is Chapter 03's key
+	pieces: { ArgPatterns.PiecePlacement }?, -- what the drawing shows, until its image exists
+}
 export type ClientState = {
 	chapter: number,
 	lobby: boolean, -- the Lobby's door is open
 	ended: boolean,
+	seenChapter: number, -- notes of a later chapter are new
 	notes: { Note },
 	eggs: { [string]: { [string]: number } }, -- eggs the client runs now -> their thresholds
 }
@@ -107,7 +118,15 @@ Arg.ENDED = ENDED
 Arg.EGGS = table.freeze(EGGS)
 
 function Arg.newState(now: number): State
-	return { chapter = 1, found = {}, rotateStage = 1, chapterAt = now, runsInChapter = 0, tries = {} }
+	return {
+		chapter = 1,
+		found = {},
+		rotateStage = 1,
+		chapterAt = now,
+		runsInChapter = 0,
+		tries = {},
+		seenChapter = 1,
+	}
 end
 
 -- Moves to `chapter` (also used by the Studio debug command).
@@ -286,6 +305,9 @@ function Arg.report(state: State, raw: unknown, facts: Facts, now: number, ctx: 
 			and Arg.check(state, id, ctx)
 	elseif id == "lobby" then
 		ok = state.chapter >= 2 and facts.musicOff
+		if ok then
+			state.seenChapter = state.chapter
+		end
 	elseif id == "house_drawing" then
 		ok = state.chapter == 3 and facts.visitedLobby
 	elseif id == "ending" then
@@ -303,12 +325,15 @@ function Arg.stateFor(state: State): ClientState
 	local notes = {}
 	for _, note in ArgContent.NOTES do
 		if note.chapter <= chapter then
+			local drawing = (note :: any).drawing
 			table.insert(notes, {
 				id = note.id,
+				chapter = note.chapter,
 				title = (note :: any).title,
 				text = note.text,
 				image = (note :: any).image,
-				drawing = (note :: any).drawing,
+				drawing = drawing,
+				pieces = if drawing then ArgPatterns.PROMISE else nil,
 			})
 		end
 	end
@@ -317,7 +342,14 @@ function Arg.stateFor(state: State): ClientState
 		local move = ArgConfig.EGGS.forgotten_move
 		eggs.forgotten_move = { idleSeconds = move.idleSeconds, shows = move.shows }
 	end
-	return { chapter = chapter, lobby = chapter >= 2, ended = chapter >= ENDED, notes = notes, eggs = eggs }
+	return {
+		chapter = chapter,
+		lobby = chapter >= 2,
+		ended = chapter >= ENDED,
+		seenChapter = state.seenChapter,
+		notes = notes,
+		eggs = eggs,
+	}
 end
 
 -- Whether `code` (cleaned as RedeemCodes.clean does) is an ARG code, open or not.

@@ -60,7 +60,15 @@ return function(t: TestKit.TestKit)
 				cosmetics = { owned = {}, equipped = {} },
 				volume = { music = 0.5, sfx = 0.8 },
 				redeemed = {},
-				arg = { chapter = 1, found = {}, rotateStage = 1, chapterAt = 0, runsInChapter = 0, tries = {} },
+				arg = {
+					chapter = 1,
+					found = {},
+					rotateStage = 1,
+					chapterAt = 0,
+					runsInChapter = 0,
+					tries = {},
+					seenChapter = 1,
+				},
 			})
 			t.expect(table.isfrozen(PlayerData.TEMPLATE)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.pvp)).toBe(true)
