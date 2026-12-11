@@ -44,7 +44,7 @@ local DECOR = {
 }
 local DOOR = 1 -- the block that keeps drifting when the menu goes quiet: the Liminal Lobby's door (PHASE10)
 local DOOR_DRIFT = TweenInfo.new(7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-local DOOR_REACH = 0.3 -- how far toward the mascot it drifts, as a share of the way
+local DOOR_REACH = 36 -- pixels it drifts toward the mascot (further runs into the logo on a wide screen)
 local DOOR_PAD = 16 -- the door's touch target reaches this far past the block
 
 local MenuView = {}
@@ -744,8 +744,8 @@ function MenuView.playFloaters(self: MenuView)
 end
 
 -- The Silence Secret's look: the mascot loses its smile and every floating block stops where it is. With `onDoor`
--- (the Liminal Lobby is open) the mascot turns toward one block that keeps drifting its way, and pressing or
--- selecting that block calls onDoor.
+-- (the Liminal Lobby is open) the mascot turns toward one block that keeps drifting its way (Theme.Images.MascotAside;
+-- until it exists the mascot is only sad: Rotation isn't drawn here), and pressing or selecting that block calls onDoor.
 function MenuView.setSilent(self: MenuView, on: boolean, onDoor: (() -> ())?)
 	local door = if on then onDoor else nil
 	self.silent = on
@@ -764,13 +764,11 @@ function MenuView.setSilent(self: MenuView, on: boolean, onDoor: (() -> ())?)
 	self.doorButton.Visible = door ~= nil
 	self.playButton.NextSelectionLeft = if door then self.doorButton else nil
 	self.doorButton.NextSelectionRight = self.playButton
-	self.mascot.Rotation = 0
 	if door then
 		local decor = DECOR[DOOR]
 		local from = block.AbsolutePosition + block.AbsoluteSize / 2
 		local to = self.mascot.AbsolutePosition + self.mascot.AbsoluteSize / 2
-		local reach = (to - from) * DOOR_REACH
-		self.mascot.Rotation = if aside ~= "" then 0 elseif to.X > from.X then -8 else 8 -- leans toward the block
+		local reach = (to - from).Unit * DOOR_REACH
 		self.doorDrift = TweenService:Create(block, DOOR_DRIFT, {
 			Position = UDim2.new(decor.x, reach.X, decor.y, reach.Y),
 		})

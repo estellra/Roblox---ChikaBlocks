@@ -1,6 +1,6 @@
 --!strict
 -- The Liminal Lobby (PHASE10): a faded copy of the menu where things are missing or out of place (no buttons, no
--- mascot, the logo slipped down, blocks hanging still), washed like an old photo until the ending, with notes on
+-- mascot, the logo slipped down, blocks hanging still), the room washed like an old photo until the ending, with notes on
 -- paper scattered across it. A note of a chapter newer than the last visit glows until it is read. Pressing a note
 -- opens it on a sheet; the house drawing shows its picture (drawn from its pieces until the image exists).
 -- The notes come from the server (ArgState): this view only lays them out.
@@ -75,7 +75,7 @@ export type LiminalView = typeof(setmetatable(
 	{} :: {
 		backdrop: ScreenGui,
 		gui: ScreenGui,
-		wash: ScreenGui,
+		wash: Frame,
 		sheetGui: ScreenGui,
 		board: Frame, -- holds the notes
 		back: TextButton,
@@ -115,6 +115,7 @@ local function fullScreen(name: string, order: number, children: { Instance }): 
 		Name = name,
 		DisplayOrder = order,
 		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, -- children draw over their parent, whatever their ZIndex
 		Enabled = false,
 	}, children)
 	gui.IgnoreGuiInset = true
@@ -146,7 +147,16 @@ function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: 
 		frame.Rotation = still.tilt
 		frame.Parent = sky
 	end
-	local backdrop = fullScreen("LobbyBackdrop", 10, { sky })
+	-- The old-photo wash over the room (not the notes, whose glow must show), until the ending.
+	local wash = create("Frame", {
+		Name = "Wash",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = colors.Faded,
+		BackgroundTransparency = Theme.Transparency.Faded,
+		BorderSizePixel = 0,
+		ZIndex = 2, -- over the sky and what is left on it
+	})
+	local backdrop = fullScreen("LobbyBackdrop", 10, { sky, wash })
 
 	local back = Clay.iconButton({ name = "Back", image = Theme.Images.Home })
 	back.Position = UDim2.fromOffset(12, 12)
@@ -166,17 +176,6 @@ function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: 
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 		Enabled = false,
 	}, { board, back })
-
-	-- The old-photo wash over everything but an open note. It takes no input, so the notes under it still work.
-	local wash = fullScreen("LobbyWash", 12, {
-		create("Frame", {
-			Name = "Wash",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = colors.Faded,
-			BackgroundTransparency = Theme.Transparency.Faded,
-			BorderSizePixel = 0,
-		}),
-	})
 
 	-- An open note: a sheet of paper over a dimmed Lobby; pressing beside it closes it.
 	local sheetNumber = label("Number", fonts.Title, 26, colors.Text, {
@@ -292,7 +291,6 @@ function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: 
 
 	backdrop.Parent = playerGui
 	gui.Parent = playerGui
-	wash.Parent = playerGui
 	sheetGui.Parent = playerGui
 	return self
 end
@@ -387,7 +385,10 @@ function LiminalView.open(self: LiminalView, lobby: Lobby)
 		local card = create("TextButton", {
 			Name = number(note.id),
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale((slot[1] - 0.5) / COLUMNS, (slot[2] - 0.5) / ROWS),
+			Position = UDim2.fromScale(
+				(slot[1] - 0.5 + ((index * 37) % 9 - 4) * 0.05) / COLUMNS, -- off the grid a little, the same every time
+				(slot[2] - 0.5 + ((index * 53) % 9 - 4) * 0.04) / ROWS
+			),
 			Size = UDim2.fromScale(0.7 / COLUMNS, 0.7 / ROWS),
 			Rotation = slot[3],
 			BackgroundColor3 = Theme.Colors.Paper,
@@ -435,7 +436,7 @@ function LiminalView.open(self: LiminalView, lobby: Lobby)
 			end
 		end
 	end
-	self.wash.Enabled = not lobby.ended -- after the ending the colours come back
+	self.wash.Visible = not lobby.ended -- after the ending the colours come back
 	self.backdrop.Enabled = true
 	self.gui.Enabled = true
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
@@ -461,7 +462,6 @@ function LiminalView.close(self: LiminalView)
 	self.sheetGui.Enabled = false
 	self.backdrop.Enabled = false
 	self.gui.Enabled = false
-	self.wash.Enabled = false
 	local selected = GuiService.SelectedObject
 	if selected and (selected:IsDescendantOf(self.gui) or selected:IsDescendantOf(self.sheetGui)) then
 		GuiService.SelectedObject = nil
@@ -488,7 +488,7 @@ function LiminalView.describe(self: LiminalView): string
 	table.sort(notes)
 	table.sort(glowing)
 	local reading = self.reading
-	return `open={self:isOpen()} washed={self.wash.Enabled} notes={table.concat(notes, ",")} new={table.concat(
+	return `open={self:isOpen()} washed={self.wash.Visible} notes={table.concat(notes, ",")} new={table.concat(
 		glowing,
 		","
 	)} reading={if reading then reading.id else "none"}`
