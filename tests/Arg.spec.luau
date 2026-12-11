@@ -317,6 +317,43 @@ return function(t: TestKit.TestKit)
 			t.expect(Arg.isCode("CHIKA2026")).toBe(false)
 		end)
 
+		t.it("answers an open code every time, and finds giftcode only the first time", function()
+			local state = at(2)
+			local line, found = Arg.enterCode(state, "HELLO", NOW)
+			t.expect(line).toBe("Is anyone out there?")
+			t.expect(#found).toBe(1)
+			t.expect(found[1].id).toBe("giftcode")
+			t.expect(state.found.giftcode).toBe(NOW)
+			local again, foundAgain = Arg.enterCode(state, "HELLO", NOW + 5)
+			t.expect(again).toBe(line)
+			t.expect(#foundAgain).toBe(0)
+			t.expect(state.found.giftcode).toBe(NOW) -- not moved by typing it again
+			t.expect(state.chapter).toBe(2)
+		end)
+
+		t.it("answers nothing and finds nothing for a code not open yet", function()
+			for chapter, code in { [1] = "HELLO", [2] = "FRIEND", [3] = "RIVER", [4] = "GOODBYE" } do
+				local state = at(chapter)
+				local line, found = Arg.enterCode(state, code, NOW)
+				t.expect(line).toBe(nil)
+				t.expect(#found).toBe(0)
+				t.expect(next(state.found)).toBe(nil)
+			end
+			local line = Arg.enterCode(at(5), "NOPE", NOW)
+			t.expect(line).toBe(nil)
+		end)
+
+		t.it("opens Chapter 05 with RIVER in Chapter 04", function()
+			local state = at(4)
+			local line, found = Arg.enterCode(state, "RIVER", NOW)
+			t.expect(line).toBe("You know her name.")
+			t.expect(#found).toBe(2) -- giftcode (no code typed before) and river
+			t.expect(found[2].id).toBe("river")
+			t.expect(found[2].opened).toBe(5)
+			t.expect(state.chapter).toBe(5)
+			t.expect(Arg.codeAnswer(state, "GOODBYE")).toBe("Wait. Don't go yet.")
+		end)
+
 		t.it("keeps code keys to upper-case letters, apart from the catalog's codes", function()
 			local catalog = require("../src/server/RedeemCatalog") :: any
 			for code in ArgContent.CODES :: any do

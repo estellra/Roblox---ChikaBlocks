@@ -234,6 +234,37 @@ Studio (2026-12-11, Play một người, PC ngang 960×520): chương 1, Music =
 Xem hình sau đó (ảnh): Lobby ở chương 4 với 16 ghi chú, 5 ghi chú mới có viền vàng, tờ giấy #11 có bức vẽ và chữ. Đã sửa: tờ giấy từng trống vì ScreenGui tạo bằng code mặc định xếp lớp `Global` (nay là `Sibling`); lớp phai từng phủ lên ghi chú làm viền sáng gần như không thấy (nay chỉ phủ phòng).
 Chưa xem: tay cầm, Device Simulator (cảm ứng, màn dọc). Nền nhà màu xanh trên nền xanh của bức vẽ khó thấy, để mockup sau xử lý.
 
+## Kết quả M44
+
+Làm ngày 2026-12-11. Lune: 602 test pass (thêm: code ARG đã mở trả lời mỗi lần nhập và chỉ ghi `giftcode` lần đầu; code chưa mở không trả lời, không ghi gì; `RIVER` ở chương 4 mở chương 5); selene sạch.
+
+- `RedeemService` kiểm code ARG trước catalog. Code đã mở trả về `{ status = "echo", line }`: không thưởng, không ghi `redeemed`, nên nhập lại được. Code chưa mở (kể cả `RIVER` trước chương 4) trả về `{ status = "invalid" }` và đi qua cùng đoạn tính `misses` và cooldown với code không tồn tại. Giới hạn tần suất `requests` áp cho mọi code như cũ.
+- `Arg.enterCode(state, code, now)`: câu trả lời theo chương và các egg tìm được (`giftcode` ở code ARG đầu tiên, `river` khi nhập `RIVER` ở chương 4). `ArgService.found` lo badge, analytics và `ArgState`.
+- `RedeemService` kiểm lúc khởi động rằng không code nào vừa là code thường vừa là code ARG.
+- `RedeemCodes.Status` thêm `"echo"` và `Result.line` (chỉ là cơ chế, không có chữ của cốt truyện). Màn Enter code hiện câu đó bằng chữ nhạt dưới ô nhập, không viền đỏ, không lắc mascot, kèm tiếng gõ (`knock`, id trống).
+
+Khác plan:
+- Sau ending, các code khác `HELLO` vẫn trả lời câu của chương cao nhất đã mở (ARG_LORE 6.3 chỉ nói "một vài code đổi câu").
+
+Studio (2026-12-11, Play một người): chương 1, `HELLO`, `RIVER`, `WHO`, `WHERE`, `FRIEND`, `GOODBYE`, `NAME` đều trả "Hmm, that code doesn't exist...", và lần thứ 8 (`STOP`) bị cooldown 30 giây như code sai. Chương 2: `HELLO` hai lần đều trả "Is anyone out there?", server ghi `giftcode` một lần; `WHO` → "I don't know."; `RIVER` → như code không tồn tại. Chương 4: `RIVER` → "You know her name." (ảnh), server ghi `river` và mở chương 5 (19 ghi chú). Output không lỗi. Không đọc được `redeemed` qua lệnh debug `data`; việc không ghi dựa vào code (nhánh ARG không chạm `data.redeemed`).
+
+## Cần mockup UI
+
+Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (cập nhật mỗi mốc):
+
+| Chỗ | File | Hiện tại | Cần mockup cho |
+|---|---|---|---|
+| Liminal Lobby | `Views/LiminalView.luau` | Bầu trời menu phai màu, logo mờ trượt xuống, ghi chú là khung kem có số, lưới 5×4 lệch nhẹ, nút Home góc trái | Toàn bộ phòng: cách bày ghi chú, mẩu giấy (2–3 kiểu), viền sáng của ghi chú mới, những thứ "thiếu hoặc sai chỗ". Từ M46 thêm nút bắt đầu ván Pacifist ở chương 5 |
+| Tờ giấy ghi chú | `Views/LiminalView.luau` | Thẻ kem xoay nhẹ trên nền tối: số, tiêu đề, chữ, nút X | Trang đọc ghi chú; kiểu "Development Note" và "Unsaved" có khác nhau không |
+| Bức vẽ ngôi nhà (#11) | `Views/LiminalView.luau` | 20 ô màu phẳng trên nền xanh; nền nhà xanh trên nền xanh nên khó thấy | Ảnh sáp màu (đã có trong mục [Asset](#asset)); nếu vẫn vẽ bằng code thì cần màu nền khác |
+| Menu im lặng và cửa vào | `Views/MenuView.luau` | Mascot buồn, khối cửa trôi 36 px | Ảnh mascot nhìn nghiêng (`Theme.Images.MascotAside`); khối cửa có cần dấu hiệu gì khi dùng tay cầm hay Reduce Motion không |
+| Câu mờ trong Settings | `Views/SettingsView.luau` | Chữ xám nhỏ dưới hai thanh trượt, hiện ~6 giây | Vị trí và kiểu chữ |
+| Dòng chữ của Echo | `Views/EchoLine.luau` | Nền tối nhẹ, một dòng chữ trắng giữa màn | Kiểu chữ, màu, có hiệu ứng gì (Rotate Secret, The Forgotten Move, các câu sau này) |
+| Câu Echo ở Enter code | `Views/RedeemView.luau` | Chữ nhạt dưới ô nhập; mascot của màn vẫn cười | Cách Echo trả lời khác thông báo thường; mascot phản ứng ra sao |
+| Khối mờ trên board | `Views/BoardView.luau` (`flashEcho`) | Khối màu thường, trong suốt 60 % | Có cần kiểu khác (viền, nhòe) không |
+
+Sắp tới (chưa làm): lời mời và trận với `■■■` (M45), bóng mờ The Third Player trong Co-op (M45), khối lạ The Wrong Piece (M45), màn Block Rain, bức tranh, hội thoại ending và slot `Wallpaper` trong Wardrobe (M46), menu sau ending với ngôi nhà nhỏ và cặp khối hồng–xanh (M46).
+
 ## Điều kiện kích hoạt
 
 Phiên riêng sẽ chốt điều kiện và điền vào `ArgConfig` (server). Mỗi egg có:

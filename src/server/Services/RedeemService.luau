@@ -2,9 +2,13 @@
 -- Redeem codes: answers RedeemCode. Checks the code against the server-only catalog (RedeemCatalog) with the rule in
 -- Shared.RedeemCodes, gives the rewards and answers with RedeemResult. Guessing is slowed down: after too many codes
 -- that don't exist, the player has to wait a while before trying again.
+-- ARG codes (PHASE10) come first: an open one answers with the Echo's line ("echo": no reward, nothing recorded, so it
+-- can be typed again); one not open yet answers and counts exactly like a code that doesn't exist.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Arg = require("../Arg")
+local ArgService = require("./ArgService")
 local DataService = require("./DataService")
 local GameService = require("./GameService")
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -52,15 +56,19 @@ local function redeem(player: Player, raw: unknown): RedeemCodes.Result
 	if not data then
 		return { status = "unavailable" }
 	end
-	local result = RedeemCodes.redeem(
-		data.redeemed,
-		RedeemCodes.clean(raw),
-		os.time(),
-		catalog,
-		function(reward: RedeemCodes.Reward)
-			GRANTS[reward.kind](data, reward.amount)
+	local code = RedeemCodes.clean(raw)
+	local result: RedeemCodes.Result
+	if Arg.isCode(code) then
+		local line, found = Arg.enterCode(data.arg, code, os.time())
+		result = if line then { status = "echo", line = line } else { status = "invalid" }
+		for _, egg in found do
+			ArgService.found(player, data, egg.id, egg.opened)
 		end
-	)
+	else
+		result = RedeemCodes.redeem(data.redeemed, code, os.time(), catalog, function(reward: RedeemCodes.Reward)
+			GRANTS[reward.kind](data, reward.amount)
+		end)
+	end
 	if result.status == "invalid" and not misses:allow(player) then
 		blockedUntil[player] = now + COOLDOWN_SECONDS
 		return { status = "cooldown", retryIn = COOLDOWN_SECONDS }
@@ -76,6 +84,9 @@ end
 function RedeemService.start(_self: any)
 	for _, kind in RedeemCodes.REWARD_KINDS do
 		assert(GRANTS[kind], `RedeemService can't give rewards of kind {kind}`)
+	end
+	for code in catalog do
+		assert(not Arg.isCode(code), `{code} is both a redeem code and an ARG code`)
 	end
 	Net.RedeemCode.OnServerEvent:Connect(function(player: Player, raw: unknown)
 		if requests:allow(player) then

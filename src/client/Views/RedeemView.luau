@@ -365,11 +365,14 @@ function RedeemView.refreshSubmit(self: RedeemView)
 	self.submit.ImageColor3 = if off then Color3.fromRGB(200, 200, 200) else Color3.new(1, 1, 1)
 end
 
-local function setNote(self: RedeemView, message: string, isError: boolean)
+local function setNote(self: RedeemView, message: string, isError: boolean, muted: boolean?)
 	self.card.Visible = false
 	self.note.Visible = true
 	self.note.Text = message
-	self.note.TextColor3 = if isError then Theme.Colors.RankDown else Theme.Colors.Text
+	self.note.TextColor3 = if isError
+		then Theme.Colors.RankDown
+		elseif muted then Theme.Colors.TextMuted
+		else Theme.Colors.Text
 	self.note.BackgroundTransparency = if isError then 0 else 1
 	self.noteStroke.Enabled = isError
 end
@@ -423,8 +426,19 @@ function RedeemView.showError(self: RedeemView, message: string)
 	playMascot(self, false)
 end
 
+-- Someone else's line instead of an answer (an ARG code, PHASE10): quiet, no ring, no reward, the mascot still.
+-- Placeholder look until its mockup (PHASE10 "Cần mockup UI").
+function RedeemView.showEcho(self: RedeemView, line: string)
+	setRing(self, nil)
+	setNote(self, line, false, true)
+	Audio.play("knock")
+end
+
 function RedeemView.showResult(self: RedeemView, result: RedeemCodes.Result)
-	if result.status ~= "ok" then
+	if result.status == "echo" and result.line then
+		self:showEcho(result.line)
+		return
+	elseif result.status ~= "ok" then
 		local message = if result.status == "cooldown"
 			then `Too many tries. Try again in {result.retryIn or 30} s.`
 			else MESSAGES[result.status] or MESSAGES.invalid

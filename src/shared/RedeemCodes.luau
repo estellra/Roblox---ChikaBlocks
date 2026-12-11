@@ -10,9 +10,9 @@ export type Egg = { title: string, line: string }
 -- A code in the catalog. Times are os.time() seconds; nil means no limit.
 export type Entry = { rewards: { Reward }, egg: Egg?, startsAt: number?, expiresAt: number? }
 -- What the server answers. "cooldown" comes with retryIn (seconds); "unavailable" means the player's data
--- hasn't loaded yet.
-export type Status = "ok" | "invalid" | "used" | "expired" | "cooldown" | "unavailable"
-export type Result = { status: Status, rewards: { Reward }?, egg: Egg?, retryIn: number? }
+-- hasn't loaded yet; "echo" is a line someone else says instead of an answer (PHASE10), with no reward.
+export type Status = "ok" | "invalid" | "used" | "expired" | "cooldown" | "unavailable" | "echo"
+export type Result = { status: Status, rewards: { Reward }?, egg: Egg?, retryIn: number?, line: string? }
 
 local RedeemCodes = {}
 

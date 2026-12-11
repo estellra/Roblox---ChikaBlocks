@@ -319,6 +319,25 @@ function Arg.report(state: State, raw: unknown, facts: Facts, now: number, ctx: 
 	return id, Arg.discover(state, id, now)
 end
 
+-- An ARG code typed on the Enter code screen (cleaned as RedeemCodes.clean does). Returns the Echo's answer in the
+-- player's chapter, nil when the code isn't open yet (it must then answer like a code that doesn't exist), and the
+-- eggs it found: the first open code ever (giftcode), and RIVER in Chapter 04 (its key). Nothing else is saved, so an
+-- ARG code can be typed again and again.
+function Arg.enterCode(state: State, code: string, now: number): (string?, { { id: string, opened: number? } })
+	local line = Arg.codeAnswer(state, code)
+	local found = {}
+	if not line then
+		return nil, found
+	end
+	for _, id in { "giftcode", if code == "RIVER" then "river" else nil } :: { string } do
+		local isNew, opened = Arg.discover(state, id, now)
+		if isNew then
+			table.insert(found, { id = id, opened = opened })
+		end
+	end
+	return line, found
+end
+
 -- What the client is told about the ARG now. Nothing of a later chapter.
 function Arg.stateFor(state: State): ClientState
 	local chapter = state.chapter
