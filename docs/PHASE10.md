@@ -299,7 +299,7 @@ Khác plan:
 - Lời mời là thẻ trong màn Block Rain, không dùng `CoopInviteView` (thẻ đó có nút Decline).
 - Khối nào cũng lấp được nhà nếu đúng hình và đúng chỗ, kể cả khối nhiễu (ARG_LORE 7.1 cho phép). Khối thả sai được đưa tới chỗ gần nhất nó vừa, nên đôi khi một thanh 4 ô lấp ngang tường.
 - Ngôi nhà và bức tranh trên menu gửi kèm ArgState sau ending (không còn câu chuyện gì để giấu).
-- Badge `Someone Remembered` dùng cơ chế badge có sẵn (id 0 thì chỉ log ở Studio).
+- Badge `Reminiscence` dùng cơ chế badge có sẵn (id 0 thì chỉ log ở Studio).
 
 Studio (2026-12-11, một client, viewport 960×520):
 - Chapter 05: nút Play trong Lobby hiện, bấm bằng chuột thì vào ván memory. Chơi 11 nước không xóa hàng (điểm 43): câu Pacifist, thẻ lời mời, tự nhận sau 10 giây; server ghi `pacifist`, `mode=memory`. Ván thứ hai sau khi khởi động lại Play: Block Rain lại mở (đã có Pacifist), nhận lời mời bằng Enter.

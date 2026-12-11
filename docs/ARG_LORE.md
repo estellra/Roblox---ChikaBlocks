@@ -277,7 +277,7 @@ Pacifist là chìa khóa Chapter 05.
 
 **Ý nghĩa lore:** B không thích xóa những hàng gạch hai người đã mất công xây. A giữ thói quen ấy khi làm game. Người chơi thực hiện một hành động tượng trưng cho việc giữ lại kỷ niệm thay vì xóa bỏ.
 
-Pacifist không có phần thưởng riêng; phần thưởng đến sau ván cuối (mục 7.4). Badge `Someone Remembered` cần tạo trên Creator Hub, skin `Memory Blocks` cần asset mới.
+Pacifist không có phần thưởng riêng; phần thưởng đến sau ván cuối (mục 7.4). Badge `Reminiscence` cần tạo trên Creator Hub, skin `Memory Blocks` cần asset mới.
 
 ## 4.8. The Forgotten Move — Nước đi bị lãng quên
 
@@ -442,9 +442,9 @@ Danh sách badge, tên, mô tả, ảnh và tỉ lệ người đã nhận đề
 | The Missing Player | ■■■ | "Someone left a space for you." |
 | Giftcode (code ARG đầu tiên) | Is Anyone There? | "A message with no one to send it to." |
 | The Third Player | Plus One | "There were two of you. Weren't there?" |
-| The Wrong Piece | Not That One | "It didn't belong to here." |
+| The Wrong Piece | Not That One | "It didn't belong here." |
 | Liminal Lobby (lần đầu vào) | The Other Side | "It looks the same yet different." |
-| The Board Remembers | Afterimage | Not everything left after the clear." |
+| The Board Remembers | Afterimage | "Not everything left after the clear." |
 | Bức vẽ ngôi nhà (chìa khóa Ch3) | Pointy Roof | "Don't you think it looked like a house?" |
 | Code `RIVER` (chìa khóa Ch4) | ??? | "Even if i forget my name, i'll remember her smile" |
 | Pacifist (chìa khóa Ch5) | Leave Them Be | "The blocks would be sad." |
@@ -584,7 +584,7 @@ Màn hình chuyển sang dòng cuối cùng:
 
 ## 7.4. Phần thưởng
 
-* Badge: `Someone Remembered`
+* Badge: `Reminiscence`
 * Skin: `Memory Blocks`
 * Hình nền menu riêng: bức tranh ở mục 7.2. Người chơi đổi qua lại được với hình nền cũ.
 * Trên menu, tách riêng khỏi hình nền: một khối hồng bay cạnh một khối xanh, và một ngôi nhà nhỏ làm bằng khối.
