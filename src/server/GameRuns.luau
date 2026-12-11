@@ -19,8 +19,9 @@ export type Deps = {
 }
 
 -- "tutorial" runs play Tutorial's lessons one after another; their score is not a record and they never end in
--- game over.
-export type RunMode = "normal" | "tutorial"
+-- game over. "memory" runs (the ARG's Pacifist game, started in the Lobby) play like a normal run, but their score is
+-- no record, they can't be revived and only the free rotation turns a piece.
+export type RunMode = "normal" | "tutorial" | "memory"
 
 -- What the client needs to (re)build its copy of the run.
 export type RunState = {
@@ -81,7 +82,7 @@ type Run = {
 	completed: boolean,
 }
 
-local MODES: { [string]: boolean } = { normal = true, tutorial = true }
+local MODES: { [string]: boolean } = { normal = true, tutorial = true, memory = true }
 
 local DEFAULT_LIMITS = {
 	place = { capacity = 8, windowSeconds = 1 }, -- no human places more than 8 pieces a second
@@ -176,7 +177,7 @@ local function advanceTutorial(self: GameRuns, run: Run, before: any, result: an
 	return { lesson = lesson, event = "retry", board = table.clone(session.board.cells) }
 end
 
--- Starts (or restarts) the player's run; `mode` is "normal" (or nil) or "tutorial". Nil when the mode is
+-- Starts (or restarts) the player's run; `mode` is "normal" (or nil), "tutorial" or "memory". Nil when the mode is
 -- unknown or the player asks too often.
 function GameRuns.start(self: GameRuns, key: any, mode: unknown?): RunState?
 	local runMode: RunMode = "normal"
@@ -274,8 +275,10 @@ function GameRuns.place(
 	if run.mode == "tutorial" then
 		step = advanceTutorial(self, run, before, result) -- a tutorial's score is no record and it never ends
 	else
-		best = math.max(best, session.score)
-		self.bests[key] = best
+		if run.mode == "normal" then
+			best = math.max(best, session.score)
+			self.bests[key] = best
+		end
 		endsRun = session.isOver and not run.endCounted
 		if endsRun then
 			run.endCounted = true
@@ -341,7 +344,7 @@ function GameRuns.rotate(
 		return { kind = "resync", state = stateOf(self, key, run) }
 	end
 
-	local result = session:rotate(slot, paidAvailable)
+	local result = session:rotate(slot, if run.mode == "memory" then 0 else paidAvailable)
 	if not result then
 		return { kind = "resync", state = stateOf(self, key, run) }
 	end

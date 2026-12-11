@@ -37,7 +37,7 @@ export type Views = {
 	hud: Hud.Hud,
 }
 
-export type RunMode = "normal" | "tutorial"
+export type RunMode = "normal" | "tutorial" | "memory" -- "memory": the ARG's Pacifist game, no record
 
 -- What a Co-op run gives this controller in place of a solo run's own protocol.
 export type Source = {
@@ -134,6 +134,7 @@ local sessionReplacedListeners: { () -> () } = {}
 local movePlayedListeners: { (result: GameSession.PlaceResult) -> () } = {}
 local profileListeners: { (profile: Profile) -> () } = {}
 local menuRequestedListeners: { () -> () } = {}
+local memoryOverListeners: { () -> () } = {}
 local settingsRequestedListeners: { (closed: () -> ()) -> () } = {}
 local pieceTurnedListeners: { (slot: number) -> () } = {}
 local tutorialStepListeners: { (step: TutorialSync.Step) -> () } = {}
@@ -267,6 +268,12 @@ end
 
 local function presentGameOver(delaySeconds: number)
 	if not views then
+		return
+	end
+	if source == nil and runMode == "memory" then
+		-- No game over panel, sound or revive: the ARG decides what follows (Pacifist, or back to the Lobby).
+		gameOverPresented = true
+		notify(memoryOverListeners)
 		return
 	end
 	gameOverToken += 1
@@ -411,8 +418,8 @@ local function onGameState(state: RunState, reason: string)
 	tutorial = if state.tutorial
 		then { lesson = state.tutorial.lesson, done = state.tutorial.done, swapping = false }
 		else nil
-	-- A tutorial's score is no record.
-	best = math.max(best, state.best, if state.mode == "tutorial" then 0 else state.session.score)
+	-- A tutorial's or a memory run's score is no record.
+	best = math.max(best, state.best, if state.mode ~= "normal" then 0 else state.session.score)
 	if views then
 		views.hud:setTutorialPause(runMode == "tutorial" and source == nil)
 	end
@@ -828,7 +835,7 @@ function GameController.tryPlace(slot: unknown, x: unknown, y: unknown): GameSes
 				Net.RequestState:FireServer()
 			end
 		end)
-		if runMode ~= "tutorial" then
+		if runMode == "normal" then
 			best = math.max(best, session.score)
 		end
 		if views then
@@ -976,6 +983,11 @@ function GameController.onProfileChanged(callback: (profile: Profile) -> ())
 end
 
 -- Called when the player asks for the main menu.
+-- A memory run (the ARG's Pacifist game) ran out of moves.
+function GameController.onMemoryOver(callback: () -> ())
+	table.insert(memoryOverListeners, callback)
+end
+
 function GameController.onMenuRequested(callback: () -> ())
 	table.insert(menuRequestedListeners, callback)
 end

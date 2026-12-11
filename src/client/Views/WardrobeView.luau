@@ -301,14 +301,22 @@ function WardrobeView.new(
 end
 
 -- Shows the tab's cards, each with what its button can do. The one in use is gold; one not owned can't be pressed.
+-- A secret item shows once owned; a tab shows once it has something to choose between.
 function WardrobeView.render(self: WardrobeView)
+	local shown: { [string]: number } = {}
+	for _, item in Cosmetics.ITEMS do
+		if Cosmetics.isVisible(self.wardrobe.owned, item.id) then
+			shown[item.slot] = (shown[item.slot] or 0) + 1
+		end
+	end
 	for id, tab in self.tabs do
 		Clay.setStyle(tab, if id == self.slot then "primary" else "secondary")
+		tab.Visible = id == Cosmetics.SLOTS[1].id or (shown[id] or 0) > 1
 	end
 	for _, card in self.cards do
 		local item = card.item
 		local inUse = Cosmetics.equipped(self.wardrobe.equipped, item.slot) == item.id
-		card.frame.Visible = item.slot == self.slot
+		card.frame.Visible = item.slot == self.slot and Cosmetics.isVisible(self.wardrobe.owned, item.id)
 		if
 			card.frame.Visible
 			and self.gui.Enabled

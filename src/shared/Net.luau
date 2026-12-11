@@ -2,7 +2,7 @@
 -- Every remote in the game, in one place. The server creates them; clients wait for them.
 --
 -- Client -> server
---   StartGame(mode)                              start or restart the player's run; mode "normal" or "tutorial"
+--   StartGame(mode)                              start or restart the player's run; mode "normal", "tutorial" or "memory"
 --   RequestProfile()                             send the saved profile (best, games played, tutorial done)
 --   ClientReady()                                the client finished loading and shows the menu (analytics)
 --   SkipTutorial()                               the player skipped the tutorial (counts as done, no reward)

@@ -15,6 +15,7 @@ local LobbyController = {}
 
 local view: LiminalView.LiminalView? = nil
 local onClosed: (() -> ())? = nil
+local onPlay: (() -> ())? = nil
 local ambientBefore: string? = nil
 
 function LobbyController.close()
@@ -29,12 +30,13 @@ function LobbyController.close()
 	end
 end
 
--- Opens the Lobby with `lobby`'s notes; `closed` runs when the player goes back.
-function LobbyController.open(lobby: Lobby, closed: () -> ())
+-- Opens the Lobby with `lobby`'s notes; `closed` runs when the player goes back, `play` when they start the
+-- Pacifist game from it (Chapter 05).
+function LobbyController.open(lobby: Lobby, closed: () -> (), play: (() -> ())?)
 	if not view or view:isOpen() then
 		return
 	end
-	onClosed = closed
+	onClosed, onPlay = closed, play
 	ambientBefore = select(2, Audio.extras())
 	Audio.setAmbient("wind") -- no music here, only the wind
 	view:open(lobby)
@@ -60,6 +62,14 @@ function LobbyController.start(_self: any)
 	view = LiminalView.new(playerGui, LobbyController.close, function(note: LiminalView.Note)
 		if note.drawing then
 			Net.ArgReport:FireServer("house_drawing")
+		end
+	end, function()
+		local play = onPlay
+		if view and play then
+			view:close()
+			Audio.setAmbient(ambientBefore)
+			onClosed = nil
+			play()
 		end
 	end)
 end

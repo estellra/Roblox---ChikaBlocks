@@ -36,6 +36,7 @@ type Visit = {
 	session: { [string]: { count: number, lastAt: number } }, -- Arg.Context.session
 	invite: Arg.Invite?, -- ■■■'s invitation still open (The Missing Player)
 	memory: Arg.Memory?, -- the match against ■■■ being played
+	cleared: number, -- lines cleared in the solo run being played (Pacifist)
 }
 local visits: { [Player]: Visit } = {}
 local nextInviteId = 1
@@ -53,6 +54,7 @@ local function visitOf(player: Player): Visit
 			session = {},
 			invite = nil,
 			memory = nil,
+			cleared = 0,
 		}
 		visits[player] = visit
 	end
@@ -114,6 +116,29 @@ function ArgService.found(player: Player, data: PlayerData.PlayerData, id: strin
 	if opened == Arg.EGGS.missing_player.chapter then
 		ArgService.offerMemory(player)
 	end
+	if id == "ending" then
+		ArgService.grantEnding(player, data)
+	end
+end
+
+-- The ending (ARG_LORE 7.2 to 7.4): the cosmetics it gives (once: owning is a set), then its words and the picture.
+function ArgService.grantEnding(player: Player, data: PlayerData.PlayerData)
+	Arg.endingRewards(data.cosmetics.owned)
+	-- Required here, not at the top: GameService requires this module.
+	local GameService = (require :: any)("./GameService")
+	GameService.sendProfile(player)
+	ArgService.endingEvent(player)
+end
+
+-- The ending's words and the picture, for Block Rain's last moments.
+function ArgService.endingEvent(player: Player)
+	local ending = ArgContent.ENDING
+	ArgService.event(player, "ending", {
+		first = ending.first,
+		lines = ending.lines,
+		last = ending.last,
+		picture = ArgPatterns.PICTURE,
+	})
 end
 
 -- What a check of egg `id` needs besides the saved state (Arg.Context).
@@ -137,13 +162,15 @@ function ArgService.runStarted(player: Player, mode: string)
 	local visit = visitOf(player)
 	visit.mode = mode
 	visit.idleSince = if mode == "normal" then os.time() else nil
+	visit.cleared = 0
 	Arg.resetTurns(visit.turns)
 end
 
--- A move of the solo run was accepted.
-function ArgService.moved(player: Player)
+-- A move of the solo run was accepted; it cleared `lines` lines.
+function ArgService.moved(player: Player, lines: number?)
 	local visit = visitOf(player)
 	visit.idleSince = if visit.mode == "normal" then os.time() else nil
+	visit.cleared += lines or 0
 	Arg.resetTurns(visit.turns)
 end
 
@@ -156,11 +183,34 @@ function ArgService.runEnded(player: Player, counts: boolean, mode: string?)
 		Arg.countRun(data.arg)
 	end
 	visit.idleSince = nil
+	if mode == "memory" and data then
+		local rain, found = Arg.pacifist(data.arg, visit.cleared, os.time())
+		if found then
+			ArgService.found(player, data, "pacifist", nil)
+		end
+		if rain then
+			ArgService.event(player, "pacifist", ArgService.rainPayload())
+		end
+	end
 	if mode == nil then
 		visit.mode = nil
 	else
 		ArgService.offerMemory(player)
 	end
+end
+
+-- What Block Rain needs, sent with Pacifist (PHASE10 "Chapter 05"): the words, the house to build, the hints.
+function ArgService.rainPayload(): any
+	local lines, rain = ArgContent.LINES, ArgConfig.EGGS.block_rain
+	return {
+		text = lines.pacifist,
+		invite = lines.invite,
+		wrong = lines.rainWrong,
+		house = ArgPatterns.PROMISE,
+		hints = ArgContent.RAIN_HINTS,
+		noiseShare = rain.noiseShare,
+		hintSeconds = rain.hintSeconds,
+	}
 end
 
 -- A set was dealt in the normal solo run: now and then one of its pieces looks wrong (The Wrong Piece). Only the
@@ -383,6 +433,10 @@ function ArgService.debugShow(player: Player, id: string): boolean
 	elseif id == "invite" then
 		visitOf(player).invite = nil
 		ArgService.offerMemory(player)
+	elseif id == "pacifist" then
+		ArgService.event(player, id, ArgService.rainPayload())
+	elseif id == "ending" then
+		ArgService.endingEvent(player)
 	else
 		return false
 	end

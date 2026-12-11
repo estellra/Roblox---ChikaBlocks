@@ -97,6 +97,9 @@ BlockSkins.images = {
 	},
 } :: { [string]: ImageSkin }
 
+-- Catalog skins whose atlas isn't drawn yet: classic until it is (the ARG's Memory Blocks, PHASE10 "Asset").
+BlockSkins.pending = { memory = true } :: { [string]: boolean }
+
 -- Image skins whose atlas failed to load this session; Block draws them classic.
 BlockSkins.broken = {} :: { [string]: boolean }
 

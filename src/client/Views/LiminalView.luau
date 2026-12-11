@@ -26,7 +26,8 @@ export type Note = {
 	drawing: boolean?,
 	pieces: { { id: string, cells: { { x: number, y: number } } } }?,
 }
-export type Lobby = { notes: { Note }, seenChapter: number, ended: boolean }
+-- memory: Chapter 05, the Lobby offers one more game (the Pacifist game).
+export type Lobby = { notes: { Note }, seenChapter: number, ended: boolean, memory: boolean? }
 
 local BACK_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Escape] = true,
@@ -79,6 +80,7 @@ export type LiminalView = typeof(setmetatable(
 		sheetGui: ScreenGui,
 		board: Frame, -- holds the notes
 		back: TextButton,
+		play: Frame, -- one more game (Chapter 05); placeholder until the Lobby's mockup
 		sheet: Frame,
 		sheetNumber: TextLabel,
 		sheetTitle: TextLabel,
@@ -90,6 +92,7 @@ export type LiminalView = typeof(setmetatable(
 		reading: Note?,
 		onBack: () -> (),
 		onRead: (note: Note) -> (),
+		onPlay: () -> (),
 		keyConnection: RBXScriptConnection?,
 	},
 	LiminalView
@@ -123,7 +126,12 @@ local function fullScreen(name: string, order: number, children: { Instance }): 
 	return gui
 end
 
-function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: Note) -> ()): LiminalView
+function LiminalView.new(
+	playerGui: PlayerGui,
+	onBack: () -> (),
+	onRead: (note: Note) -> (),
+	onPlay: () -> ()
+): LiminalView
 	local colors, fonts = Theme.Colors, Theme.Fonts
 
 	-- The menu's sky with what is left of it: the logo slipped down and faded, a few blocks hanging still.
@@ -161,6 +169,16 @@ function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: 
 	local back = Clay.iconButton({ name = "Back", image = Theme.Images.Home })
 	back.Position = UDim2.fromOffset(12, 12)
 	back.Size = UDim2.fromOffset(Theme.MinTouchTarget.X, Theme.MinTouchTarget.Y)
+	local play = Clay.button({
+		name = "Play",
+		text = "Play",
+		style = "primary",
+		size = UDim2.fromOffset(140, Theme.MinTouchTarget.Y + Theme.Spacing.ButtonLip),
+		textSize = Theme.TextSize.Label,
+	})
+	play.AnchorPoint = Vector2.new(1, 0)
+	play.Position = UDim2.new(1, -12, 0, 12)
+	play.Visible = false
 	local board = create("Frame", {
 		Name = "Notes",
 		Position = UDim2.fromOffset(8, 64),
@@ -175,7 +193,7 @@ function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: 
 		SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 		Enabled = false,
-	}, { board, back })
+	}, { board, back, play })
 
 	-- An open note: a sheet of paper over a dimmed Lobby; pressing beside it closes it.
 	local sheetNumber = label("Number", fonts.Title, 26, colors.Text, {
@@ -265,6 +283,7 @@ function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: 
 		sheetGui = sheetGui,
 		board = board,
 		back = back,
+		play = play,
 		sheet = sheet,
 		sheetNumber = sheetNumber,
 		sheetTitle = sheetTitle,
@@ -276,9 +295,15 @@ function LiminalView.new(playerGui: PlayerGui, onBack: () -> (), onRead: (note: 
 		reading = nil,
 		onBack = onBack,
 		onRead = onRead,
+		onPlay = onPlay,
 		keyConnection = nil,
 	}, LiminalView)
 
+	Clay.face(play).Activated:Connect(function()
+		if not self.reading then
+			self.onPlay()
+		end
+	end)
 	back.Activated:Connect(function()
 		self.onBack()
 	end)
@@ -437,6 +462,7 @@ function LiminalView.open(self: LiminalView, lobby: Lobby)
 		end
 	end
 	self.wash.Visible = not lobby.ended -- after the ending the colours come back
+	self.play.Visible = lobby.memory == true
 	self.backdrop.Enabled = true
 	self.gui.Enabled = true
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then

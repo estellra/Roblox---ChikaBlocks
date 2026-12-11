@@ -41,6 +41,7 @@ local config = {
 		block_rain = { noiseShare = 0.2, hintSeconds = 20 },
 	},
 
+	ENDING_REWARDS = { "memory", "promise" }, -- cosmetics granted with the ending (Cosmetics, source "secret")
 	ENDING_MIN_SECONDS = 20, -- after Pacifist, the least time Block Rain can take; an earlier "ending" is refused
 	REPORTS = { count = 4, seconds = 10 }, -- ArgReport per player (beyond this they are dropped)
 	CLOCKS = { count = 3, seconds = 60 }, -- ArgClock per player

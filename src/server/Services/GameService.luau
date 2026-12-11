@@ -305,8 +305,9 @@ function GameService.start(_self: any)
 			if outcome.kind == "accepted" then
 				local data = DataService.get(player)
 				if data then
-					-- A tutorial's score counts for nothing: no best, games played, leaderboards, EXP or milestones.
-					if outcome.mode ~= "tutorial" then
+					-- A tutorial's or a memory run's score counts for nothing: no best, games played, leaderboards, EXP
+					-- or milestones.
+					if outcome.mode == "normal" then
 						-- A run counts as played once, even if it is revived and ends again.
 						if outcome.endsRun then
 							PlayerData.recordRunEnd(data, outcome.score)
@@ -317,7 +318,7 @@ function GameService.start(_self: any)
 					end
 					telemetry:moveAccepted(player, data, outcome.linesCleared)
 				end
-				ArgService.moved(player)
+				ArgService.moved(player, outcome.linesCleared)
 				if outcome.isOver then
 					ArgService.runEnded(player, outcome.endsRun, outcome.mode)
 				end
@@ -352,12 +353,12 @@ function GameService.start(_self: any)
 					end
 				end
 				local progress = runProgress[player]
-				if outcome.isOver and data and progress then
+				if outcome.isOver and data and progress and outcome.mode == "normal" then
 					Net.RunRewards:FireClient(player, outcome.runId, rewardsOf(progress, data))
 					Net.Profile:FireClient(player, profileOf(player, data))
 					LeaderboardService.flush(player, data, RUN_FLUSH_GAP_SECONDS)
 				end
-				if outcome.isOver then
+				if outcome.isOver and outcome.mode == "normal" then -- a memory run is never revived
 					notifyGameOver(player, outcome.runId)
 				end
 			elseif outcome.kind == "resync" then
@@ -395,7 +396,7 @@ function GameService.start(_self: any)
 		local state = runs:state(player)
 		if state then
 			Net.GameState:FireClient(player, state, "resync")
-			if state.session.isOver then
+			if state.session.isOver and state.mode == "normal" then
 				notifyGameOver(player, state.runId) -- the client may have missed the revive offer
 			end
 		end

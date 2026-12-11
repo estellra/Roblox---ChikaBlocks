@@ -89,6 +89,9 @@ export type ClientState = {
 	seenChapter: number, -- notes of a later chapter are new
 	notes: { Note },
 	eggs: { [string]: { [string]: number } }, -- eggs the client runs now -> their thresholds
+	memory: boolean, -- the Lobby offers the Pacifist game (Chapter 05)
+	picture: { string }?, -- after the ending: the picture (hex colours), for the menu's wallpaper
+	house: { ArgPatterns.PiecePlacement }?, -- after the ending: the little house on the menu
 }
 
 local ENDED = 6
@@ -361,13 +364,17 @@ function Arg.stateFor(state: State): ClientState
 		local move = ArgConfig.EGGS.forgotten_move
 		eggs.forgotten_move = { idleSeconds = move.idleSeconds, shows = move.shows }
 	end
+	local ended = chapter >= ENDED
 	return {
 		chapter = chapter,
 		lobby = chapter >= 2,
-		ended = chapter >= ENDED,
+		ended = ended,
 		seenChapter = state.seenChapter,
 		notes = notes,
 		eggs = eggs,
+		memory = chapter == EGGS.pacifist.chapter,
+		picture = if ended then ArgPatterns.PICTURE else nil,
+		house = if ended then ArgPatterns.PROMISE else nil,
 	}
 end
 
@@ -431,6 +438,30 @@ function Arg.thirdSteps(): { ThirdStep }
 	table.insert(steps, { at = last + 4, text = ArgContent.LINES.thirdWaiting })
 	table.insert(steps, { at = last + 10, text = ArgContent.LINES.thirdNoOne })
 	return steps
+end
+
+-- The Pacifist game (ARG_LORE 4.7): a memory run that ended without one line cleared, in Chapter 05. Returns
+-- whether Block Rain follows: the first time (Pacifist found now) and again later while the ending is still to come
+-- (the player left Block Rain without finishing it).
+function Arg.pacifist(state: State, linesCleared: number, now: number): (boolean, boolean)
+	if linesCleared > 0 or state.chapter ~= EGGS.pacifist.chapter then
+		return false, false
+	end
+	local found = Arg.discover(state, "pacifist", now)
+	return true, found
+end
+
+-- The ending's cosmetics (ArgConfig.ENDING_REWARDS) put in `owned` (PlayerData cosmetics.owned). Returns those that
+-- were new: nothing the second time.
+function Arg.endingRewards(owned: { [string]: boolean }): { string }
+	local new = {}
+	for _, item in ArgConfig.ENDING_REWARDS do
+		if not owned[item] then
+			owned[item] = true
+			table.insert(new, item)
+		end
+	end
+	return new
 end
 
 -- The Missing Player (ARG_LORE 4.2) -------------------------------------------------------------------------------

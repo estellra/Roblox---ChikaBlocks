@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local Clay = require("./Clay")
 local Format = require("./Format")
+local Block = require("./Block")
 local PieceView = require("./PieceView")
 local Theme = require("./Theme")
 local create = require("./Create")
@@ -91,6 +92,10 @@ export type MenuView = typeof(setmetatable(
 		settingsButton: TextButton,
 		floaters: { Tween },
 		floaterFrames: { Frame },
+		sky: Frame,
+		ending: { Instance }, -- after the ARG's ending: the picture, the little house and its pair of blocks
+		endingTweens: { Tween },
+		endingResize: RBXScriptConnection?, -- keeps the picture covering the screen
 		silent: boolean, -- the Silence Secret's look (PHASE10): the mascot sad, the blocks still
 		doorButton: TextButton, -- over the DOOR block; only there while the door is open
 		doorDrift: Tween?,
@@ -454,6 +459,10 @@ function MenuView.new(
 		settingsButton = settingsButton,
 		floaters = floaters,
 		floaterFrames = floaterFrames,
+		sky = sky,
+		ending = {},
+		endingTweens = {},
+		endingResize = nil,
 		silent = false,
 		doorButton = doorButton,
 		doorDrift = nil,
@@ -778,6 +787,114 @@ function MenuView.setSilent(self: MenuView, on: boolean, onDoor: (() -> ())?)
 	self:playFloaters()
 end
 
+local KEEPSAKE_CELL = 12 -- pixels per cell of the little house
+local PAIR_FLOAT = TweenInfo.new(3.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+
+local function block(parent: Instance, color: number, x: number, y: number, cell: number): Frame
+	local frame = create("Frame", {
+		Name = "Block",
+		Position = UDim2.fromOffset(x * cell, y * cell),
+		Size = UDim2.fromOffset(cell * (1 - Theme.Spacing.CellInset), cell * (1 - Theme.Spacing.CellInset)),
+		BorderSizePixel = 0,
+		Parent = parent,
+	}, { create("UICorner", { CornerRadius = Theme.Radius.Cell }) })
+	Block.decorate(frame)
+	Block.paint(frame, color)
+	return frame
+end
+
+-- After the ARG's ending (ARG_LORE 7.4): the picture as the sky (when `picture` is given), and apart from it a little
+-- house of blocks with a pink and a blue block floating side by side. Nil and nil take them away. Placeholder
+-- placement until the menu's mockup (PHASE10 "Cần mockup UI").
+function MenuView.setEnding(self: MenuView, house: { any }?, picture: { string }?)
+	for _, tween in self.endingTweens do
+		tween:Cancel()
+	end
+	for _, instance in self.ending do
+		instance:Destroy()
+	end
+	if self.endingResize then
+		self.endingResize:Disconnect()
+	end
+	self.ending, self.endingTweens, self.endingResize = {}, {}, nil
+	-- The backdrop draws by global ZIndex: the picture (0) shows only through a see-through sky (1).
+	self.sky.BackgroundTransparency = if picture then 1 else 0
+	if picture then
+		local size = math.sqrt(#picture)
+		local wallpaper = create("Frame", {
+			Name = "Wallpaper",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 0, -- under the clouds and the floating blocks
+			Parent = self.sky,
+		})
+		-- Square, as wide as the screen's longer side: it covers the screen.
+		local function cover()
+			local size = self.sky.AbsoluteSize
+			wallpaper.SizeConstraint = if size.X >= size.Y
+				then Enum.SizeConstraint.RelativeXX
+				else Enum.SizeConstraint.RelativeYY
+		end
+		cover()
+		self.endingResize = self.sky:GetPropertyChangedSignal("AbsoluteSize"):Connect(cover)
+		for index, hex in picture do
+			if hex ~= "" then
+				create("Frame", {
+					Position = UDim2.fromScale(((index - 1) % size) / size, math.floor((index - 1) / size) / size),
+					Size = UDim2.fromScale(1 / size, 1 / size),
+					BackgroundColor3 = Color3.fromHex(hex),
+					BorderSizePixel = 0,
+					ZIndex = 0,
+					Parent = wallpaper,
+				})
+			end
+		end
+		table.insert(self.ending, wallpaper)
+	end
+	if house then
+		local minX, minY, maxX, maxY = math.huge, math.huge, 0, 0
+		for _, piece in house do
+			for _, cell in piece.cells do
+				minX, minY = math.min(minX, cell.x), math.min(minY, cell.y)
+				maxX, maxY = math.max(maxX, cell.x), math.max(maxY, cell.y)
+			end
+		end
+		local keepsake = create("Frame", {
+			Name = "Keepsake",
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.2, 0.97), -- under the mascot's corner, clear of the buttons
+			Size = UDim2.fromOffset((maxX - minX + 1) * KEEPSAKE_CELL, (maxY - minY + 1) * KEEPSAKE_CELL),
+			BackgroundTransparency = 1,
+			Parent = self.sky,
+		})
+		for _, piece in house do
+			local shape = Pieces.BY_ID[piece.id]
+			for _, cell in piece.cells do
+				block(keepsake, if shape then shape.color else 1, cell.x - minX, cell.y - minY, KEEPSAKE_CELL)
+			end
+		end
+		local pair = create("Frame", {
+			Name = "Pair",
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.29, 0.95),
+			Size = UDim2.fromOffset(DECOR_CELL * 2, DECOR_CELL),
+			BackgroundTransparency = 1,
+			Parent = self.sky,
+		})
+		block(pair, 5, 0, 0, DECOR_CELL) -- pink
+		block(pair, 2, 1, 0, DECOR_CELL) -- blue
+		table.insert(self.ending, keepsake)
+		table.insert(self.ending, pair)
+		if not GuiService.ReducedMotionEnabled then
+			local float = TweenService:Create(pair, PAIR_FLOAT, { Position = UDim2.new(0.29, 0, 0.95, -18) })
+			table.insert(self.endingTweens, float)
+			float:Play()
+		end
+	end
+end
+
 -- For the Studio debug bridge: as if the door's block were pressed. False when there is no door.
 function MenuView.pressDoor(self: MenuView): boolean
 	local onDoor = self.onDoor
@@ -824,6 +941,7 @@ end
 
 function MenuView.destroy(self: MenuView)
 	self:hide()
+	self:setEnding(nil, nil)
 	for _, connection in self.connections do
 		connection:Disconnect()
 	end

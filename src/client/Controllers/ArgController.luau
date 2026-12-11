@@ -9,13 +9,18 @@
 -- anything); "wrong_piece" { slot, text } (a piece that doesn't belong covers that tray slot until picked up);
 -- "board_remembers" { cells } (a shape flashes on the new board); "third_player" { piece?, text? } or { done }
 -- (Co-op: faded pieces that stay until a move, the music hushed); "invite" { id, name, seconds } (an invitation that
--- looks like a Duel's, answered with ArgAccept); "missing_wrong" { text, cells } (a line and where the piece goes).
+-- looks like a Duel's, answered with ArgAccept); "missing_wrong" { text, cells } (a line and where the piece goes);
+-- "pacifist" { text, invite, wrong, house, hints, noiseShare, hintSeconds } (Block Rain, after its invitation; a
+-- finished house is reported as "ending"); "ending" { first, lines, last, picture } (the picture and the last words).
+-- After the ending the menu keeps the little house, and the picture as wallpaper when it is worn.
 -- Once the Lobby is open, the menu also goes quiet whenever Music is at 0, with the Lobby's door.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Audio = require("../Util/Audio")
+local BlockRainView = require("../Views/BlockRainView")
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local CoopInviteView = require("../Views/CoopInviteView")
 local DragController = require("./DragController")
 local EchoLine = require("../Views/EchoLine")
@@ -50,6 +55,13 @@ local stray: StrayPiece.StrayPiece? = nil -- the Wrong Piece, over the slot stra
 local straySlot = 0
 local strayText = ""
 local invites: CoopInviteView.CoopInviteView? = nil
+local rain: BlockRainView.BlockRainView? = nil
+local pacifistAt = -math.huge -- when Pacifist's line came
+local endingAt = -math.huge -- when the ending's words came
+
+local ENDING_RETRY_SECONDS = 3 -- the server may not take "ending" yet (ArgConfig.ENDING_MIN_SECONDS)
+local ENDING_TRIES = 15
+local MEMORY_WAIT_SECONDS = 3 -- a memory run lost without Pacifist goes back to the menu after this
 
 ArgController.stateChanged = stateChanged.Event -- fires with the new state
 
@@ -88,7 +100,45 @@ local function playRotate(text: string)
 end
 
 local function lobbyNow(): MenuController.Lobby
-	return { notes = state.notes, seenChapter = state.seenChapter, ended = state.ended }
+	return { notes = state.notes, seenChapter = state.seenChapter, ended = state.ended, memory = state.memory }
+end
+
+-- Pacifist: its line, then ■■■'s invitation to Block Rain.
+local function playPacifist(data: any)
+	local view = rain
+	if not view or view:isOpen() or typeof(data.house) ~= "table" then
+		return
+	end
+	pacifistAt = os.clock()
+	task.delay(ArgController.showLine(data.text), function()
+		view:invite(tostring(data.invite), {
+			house = data.house,
+			noiseShare = tonumber(data.noiseShare) or 0.2,
+			hintSeconds = tonumber(data.hintSeconds) or 20,
+			hints = if typeof(data.hints) == "table" then data.hints else {},
+			wrong = tostring(data.wrong),
+		})
+	end)
+end
+
+-- The house is whole: tell the server, again until it answers with the ending.
+local function reportEnding()
+	local since = os.clock()
+	for _ = 1, ENDING_TRIES do
+		if endingAt >= since then
+			return
+		end
+		ArgController.report("ending")
+		task.wait(ENDING_RETRY_SECONDS)
+	end
+end
+
+-- The menu after the ending: the little house always, the picture when the wallpaper is worn.
+local function updateMenu()
+	local profile = GameController.getProfile()
+	local wallpaper = if profile then Cosmetics.equipped(profile.cosmetics.equipped, "Wallpaper") else "sky"
+	local picture = if state and wallpaper == "promise" then state.picture else nil
+	MenuController.setEnding(if state then state.house else nil, picture)
 end
 
 -- The menu's quiet look: after the Silence Secret, and whenever Music is at 0 once the Lobby is open (with its door).
@@ -281,6 +331,18 @@ function ArgController.describe(): string
 	)} solo={playingSolo()}`
 end
 
+-- For the Studio debug bridge: Block Rain's state, or a drop of piece `id` at (x, y) when given.
+function ArgController.debugRain(id: string?, x: number?, y: number?): string
+	local view = rain
+	if not view then
+		return "not started"
+	end
+	if id and x and y then
+		return tostring(view:debugDrop(id, x, y)) .. " " .. view:describe()
+	end
+	return view:describe()
+end
+
 -- For the Studio debug bridge: as if the player had been still for a long time.
 function ArgController.debugIdle()
 	lastInput = -math.huge
@@ -292,6 +354,28 @@ function ArgController.start(_self: any)
 	Net.ArgState.OnClientEvent:Connect(function(newState: any)
 		state = newState
 		stateChanged:Fire(newState)
+		updateMenu()
+	end)
+	GameController.onProfileChanged(updateMenu)
+	rain = BlockRainView.new(
+		Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui,
+		ArgController.showLine,
+		function()
+			task.spawn(reportEnding)
+		end,
+		function()
+			if rain then
+				rain:close()
+			end
+			GameController.requestMenu()
+		end
+	)
+	-- A memory run lost with a line cleared (or not in Chapter 05): no Pacifist, back to the menu.
+	GameController.onMemoryOver(function()
+		task.wait(MEMORY_WAIT_SECONDS)
+		if not (rain and rain:isOpen()) and os.clock() - pacifistAt > MEMORY_WAIT_SECONDS * 2 then
+			GameController.requestMenu()
+		end
 	end)
 	Net.ArgEvent.OnClientEvent:Connect(function(name: string, data: any)
 		local text = if typeof(data) == "table" and typeof(data.text) == "string" then data.text else nil
@@ -317,6 +401,11 @@ function ArgController.start(_self: any)
 			flash(data.cells, "I4_H", HINT_SECONDS)
 		elseif name == "invite" and typeof(data.id) == "number" and invites then
 			invites:add(data.id, tostring(data.name), tonumber(data.seconds) or 30, true)
+		elseif name == "pacifist" and text then
+			playPacifist(data)
+		elseif name == "ending" and typeof(data) == "table" and typeof(data.picture) == "table" and rain then
+			endingAt = os.clock()
+			rain:showEnding(data)
 		end
 	end)
 	invites = CoopInviteView.new(Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui, function(id, accept)

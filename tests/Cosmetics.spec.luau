@@ -4,7 +4,7 @@ local Config = require("../src/shared/Config")
 local Cosmetics = require("../src/shared/Cosmetics")
 local TestKit = require("./TestKit")
 
-local SOURCES = { free = true, level = true, product = true }
+local SOURCES = { free = true, level = true, product = true, secret = true }
 local ATLAS_PIXELS = 1024 -- the largest image Roblox keeps without scaling it down
 
 return function(t: TestKit.TestKit)
@@ -69,7 +69,7 @@ return function(t: TestKit.TestKit)
 		t.it("draws every catalog block skin but the default from an image", function()
 			for _, item in Cosmetics.ITEMS do
 				if item.slot == "BlockSkin" and item.id ~= Cosmetics.DEFAULTS.BlockSkin then
-					t.expect(BlockSkins.images[item.id] ~= nil).toBe(true)
+					t.expect(BlockSkins.images[item.id] ~= nil or BlockSkins.pending[item.id] == true).toBe(true)
 				end
 			end
 		end)

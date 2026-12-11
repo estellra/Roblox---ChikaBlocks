@@ -35,6 +35,7 @@
 --           sounds [clear] (the sound cues asked for lately, oldest first, and the music track; clear empties the list)
 --           arg [line <text> | report <id> | idle] (the ARG state the server sent; line shows an Echo line, report sends
 --           ArgReport, idle acts as if the player had been still long enough for The Forgotten Move.
+--           rain [<pieceId> <x> <y>] (Block Rain's state; with a piece, as if one were caught and dropped there)
 --           volume <music|sfx> <level> (as if the Settings slider were let go at that level)
 --           lobby [door | read <id> | back] (the Liminal Lobby's notes; door presses the menu's door, read a note, back
 --           leaves the Lobby)
@@ -50,6 +51,7 @@ local ArgController = require("./ArgController")
 local Audio = require("../Util/Audio")
 local Board = require(ReplicatedStorage.Shared.Board)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local CoopController = require("./CoopController")
 local CoopRunController = require("./CoopRunController")
@@ -342,7 +344,8 @@ local function handle(rng: Random, command: string, ...: any): string
 		elseif action == "close" then
 			CosmeticController.close()
 		elseif action == "equip" then
-			Net.EquipCosmetic:FireServer("BlockSkin", id)
+			local item = Cosmetics.BY_ID[id]
+			Net.EquipCosmetic:FireServer(if item then item.slot else "BlockSkin", id)
 			task.wait(1) -- the server's answer
 		end
 		local worn = Players.LocalPlayer:GetAttribute("BlockSkin")
@@ -390,6 +393,9 @@ local function handle(rng: Random, command: string, ...: any): string
 			task.wait(1.5) -- the next check reports it
 		end
 		return ArgController.describe()
+	elseif command == "rain" then
+		local id, x, y = ...
+		return ArgController.debugRain(id, tonumber(x), tonumber(y))
 	elseif command == "redeem" then
 		local action, code = ...
 		if action == "open" then

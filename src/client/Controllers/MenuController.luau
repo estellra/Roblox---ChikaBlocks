@@ -139,11 +139,25 @@ function MenuController.setSilent(on: boolean, lobby: (() -> Lobby)?)
 			on,
 			if lobby
 				then function()
-					MenuController.hide()
-					LobbyController.open(lobby(), MenuController.show)
+					MenuController.openLobby(lobby())
 				end
 				else nil
 		)
+	end
+end
+
+-- Swaps the menu for the Liminal Lobby; its Play button (Chapter 05) starts a memory run.
+function MenuController.openLobby(lobby: Lobby)
+	MenuController.hide()
+	LobbyController.open(lobby, MenuController.show, function()
+		MenuController.play("memory")
+	end)
+end
+
+-- After the ending: the little house on the menu, and the picture as its wallpaper when worn (see MenuView.setEnding).
+function MenuController.setEnding(house: { any }?, picture: { string }?)
+	if menu then
+		menu:setEnding(house, picture)
 	end
 end
 

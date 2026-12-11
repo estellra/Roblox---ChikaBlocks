@@ -281,13 +281,47 @@ Chưa kiểm tra được: nhìn tận mắt cả bốn hiệu ứng (cửa sổ
 
 - **Test thủ công** (sau khi publish, hai tài khoản thật): Co-op hai người, một người Chapter 02 và một người Chapter 01, cùng đứng yên 30 giây: cả hai thấy khối mờ và câu, cả hai được ghi `third_player`; người thứ ba trong server không thấy gì; một người đặt khối thì cả hai màn hết khối mờ; nút Take over không hiện trong lúc Echo chơi. Lời mời `■■■` trên PC, điện thoại và tay cầm: bấm Accept, Decline, để hết hạn rồi chơi một ván solo để nó quay lại. Kéo khối lạ bằng chuột và cảm ứng (trôi chậm theo tay, thả ra thì biến mất), chọn nó bằng tay cầm. Trận `■■■`: xem nhà hiện dần trên board đối thủ, viền nền nhà sau lần đặt sai, bảng kết quả sau "You remembered.".
 
+## Kết quả M46
+
+Làm ngày 2026-12-11. Lune: 620 test pass (thêm 7). GameRuns: ván `"memory"` không đổi best, không hồi sinh, xoay mua không dùng được (chỉ lượt xoay miễn phí); `mode` lạ vẫn bị từ chối. Arg: Pacifist chỉ khi không xóa hàng nào và đang ở Chapter 05, chơi lại trước ending thì có Block Rain lần nữa nhưng không ghi gì thêm; `ending` cấp skin `memory` và hình nền `promise` một lần (hai món đều `source = "secret"`); `stateFor` có `memory` ở Chapter 05 và bức tranh, ngôi nhà sau ending. BlockRain (mới): nhà xong khi mọi ô đúng chỗ; khối sai được đưa tới chỗ gần nhất nó vừa, hoặc ra khỏi board; bộ sinh khối ra khối của nhà, có khối nhiễu theo `noiseShare`, và luôn có khối lấp được phần còn lại. selene sạch.
+
+- **Mode `"memory"`.** `GameRuns.MODES` có thêm `memory`: không cập nhật best, `rotate` coi số xoay mua là 0, `revive` vẫn chỉ nhận `normal`. `GameService` chỉ ghi kỷ lục, `gamesPlayed`, EXP, `RunRewards`, bảng xếp hạng và gửi lời mời hồi sinh cho ván `normal` (cả khi gửi lại trạng thái). `PurchaseService` vốn chỉ xét ván `normal`. Client: ván memory hết nước thì không có bảng game over, âm thanh hay nút Revive; `requestRotations` vốn bỏ qua ván không phải `normal`. Analytics vẫn ghi ván memory với mode `"memory"`.
+- **Pacifist.** `ArgService` đếm hàng xóa trong ván solo (`moved` nhận `linesCleared`). Ván memory hết nước với 0 hàng ở Chapter 05: `Arg.pacifist` ghi egg (lần đầu) và gửi `ArgEvent("pacifist")` kèm câu, lời mời, câu "Not there, silly.", ngôi nhà, câu gợi ý, `noiseShare`, `hintSeconds`. Ván có xóa hàng (hoặc không ở Chapter 05) thì 3 giây sau về menu.
+- **Lobby.** Ở Chapter 05 có nút Play góc phải trên; bấm thì bắt đầu ván memory.
+- **Lời mời và Block Rain** (`Views/BlockRainView.luau`, `Util/BlockRain.luau`). Câu Pacifist, rồi thẻ "■■■ invited you to play one last game." chỉ có nút Play, tự nhận sau 10 giây. Khối rơi khắp màn; chuột nhặt bằng `MouseButton1Down` rồi đọc vị trí và nút chuột mỗi frame (như `DragController`), cảm ứng theo `InputObject` của ngón tay, khối nằm trên ngón tay. Bàn phím/tay cầm: Tab/R1/L1 chọn khối, Enter/A cầm, mũi tên/D-pad/cần trái di chuyển trên board, Enter/A thả, Esc/B bỏ. Shift/X hoặc nút Slow làm chậm còn 20 %. Thả sai: "Not there, silly.", sau 0,5 giây bàn tay gợi ý (`Theme.Images.Hand`) kéo khối tới chỗ đúng hoặc ra ngoài. 20 giây không tiến triển thì nói câu gợi ý kế tiếp (5 câu, không lặp). Không thua, không giới hạn thời gian.
+- **Ending.** Nhà xong: mưa dừng, nhạc tắt, board đứng yên 2,5 giây, client gửi `ArgReport("ending")` (gửi lại mỗi 3 giây cho tới khi server nhận, vì `ENDING_MIN_SECONDS`). Server ghi `ending` (mở chương 6), `Arg.endingRewards` thêm `memory` và `promise` vào `cosmetics.owned`, gửi Profile, rồi `ArgEvent("ending")` kèm lời thoại và bức tranh. Client: "Oh... that's how it looked.", lớp phai màu tan đi, 64 ô lần lượt tô thành bức tranh, 5 câu thoại, lặng 2 giây, màn đen với dòng cuối, 4 giây sau có nút Back về menu. `ReducedMotionEnabled`: lớp phai và bức tranh hiện ngay, không có rung hay chớp nào trong Block Rain.
+- **Sau ending.** Lobby hết lớp phai và không còn nút Play; `Arg.check` im lặng với mọi egg. Menu luôn có ngôi nhà nhỏ (12 px mỗi ô) và cặp khối hồng–xanh trôi cùng nhau góc dưới trái; khi mặc hình nền `promise`, bức tranh phủ kín màn (vuông theo cạnh dài) thay bầu trời.
+- **Wardrobe.** `Cosmetics`: slot `Wallpaper` (tab "Menu") với `sky` (mặc định) và `promise` ("Picture"); skin `memory` ("Memory Blocks"); `source = "secret"` chỉ server cấp. Món secret chỉ hiện khi đã có; tab chỉ hiện khi có từ hai món để chọn, nên trước ending không ai thấy tab Menu. Atlas của Memory Blocks chưa vẽ: `BlockSkins.pending` vẽ nó như classic.
+- Lệnh debug: client `rain [<pieceId> <x> <y>]`, `wardrobe equip <id>` nhận mọi slot; server `arg show pacifist | ending`.
+
+Khác plan:
+- Không có `BlockRainController` riêng: luồng Pacifist → lời mời → Block Rain → ending nằm trong `ArgController` (khoảng 60 dòng); luật thuần nằm ở `Util/BlockRain.luau` để Lune kiểm.
+- Lời mời là thẻ trong màn Block Rain, không dùng `CoopInviteView` (thẻ đó có nút Decline).
+- Khối nào cũng lấp được nhà nếu đúng hình và đúng chỗ, kể cả khối nhiễu (ARG_LORE 7.1 cho phép). Khối thả sai được đưa tới chỗ gần nhất nó vừa, nên đôi khi một thanh 4 ô lấp ngang tường.
+- Ngôi nhà và bức tranh trên menu gửi kèm ArgState sau ending (không còn câu chuyện gì để giấu).
+- Badge `Someone Remembered` dùng cơ chế badge có sẵn (id 0 thì chỉ log ở Studio).
+
+Studio (2026-12-11, một client, viewport 960×520):
+- Chapter 05: nút Play trong Lobby hiện, bấm bằng chuột thì vào ván memory. Chơi 11 nước không xóa hàng (điểm 43): câu Pacifist, thẻ lời mời, tự nhận sau 10 giây; server ghi `pacifist`, `mode=memory`. Ván thứ hai sau khi khởi động lại Play: Block Rain lại mở (đã có Pacifist), nhận lời mời bằng Enter.
+- Thả sai `I4_H` ở (0, 7): "Not there, silly.", bàn tay hiện và kéo khối về nền nhà (ô 51–54). Câu gợi ý "It was right in the middle." sau 20 giây.
+- Chuột: nút Slow bật/tắt; nhặt một khối đang rơi, kéo vào board, thả, các ô được tô. Bàn phím: Shift làm chậm; Tab, Enter, ba lần mũi tên xuống, một lần trái, Enter đặt đúng bức tường `L4_3` (ô 26, 27, 35, 43).
+- Xong nhà: board đứng yên, server mở chương 6 và ghi `ending`; 64 ô của bức tranh được tô; 6 tiếng gõ (câu mở và 5 câu thoại); dòng cuối và nút Back; Back về menu, nhạc trở lại.
+- best = 1200, games = 7, EXP 63/450 giữ nguyên sau hai ván memory.
+- Menu sau ending: ngôi nhà và cặp khối hiện; Wardrobe có tab Menu, chọn "Picture" bằng chuột thì bức tranh phủ màn (960×960); Lobby không còn lớp phai và nút Play; `eggs=` rỗng. Skin `memory` mặc được.
+- Sửa trong lúc thử: chuột của Studio MCP không bắn sự kiện `UserInputService` nên đổi cách nhặt bằng chuột như trên; hình nền ban đầu bị nền gradient che (`MenuBackdrop` vẽ theo ZIndex toàn cục) và chỉ vừa chiều cao; ngôi nhà nằm sau các nút menu.
+- Output không lỗi. Tài khoản thử: ARG về Chapter 01, mặc lại classic và sky (vẫn còn sở hữu `memory` và `promise` trong `PlayerData_Dev`).
+
+Chưa kiểm tra được: tay cầm thật (đường phím dùng chung code với Tab/Enter/mũi tên, nhưng không có tay cầm để bấm R1/A/D-pad/cần trái); cảm ứng trong Device Simulator; `ReducedMotionEnabled` (không bật được bằng script); hai cú click của MCP rơi lệch khoảng 20 px so với tọa độ GUI nên phải bù tay.
+
+- **Test thủ công** (sau khi publish): đi hết Block Rain bằng cảm ứng (Device Simulator và điện thoại thật: khối nằm trên ngón tay, nút Slow) và bằng tay cầm (R1 chọn khối, A cầm/thả, D-pad và cần trái, X làm chậm, B bỏ, A nhận lời mời và bấm Back); bật Reduce Motion của Roblox rồi xem phần ending; xoay điện thoại ở menu sau ending (bức tranh phải phủ kín cả hai chiều); thoát game giữa Block Rain rồi vào lại Lobby chơi lại.
+
 ## Cần mockup UI
 
 Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (cập nhật mỗi mốc):
 
 | Chỗ | File | Hiện tại | Cần mockup cho |
 |---|---|---|---|
-| Liminal Lobby | `Views/LiminalView.luau` | Bầu trời menu phai màu, logo mờ trượt xuống, ghi chú là khung kem có số, lưới 5×4 lệch nhẹ, nút Home góc trái | Toàn bộ phòng: cách bày ghi chú, mẩu giấy (2–3 kiểu), viền sáng của ghi chú mới, những thứ "thiếu hoặc sai chỗ". Từ M46 thêm nút bắt đầu ván Pacifist ở chương 5 |
+| Liminal Lobby | `Views/LiminalView.luau` | Bầu trời menu phai màu, logo mờ trượt xuống, ghi chú là khung kem có số, lưới 5×4 lệch nhẹ, nút Home góc trái | Toàn bộ phòng: cách bày ghi chú, mẩu giấy (2–3 kiểu), viền sáng của ghi chú mới, những thứ "thiếu hoặc sai chỗ"; nút Play ở Chapter 05 (đang là nút Clay góc phải trên) |
 | Tờ giấy ghi chú | `Views/LiminalView.luau` | Thẻ kem xoay nhẹ trên nền tối: số, tiêu đề, chữ, nút X | Trang đọc ghi chú; kiểu "Development Note" và "Unsaved" có khác nhau không |
 | Bức vẽ ngôi nhà (#11) | `Views/LiminalView.luau` | 20 ô màu phẳng trên nền xanh; nền nhà xanh trên nền xanh nên khó thấy | Ảnh sáp màu (đã có trong mục [Asset](#asset)); nếu vẫn vẽ bằng code thì cần màu nền khác |
 | Menu im lặng và cửa vào | `Views/MenuView.luau` | Mascot buồn, khối cửa trôi 36 px | Ảnh mascot nhìn nghiêng (`Theme.Images.MascotAside`); khối cửa có cần dấu hiệu gì khi dùng tay cầm hay Reduce Motion không |
@@ -299,8 +333,13 @@ Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (
 | Trận với `■■■` | `PvpRunController`, `OpponentBoardView` (không sửa) | Màn PVP thường; board đối thủ hiện nhà từng khối; kết thúc hiện bảng "You win!" thường dưới câu "You remembered." | Ảnh đại diện và tên của `■■■` trên màn VS; có ẩn điểm và bảng kết quả không; màn kết thúc riêng |
 | Khối lạ (The Wrong Piece) | `Views/StrayPiece.luau` | 6 ô xám tím không thẳng hàng, to lên khi nhặt, trôi chậm theo tay, mờ dần khi thả | Hình và màu "không thuộc skin nào"; hiệu ứng lúc biến mất |
 | The Third Player trong Co-op | `Controllers/ArgController.luau` | Khối mờ cộng dồn trên board, câu ở `EchoLine`, nhạc tắt | Thông báo "[ ] placed a block." có nên giống thông báo Co-op thật (góc màn) thay vì `EchoLine` không |
-
-Sắp tới (chưa làm): màn Block Rain, bức tranh, hội thoại ending và slot `Wallpaper` trong Wardrobe (M46), menu sau ending với ngôi nhà nhỏ và cặp khối hồng–xanh (M46).
+| Lời mời ván cuối | `Views/BlockRainView.luau` | Thẻ trắng giữa màn: một dòng chữ và nút Play | Có giống lời mời Duel của `■■■` ở Chapter 02 không; thanh đếm 10 giây |
+| Block Rain | `Views/BlockRainView.luau` | Bầu trời phai màu, board 8×8 ở giữa (62 % chiều cao), khối rơi cỡ ô board, viền vàng cho khối được chọn bằng phím, nút Slow góc phải dưới | Toàn màn: board, cỡ và tốc độ khối rơi, trạng thái Slow trông ra sao (màu, mờ, tiếng), nút Slow trên điện thoại |
+| Con trỏ ảo | `Views/BlockRainView.luau` | Bàn tay tutorial (`Theme.Images.Hand`) màu trắng mờ, trượt cùng khối | Bàn tay khác hay giữ cái này |
+| Bức tranh | `Views/BlockRainView.luau` | Mỗi ô một khung màu phẳng bo góc đè lên ô board, hiện dần từ trên xuống | Ảnh vẽ tay thay cho 64 ô, hay giữ ô vuông; thứ tự và nhịp hiện |
+| Hội thoại và dòng cuối | `Views/EchoLine.luau`, `Views/BlockRainView.luau` | Thoại ở `EchoLine`; dòng cuối chữ trắng trên nền đen, nút Back xám | Kiểu chữ dòng cuối, có credit hay ảnh gì thêm không |
+| Wardrobe: tab Menu | `Views/WardrobeView.luau` | Thẻ "Sky" và "Picture" chỉ có tên và nút Use, không có ảnh xem trước | Ảnh xem trước hình nền; ảnh xem trước Memory Blocks (atlas chưa vẽ, đang giống classic) |
+| Menu sau ending | `Views/MenuView.luau` (`setEnding`) | Ngôi nhà 12 px/ô ở góc dưới trái, cặp khối hồng–xanh 26 px trôi cạnh nó; hình nền `promise` là 64 ô màu phẳng phóng to phủ màn, khá rối sau các nút | Vị trí ngôi nhà và cặp khối (cả dọc lẫn ngang); hình nền nên là ảnh vẽ, làm mờ hay thu nhỏ |
 
 ## Điều kiện kích hoạt
 
