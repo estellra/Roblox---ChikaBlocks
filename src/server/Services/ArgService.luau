@@ -34,8 +34,12 @@ type Visit = {
 	idleSince: number?, -- os.time() of the run's start or last move while a normal solo run is being played
 	turns: Arg.Turns, -- Rotate Secret's count for the piece being turned
 	session: { [string]: { count: number, lastAt: number } }, -- Arg.Context.session
+	invite: Arg.Invite?, -- ■■■'s invitation still open (The Missing Player)
+	memory: Arg.Memory?, -- the match against ■■■ being played
 }
 local visits: { [Player]: Visit } = {}
+local nextInviteId = 1
+local memoryStarter: ((player: Player) -> boolean)? = nil -- PvpService's, set with onMemoryAccepted
 
 local function visitOf(player: Player): Visit
 	local visit = visits[player]
@@ -47,6 +51,8 @@ local function visitOf(player: Player): Visit
 			idleSince = nil,
 			turns = { slot = nil, count = 0 },
 			session = {},
+			invite = nil,
+			memory = nil,
 		}
 		visits[player] = visit
 	end
@@ -105,6 +111,9 @@ function ArgService.found(player: Player, data: PlayerData.PlayerData, id: strin
 		end)
 	end
 	ArgService.sendState(player)
+	if opened == Arg.EGGS.missing_player.chapter then
+		ArgService.offerMemory(player)
+	end
 end
 
 -- What a check of egg `id` needs besides the saved state (Arg.Context).
@@ -139,7 +148,7 @@ function ArgService.moved(player: Player)
 end
 
 -- The solo run is over: game over (`counts`: the first of the run, toward "runs" conditions unless it was the
--- tutorial), or left for Co-op or PVP (mode nil).
+-- tutorial), or left for Co-op or PVP (mode nil). After a game over ■■■ may invite the player again.
 function ArgService.runEnded(player: Player, counts: boolean, mode: string?)
 	local visit = visitOf(player)
 	local data = DataService.get(player)
@@ -149,7 +158,38 @@ function ArgService.runEnded(player: Player, counts: boolean, mode: string?)
 	visit.idleSince = nil
 	if mode == nil then
 		visit.mode = nil
+	else
+		ArgService.offerMemory(player)
 	end
+end
+
+-- A set was dealt in the normal solo run: now and then one of its pieces looks wrong (The Wrong Piece). Only the
+-- client draws it; the egg counts because the server sent it.
+function ArgService.dealt(player: Player)
+	local visit = visitOf(player)
+	local data = DataService.get(player)
+	if not data or visit.mode ~= "normal" then
+		return
+	end
+	if Arg.check(data.arg, "wrong_piece", ArgService.context(player, data, visit.mode)) then
+		ArgService.event(player, "wrong_piece", { slot = math.random(1, 3), text = ArgContent.LINES.wrongPiece })
+		ArgService.discover(player, "wrong_piece")
+	end
+end
+
+-- A solo run's empty board is on the player's screen (after its "start" state): The Forgotten may flash on it (The
+-- Board Remembers), and its first set may hold The Wrong Piece.
+function ArgService.runShown(player: Player)
+	local visit = visitOf(player)
+	local data = DataService.get(player)
+	if not data then
+		return
+	end
+	if Arg.check(data.arg, "board_remembers", ArgService.context(player, data, visit.mode)) then
+		ArgService.event(player, "board_remembers", { cells = Arg.rememberedCells(math.random) })
+		ArgService.discover(player, "board_remembers")
+	end
+	ArgService.dealt(player)
 end
 
 -- A piece of a normal solo run was turned (Rotate Secret): at the threshold the music cuts and the Echo speaks, in
@@ -182,6 +222,137 @@ function ArgService.musicChanged(player: Player, level: number)
 	end
 end
 
+-- The Missing Player ---------------------------------------------------------------------------------------------
+
+-- ■■■ invites the player to a match (shown like a Duel invitation), unless one is open or being played, or the key is
+-- not theirs to find now.
+function ArgService.offerMemory(player: Player)
+	local visit = visitOf(player)
+	local data = DataService.get(player)
+	local now = os.time()
+	if not data or visit.memory or (visit.invite and now <= visit.invite.expiresAt) then
+		return
+	end
+	local id = "missing_player"
+	if data.arg.chapter < Arg.EGGS[id].chapter or not Arg.canDiscover(data.arg, id, now) then
+		return
+	end
+	if not Arg.check(data.arg, id, ArgService.context(player, data, visit.mode)) then
+		return
+	end
+	local seconds = ArgConfig.EGGS.missing_player.inviteSeconds
+	visit.invite = { id = nextInviteId, expiresAt = now + seconds }
+	nextInviteId += 1
+	ArgService.event(player, "invite", { id = visit.invite.id, name = ArgContent.MISSING_NAME, seconds = seconds })
+end
+
+-- PvpService starts the match against ■■■ when the player accepts (true when it started).
+function ArgService.onMemoryAccepted(callback: (player: Player) -> boolean)
+	memoryStarter = callback
+end
+
+local function onAccept(player: Player, raw: unknown)
+	if not reports:allow(player) then
+		return
+	end
+	local data = DataService.get(player)
+	local visit = visitOf(player)
+	if not data or not Arg.acceptInvite(data.arg, visit.invite, raw, os.time()) then
+		return
+	end
+	visit.invite = nil
+	if memoryStarter and memoryStarter(player) then
+		visit.memory = { wrong = 0 }
+	end
+end
+
+-- The bot's name in the match against ■■■.
+function ArgService.memoryName(): string
+	return ArgContent.MISSING_NAME
+end
+
+-- The piece the player must place, and where (PvpService deals it once ■■■ has built its house).
+function ArgService.memoryFloor(): { id: string, x: number, y: number, cells: { ArgPatterns.Cell } }
+	return ArgPatterns.FLOOR
+end
+
+-- What ■■■ builds on its board, piece by piece.
+function ArgService.memoryHouse(): { ArgPatterns.PiecePlacement }
+	return ArgPatterns.FORGOTTEN
+end
+
+-- The player placed `pieceId` at (x, y) in the match against ■■■. The floor in its place finds the key and returns
+-- true (the match ends); elsewhere ■■■ says a line and the floor's outline shows where it goes.
+function ArgService.memoryPlaced(player: Player, pieceId: string, x: number, y: number): boolean
+	local memory = visitOf(player).memory
+	if not memory then
+		return false
+	end
+	local verdict, text = Arg.floorPlaced(memory, pieceId, x, y)
+	if verdict == "remembered" then
+		ArgService.event(player, "line", { text = text })
+		ArgService.discover(player, "missing_player")
+		return true
+	elseif verdict == "wrong" then
+		ArgService.event(player, "missing_wrong", { text = text, cells = ArgPatterns.FLOOR.cells })
+	end
+	return false
+end
+
+-- The match against ■■■ is over. Without the floor in place it ends quietly, and the invitation comes back later.
+function ArgService.memoryEnded(player: Player, remembered: boolean)
+	local visit = visits[player] -- not visitOf: the player may have left the server
+	if not visit or not visit.memory then
+		return
+	end
+	visit.memory = nil
+	if not remembered then
+		ArgService.event(player, "line", { text = ArgContent.LINES.missingLost })
+	end
+end
+
+-- The Third Player ----------------------------------------------------------------------------------------------
+
+local function realPlayers(members: { any }): { Player }
+	local list = {}
+	for _, member in members do
+		if typeof(member) == "Instance" and member:IsA("Player") then
+			table.insert(list, member)
+		end
+	end
+	return list
+end
+
+-- Whether the Echo may play in this Co-op run now: one of its players is enough.
+function ArgService.thirdMay(members: { any }): boolean
+	for _, player in realPlayers(members) do
+		local data = DataService.get(player)
+		if data and Arg.thirdMay(data.arg, ArgService.context(player, data, nil)) then
+			return true
+		end
+	end
+	return false
+end
+
+-- The Echo's play, for CoopService to pace.
+function ArgService.thirdSteps(): { Arg.ThirdStep }
+	return Arg.thirdSteps()
+end
+
+-- Both players of the run found The Third Player, whatever their chapter. Events go to these two only.
+function ArgService.thirdFound(members: { any })
+	for _, player in realPlayers(members) do
+		ArgService.discover(player, "third_player")
+	end
+end
+
+-- Sends one step of the Echo's play (or "end") to the run's players only.
+function ArgService.thirdEvent(members: { any }, payload: any)
+	for _, player in realPlayers(members) do
+		ArgService.event(player, "third_player", payload)
+	end
+end
+
 -- Sends the moment of a client egg the server believed (The Forgotten Move: the faded pieces and the line).
 local function play(player: Player, id: string)
 	if id == "forgotten_move" then
@@ -205,6 +376,13 @@ function ArgService.debugShow(player: Player, id: string): boolean
 		ArgService.event(player, "silence")
 	elseif id == "forgotten_move" then
 		play(player, id)
+	elseif id == "wrong_piece" then
+		ArgService.event(player, id, { slot = 1, text = ArgContent.LINES.wrongPiece })
+	elseif id == "board_remembers" then
+		ArgService.event(player, id, { cells = Arg.rememberedCells(math.random) })
+	elseif id == "invite" then
+		visitOf(player).invite = nil
+		ArgService.offerMemory(player)
 	else
 		return false
 	end
@@ -279,6 +457,7 @@ end
 
 function ArgService.start(_self: any)
 	Net.ArgReport.OnServerEvent:Connect(onReport)
+	Net.ArgAccept.OnServerEvent:Connect(onAccept)
 	Net.ArgClock.OnServerEvent:Connect(function(player: Player, raw: unknown)
 		if not clocks:allow(player) then
 			return
@@ -289,6 +468,7 @@ function ArgService.start(_self: any)
 		end
 		if DataService.waitForData(player, DATA_WAIT_SECONDS) then
 			ArgService.sendState(player)
+			ArgService.offerMemory(player)
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)

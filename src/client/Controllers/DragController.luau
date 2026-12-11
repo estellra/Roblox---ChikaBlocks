@@ -182,11 +182,21 @@ end
 
 -- Intent: lift the piece in `slot` off the tray. Returns false when there is nothing to pick up (or, in Co-op, it is
 -- the partner's).
+-- Something that takes a pick of a slot for itself (the ARG's Wrong Piece): true when it did.
+local pickGuard: ((slot: number, isTouch: boolean) -> boolean)? = nil
+
+function DragController.setPickGuard(guard: ((slot: number, isTouch: boolean) -> boolean)?)
+	pickGuard = guard
+end
+
 function DragController.pick(slot: number, isTouch: boolean): boolean
 	local views = GameController.getViews()
 	local session = GameController.getSession()
 	local piece = session.tray[slot]
 	if drag or not views or session.isOver or not piece or not GameController.canDrag(slot) then
+		return false
+	end
+	if pickGuard and pickGuard(slot, isTouch) then
 		return false
 	end
 	local flying = returning[slot]

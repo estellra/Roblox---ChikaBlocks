@@ -161,6 +161,8 @@ type Run = {
 	rematch: { boolean }, -- by seat: pressed Play again
 	tutorial: TutorialProgress?,
 	changedAt: number, -- when the board last changed, which the practice partner of a tutorial paces itself by
+	echoAt: number?, -- while the ARG's Third Player plays here: when it started (the take over clock is paused)
+	echoedAfter: number?, -- the lastMoveAt it last played after, so one stillness brings it once
 }
 
 local DEFAULT_LIMITS = {
@@ -221,7 +223,7 @@ end
 -- and nobody has moved for `afkSeconds`. Nil when taking over isn't possible (yet), 0 when it is possible now.
 local function takeOverIn(self: CoopRuns, run: Run, seat: number): number?
 	local coop = run.coop
-	if run.tutorial or not (coop.present[1] and coop.present[2]) or coop.session.isOver then
+	if run.tutorial or run.echoAt or not (coop.present[1] and coop.present[2]) or coop.session.isOver then
 		return nil
 	end
 	if coop:hasMove(seat) or not coop:hasMove(3 - seat) then
@@ -311,6 +313,60 @@ end
 local function bothIn(room: Room): boolean
 	local present = room.present
 	return present == nil or (present[1] == true and present[2] == true)
+end
+
+-- The ARG's Third Player (PHASE10 M45): the runs where both players are in, nobody has moved for `seconds`, and it
+-- hasn't played since that last move. Never a tutorial or a finished run.
+function CoopRuns.stillRuns(self: CoopRuns, seconds: number): { { roomId: number, players: { any } } }
+	local now = self.deps.clock()
+	local list = {}
+	for roomId, run in self.runs do
+		local coop = run.coop
+		if
+			not run.tutorial
+			and not run.echoAt
+			and run.echoedAfter ~= run.lastMoveAt
+			and coop.present[1]
+			and coop.present[2]
+			and not coop.session.isOver
+			and now - run.lastMoveAt >= seconds
+		then
+			table.insert(list, { roomId = roomId, players = table.clone(run.players) })
+		end
+	end
+	return list
+end
+
+-- Starts (true) or stops (false) the Third Player in the room's run. While it plays, the take over clock is paused:
+-- stopping it adds the time it played, unless a move came meanwhile. Returns whether anything changed.
+function CoopRuns.setEcho(self: CoopRuns, roomId: number, playing: boolean): boolean
+	local run = self.runs[roomId]
+	if not run or (run.echoAt ~= nil) == playing then
+		return false
+	end
+	local now = self.deps.clock()
+	if playing then
+		run.echoAt, run.echoedAfter = now, run.lastMoveAt
+	else
+		if run.lastMoveAt < (run.echoAt :: number) then
+			run.lastMoveAt += now - (run.echoAt :: number)
+			run.echoedAfter = run.lastMoveAt
+		end
+		run.echoAt = nil
+	end
+	return true
+end
+
+-- Whether the Third Player is playing in the room's run.
+function CoopRuns.isEchoing(self: CoopRuns, roomId: number): boolean
+	local run = self.runs[roomId]
+	return run ~= nil and run.echoAt ~= nil
+end
+
+-- The room of the run `player` is in, if any.
+function CoopRuns.roomOf(self: CoopRuns, player: any): number?
+	local run = self.runOf[player]
+	return if run then run.roomId else nil
 end
 
 -- Starts a run for the room (its players are both in), replacing the room's last one. Returns each seat's state.

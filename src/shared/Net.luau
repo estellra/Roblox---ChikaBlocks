@@ -58,6 +58,8 @@
 --   ArgReport(id)                                something only the client sees has happened (server-side Arg.report
 --                                                checks it; nothing is answered unless it counts)
 --   ArgClock(offsetMinutes)                      the player's time zone, minutes from UTC; answered with ArgState
+--   ArgAccept(inviteId)                          accept an invitation sent with ArgEvent "invite" (checked against the one
+--                                                the server holds for this player)
 -- Server -> client
 --   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive". A tutorial
 --                                                run's state also has tutorial = { lesson, done }
@@ -234,6 +236,7 @@ return {
 	RedeemCode = remoteEvent("RedeemCode"),
 	ArgReport = remoteEvent("ArgReport"),
 	ArgClock = remoteEvent("ArgClock"),
+	ArgAccept = remoteEvent("ArgAccept"),
 	ArgState = remoteEvent("ArgState"),
 	ArgEvent = remoteEvent("ArgEvent"),
 	PvpQueueState = remoteEvent("PvpQueueState"),

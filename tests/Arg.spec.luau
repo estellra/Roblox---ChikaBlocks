@@ -425,5 +425,83 @@ return function(t: TestKit.TestKit)
 				t.expect(string.match(color, "^#%x%x%x%x%x%x$") ~= nil).toBe(true)
 			end
 		end)
+
+		t.describe("Chapter 02-03 eggs", function()
+			t.it("knows where the floor goes", function()
+				t.expect(ArgPatterns.FLOOR.id).toBe("I4_H")
+				t.expect(ArgPatterns.FLOOR.x).toBe(2)
+				t.expect(ArgPatterns.FLOOR.y).toBe(6)
+				t.expect(#ArgPatterns.FLOOR.cells).toBe(4)
+			end)
+
+			t.it("flashes The Forgotten, sometimes upside down and missing a few cells", function()
+				local whole = Arg.rememberedCells(function()
+					return 0.1 -- upside down, nothing lost
+				end)
+				t.expect(#whole).toBe(#ArgPatterns.FORGOTTEN_CELLS)
+				t.expect(whole[1].y).toBe(ArgPatterns.SIZE - 1 - ArgPatterns.FORGOTTEN_CELLS[1].y)
+				local worn = Arg.rememberedCells(function()
+					return 0.9 -- as it was, three cells lost
+				end)
+				t.expect(#worn).toBe(#ArgPatterns.FORGOTTEN_CELLS - 3)
+				for _, cell in worn do
+					t.expect(cell.y <= 5).toBe(true) -- never below the house
+				end
+			end)
+
+			t.it("lets the Third Player happen only because of someone in Chapter 02 or later", function()
+				t.expect(Arg.thirdMay(at(1), ctx())).toBe(false)
+				t.expect(Arg.thirdMay(at(2), ctx())).toBe(true)
+				t.expect(Arg.thirdMay(at(Arg.ENDED), ctx())).toBe(false)
+				local found = at(1)
+				t.expect(Arg.discover(found, "third_player", NOW)).toBe(true) -- but found in Chapter 01
+			end)
+
+			t.it("plays The Forgotten piece by piece, then waits", function()
+				local steps = Arg.thirdSteps()
+				local pieces = {}
+				for i, step in steps do
+					if i > 1 then
+						t.expect(step.at > steps[i - 1].at).toBe(true)
+					end
+					if step.piece then
+						table.insert(pieces, step.piece)
+					end
+				end
+				t.expect(pieces).toEqual(ArgPatterns.FORGOTTEN)
+				t.expect(steps[1].text).toBe(ArgContent.LINES.thirdPlaced)
+				t.expect(steps[#steps - 1].text).toBe(ArgContent.LINES.thirdWaiting)
+				t.expect(steps[#steps].text).toBe(ArgContent.LINES.thirdNoOne)
+			end)
+
+			t.it("takes ■■■'s invitation only with its id, in time, while the key is still to find", function()
+				local invite = { id = 7, expiresAt = NOW + 30 }
+				local state = at(2)
+				t.expect(Arg.acceptInvite(state, invite, 8, NOW)).toBe(false) -- another id
+				t.expect(Arg.acceptInvite(state, invite, "7", NOW)).toBe(false)
+				t.expect(Arg.acceptInvite(state, nil, 7, NOW)).toBe(false) -- none sent
+				t.expect(Arg.acceptInvite(state, invite, 7, NOW + 31)).toBe(false) -- ran out
+				t.expect(Arg.acceptInvite(at(1), invite, 7, NOW)).toBe(false)
+				t.expect(Arg.acceptInvite(state, invite, 7, NOW + 30)).toBe(true)
+				Arg.discover(state, "missing_player", NOW)
+				t.expect(Arg.acceptInvite(state, invite, 7, NOW)).toBe(false) -- found already
+			end)
+
+			t.it("answers a floor elsewhere with ■■■'s lines in turn, and the floor in place ends it", function()
+				local memory = { wrong = 0 }
+				t.expect(Arg.floorPlaced(memory, "T4_4", 2, 6)).toBe(nil) -- not the floor
+				local said = {}
+				for _ = 1, 4 do
+					local verdict, line = Arg.floorPlaced(memory, "I4_H", 0, 7)
+					t.expect(verdict).toBe("wrong")
+					table.insert(said, line)
+				end
+				local lines = ArgContent.MISSING_WRONG
+				t.expect(said).toEqual({ lines[1], lines[2], lines[3], lines[3] })
+				local verdict, line = Arg.floorPlaced(memory, "I4_H", 2, 6)
+				t.expect(verdict).toBe("remembered")
+				t.expect(line).toBe(ArgContent.LINES.remembered)
+			end)
+		end)
 	end)
 end

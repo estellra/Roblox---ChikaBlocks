@@ -27,6 +27,7 @@ local RunService = game:GetService("RunService")
 
 local MemoryStoreService = game:GetService("MemoryStoreService")
 
+local ArgService = require("./ArgService")
 local Board = require(ReplicatedStorage.Shared.Board)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require("./DataService")
@@ -76,6 +77,7 @@ local rating = PvpRating.new(PVP.RATING, PVP.TIERS)
 local matchmaker: Matchmaker.Matchmaker
 local pairLimits: PairLimits.PairLimits
 local bots: { [any]: Bot } = {}
+local memoryOpponent: { [any]: any } = {} -- player -> the ■■■ bot of their ARG match (see startMemory)
 local botCount = 0
 local rankedOf: { [number]: RankedMatch } = {} -- by match id
 local pairRated: { [any]: boolean } = {} -- set by the queue for the room it is about to form
@@ -528,6 +530,9 @@ end
 
 -- Applies a move from `player` (a client, or the practice bot) and tells the clients what happened.
 function PvpService.place(player: any, matchId: unknown, moveIndex: unknown, slot: unknown, x: unknown, y: unknown)
+	-- Against ■■■, the piece is looked at before it leaves the tray (only the ARG reads it).
+	local mine = if memoryOpponent[player] then matches:sessionOf(player) else nil
+	local piece = if mine and typeof(slot) == "number" then mine.game.tray[slot] else nil
 	local outcome = matches:place(player, matchId, moveIndex, slot, x, y)
 	if outcome.kind == "accepted" then
 		local stuck = outcome.stuck
@@ -545,6 +550,13 @@ function PvpService.place(player: any, matchId: unknown, moveIndex: unknown, slo
 		if outcome.incoming then
 			fire(outcome.opponent, Net.PvpEvent, "incoming", outcome.matchId, outcome.incoming)
 			sendBoard(outcome.opponent)
+		end
+		if piece and ArgService.memoryPlaced(player, piece.id, x :: number, y :: number) then
+			ArgService.memoryEnded(player, true)
+			local info = matches:finishNow(player)
+			if info then
+				sendEnd(info)
+			end
 		end
 	elseif outcome.kind == "resync" then
 		fire(player, Net.PvpEvent, "state", wireState(outcome.state, player))
@@ -921,6 +933,7 @@ function PvpService.start(_self: any)
 	RoomService.onRoomFormed(onRoomFormed)
 	RoomService.onMemberLeft(onMemberLeft)
 	RoomService.onRoomClosed(onRoomClosed)
+	ArgService.onMemoryAccepted(PvpService.startMemory)
 
 	Net.PvpPlace.OnServerEvent:Connect(
 		function(player: Player, matchId: unknown, moveIndex: unknown, slot: unknown, x: unknown, y: unknown)
@@ -1225,6 +1238,59 @@ local function newBot(rate: number?, points: number?): (any, Bot)
 	local state: Bot = { rate = math.max(0.2, rate or BOT_RATE), afk = false, rating = points or PVP.RATING.START }
 	bots[bot] = state
 	return bot, state
+end
+
+-- The ARG's ■■■ (PHASE10 M45, ARG_LORE 4.2) ------------------------------------------------------------------
+-- A practice match against a bot that never plays: it builds The Forgotten on its own board, one piece at a time
+-- (painted, no move), then waits. Since it never places a piece, no garbage goes either way and the player's lines
+-- can't break its house. Once the house stands, every set the player is dealt holds the floor; ArgService decides
+-- what each floor means, and the floor in its place ends the match. Kind "bot": nothing of it is ranked.
+
+local MEMORY_PIECE_SECONDS = 1.5
+
+local function playMemory(bot: any, state: Bot, player: Player)
+	local house = ArgService.memoryHouse()
+	local built = 0
+	while bots[bot] == state do
+		task.wait(MEMORY_PIECE_SECONDS)
+		local summary = matches:summary(bot)
+		if summary and summary.ended then
+			RoomService.leave(bot) -- no rematch: its work is done
+			break
+		end
+		local session = matches:sessionOf(bot)
+		if summary and built < #house and session and session:canAct(os.clock()) then
+			built += 1
+			local placed = house[built]
+			matches:paint(bot, placed.cells, Pieces.BY_ID[placed.id].color)
+			sendBoard(bot)
+			local theirs = matches:sessionOf(player)
+			if built == #house and theirs then
+				theirs.forced = Pieces.BY_ID[ArgService.memoryFloor().id]
+			end
+		end
+	end
+	bots[bot] = nil
+	if memoryOpponent[player] == bot then
+		memoryOpponent[player] = nil
+	end
+	ArgService.memoryEnded(player, false) -- nothing if the floor already ended it
+end
+
+--- Starts the player's match against ■■■ (they accepted its invitation; ArgService checked it). False when no room
+--- could be made, e.g. before the tutorial is done.
+function PvpService.startMemory(player: Player): boolean
+	leaveQueue(player, "bot")
+	RoomService.leave(player)
+	local bot, state = newBot(BOT_RATE)
+	bot.Name, bot.DisplayName = "MemoryBot", ArgService.memoryName()
+	if not RoomService.pairWithBot(player, bot, "pvp") then
+		bots[bot] = nil
+		return false
+	end
+	memoryOpponent[player] = bot
+	task.spawn(playMemory, bot, state, player)
+	return true
 end
 
 --- Practice against the bot (the queue screen offers it when nobody else is there): the player leaves the queue and

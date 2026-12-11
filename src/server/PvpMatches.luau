@@ -589,6 +589,23 @@ function PvpMatches.corner(self: PvpMatches, key: any, pieces: any): MatchState?
 	return stateOf(match, seat)
 end
 
+--- For the ARG's ■■■ (PHASE10 M45): fills `cells` ({ x, y }) of the player's board with `color` without a move (no
+--- score, no lines cleared), so the opponent sees a shape appear. Returns whether a match was going.
+function PvpMatches.paint(self: PvpMatches, key: any, cells: { { x: number, y: number } }, color: number): boolean
+	local match = self.matchOf[key]
+	if not match or match.ended then
+		return false
+	end
+	local side = match.sides[seatOf(match, key)]
+	local board = side.session.game.board
+	local size = math.sqrt(#board.cells)
+	for _, cell in cells do
+		board.cells[cell.y * size + cell.x + 1] = color
+	end
+	side.version += 1
+	return true
+end
+
 --- For the Studio debug bridge: ends the player's match now, as if the clock had run out.
 function PvpMatches.finishNow(self: PvpMatches, key: any): EndInfo?
 	local match = self.matchOf[key]

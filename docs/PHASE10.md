@@ -248,6 +248,39 @@ Khác plan:
 
 Studio (2026-12-11, Play một người): chương 1, `HELLO`, `RIVER`, `WHO`, `WHERE`, `FRIEND`, `GOODBYE`, `NAME` đều trả "Hmm, that code doesn't exist...", và lần thứ 8 (`STOP`) bị cooldown 30 giây như code sai. Chương 2: `HELLO` hai lần đều trả "Is anyone out there?", server ghi `giftcode` một lần; `WHO` → "I don't know."; `RIVER` → như code không tồn tại. Chương 4: `RIVER` → "You know her name." (ảnh), server ghi `river` và mở chương 5 (19 ghi chú). Output không lỗi. Không đọc được `redeemed` qua lệnh debug `data`; việc không ghi dựa vào code (nhánh ARG không chạm `data.redeemed`).
 
+## Kết quả M45
+
+Làm ngày 2026-12-11. Lune: 613 test pass (thêm 11). Arg: vị trí nền nhà; The Board Remembers lật ngược và mất 0–3 ô; The Third Player chỉ xảy ra nhờ người ở Chapter 02 trở lên nhưng được ghi cả ở Chapter 01; kịch bản của Echo; lời mời `■■■` sai id, sai kiểu, chưa gửi, hết hạn, ở Chapter 01 hay đã tìm thì bị bỏ qua; câu của `■■■` theo thứ tự rồi lặp câu cuối, nền đúng chỗ thì xong. CoopRuns: phòng đứng yên được liệt kê một lần cho mỗi lần đứng yên; đồng hồ AFK tạm dừng (thời gian Echo chơi không tính), `seq` và board không đổi; nước đi giữa chừng được giữ. PvpMatches: tô ô lên board không qua nước đi (điểm 0, `version` tăng); bộ khối chia lại luôn có khối bắt buộc ở ô 1. selene sạch.
+
+- **The Missing Player.** Server giữ lời mời (id, hạn 30 giây) cho từng người và gửi `ArgEvent("invite")` lúc vào game, lúc mở Chapter 02 và sau mỗi ván solo, khi chưa có lời mời nào còn hạn. Client hiện nó bằng thẻ lời mời Duel có sẵn (`CoopInviteView`, tên `■■■`). Remote mới `ArgAccept(inviteId)` chỉ nhận khi đúng id của người đó, còn hạn, ở Chapter 02 trở lên và chưa tìm egg (điểm 6 của Bảo mật); có giới hạn tần suất chung với `ArgReport`.
+- Trận là trận luyện tập kind `"bot"`, nên không đụng rank (Studio: rating 891 và số trận PVP trước và sau như nhau). Bot không bao giờ đặt khối: nó tô từng khối của The Forgotten lên board của mình mỗi 1,5 giây, rồi chờ. Vì bot không đặt khối nên không có garbage chiều nào, và hàng người chơi xóa không phá được nhà của nó. Nhà xong thì mọi bộ chia cho người chơi đều có `I4_H` ở ô 1. Đặt `I4_H` đúng chỗ (cột 2, hàng 6): "You remembered.", ghi egg, trận kết thúc ngay. Đặt sai: câu của `■■■` theo thứ tự, viền nền nhà nhấp nháy ở đúng chỗ. Hết giờ hoặc rời trận: "..." và lời mời quay lại sau ván solo kế tiếp hoặc lần vào game sau.
+- **Sửa code PVP của teammate** (quyết định 12), chỉ ba chỗ:
+  - `PvpService`: bảng `memoryOpponent`; trong `place`, nhìn khối ở ô trước khi đặt (chỉ khi đối thủ là bot `■■■`) rồi hỏi `ArgService.memoryPlaced`, đúng thì `finishNow` và `sendEnd`; khối mới `playMemory` / `startMemory` đặt trước `practice`; `start` đăng ký `ArgService.onMemoryAccepted`.
+  - `PvpMatches.paint(key, cells, color)`: tô ô không qua nước đi, tăng `version`.
+  - `PvpSession.forced`: chỉ ở server, `refill` thay ô 1 của bộ mới bằng khối này. Không gửi trong snapshot.
+- **The Third Player.** `CoopService` xem mỗi giây các phòng không ai đặt khối trong `idleSeconds` (30). Nếu một trong hai người qua `Arg.thirdMay`, server bật `setEcho` (đồng hồ AFK dừng), ghi egg cho cả hai người thật, rồi gửi từng bước chỉ cho hai người đó: 4 khối của The Forgotten mỗi 3 giây kèm "[ ] placed a block.", rồi "[ ] is waiting for someone...", "No one joined.", rồi `done`. Client vẽ khối mờ đè lên board (không phải ô thật), tắt nhạc trong lúc đó. Ai đặt khối thì server gửi `done` ngay. Mỗi lần đứng yên chỉ có một lần. Ván tutorial và ván đã hết không tính. "Chạm vào khối" chỉ tính nước đặt (như đồng hồ AFK); xoay khối không tính.
+- **The Wrong Piece.** `GameService` báo `ArgService.dealt` sau mỗi bộ mới và `runShown` sau trạng thái "start" của ván solo. Ở mode `"normal"`, nếu `Arg.check` trúng thì gửi `{ slot, text }` và ghi egg ngay (server tự gửi nên tự ghi). Client vẽ một khối 6 ô không có trong game, màu `Theme.Colors.Stray`, đè lên ô khay và ẩn khối thật. `DragController.setPickGuard` cho `ArgController` giữ lượt nhặt ô đó: kéo bằng chuột/cảm ứng thì khối trôi chậm theo tay, thả ra thì "Not there." và khối biến mất; bàn phím/tay cầm thì trả lời ngay. Khối thật vẫn ở đó và đặt được bình thường.
+- **The Board Remembers.** Trong `runShown`, nếu trúng (`mode = normal`, 20 %, chắc chắn sau 10 lần) thì gửi ô của The Forgotten (có khi lộn ngược, mất 0–3 ô), client chớp 0,5 giây bằng `flashEcho`. Thêm điều kiện `mode` để tutorial không tính.
+- Lệnh debug: `arg show wrong_piece | board_remembers | invite`.
+
+Khác plan:
+- Bot `■■■` tô ô thay vì đặt khối qua bộ chia (không cần điều khiển khay của bot, và không có garbage mà không phải sửa `PvpMatches.place`).
+- "Thua" trong trận `■■■` là hết giờ hoặc rời trận: PVP không có thua vì hết chỗ (bị kẹt thì board được dọn giữa).
+- Trận kết thúc vẫn hiện bảng kết quả PVP thường ("You win!") dưới câu "You remembered.".
+- Lời mời vẫn hiện lúc đang chơi solo, như lời mời Duel thật.
+- Rotate Secret, Wrong Piece, Board Remembers và Third Player lặp lại sau khi đã tìm (chỉ trao badge một lần).
+
+Studio (2026-12-11, một client; cửa sổ Studio bị ẩn nên không chụp được ảnh, mọi kiểm tra qua lệnh debug và trạng thái GUI):
+- Lời mời tới client: thẻ "■■■ invites you to a Duel". Chấp nhận với id 99 và `"1"` bị bỏ qua; chấp nhận sau khi hết hạn bị bỏ qua; đúng id trong hạn thì vào trận (kind `bot`, đối thủ `■■■`).
+- Bot tô xong nhà, bộ tiếp theo của người chơi là `I4_H, O2, R2x3`. Đặt `I4_H` ở hàng 7: "I don't think it belongs there.", bộ sau lại có `I4_H`. Đặt ở cột 2 hàng 6: "You remembered.", trận kết thúc, server ghi `missing_player`, rank không đổi.
+- Ván solo ở Chapter 03: khối lạ hiện trong DragLayer (7 khung), nhặt ô 1 thì "Not there." và khối lạ biến mất, khối thật đặt được. Pattern thoáng qua vẽ 15 ô. Mở 11 ván liền thì server tự ghi `board_remembers` và `wrong_piece`.
+- Co-op với bot đứng yên (`coopbot afk`): sau 28 giây đứng yên, 4 khối mờ (T4_4, T4_3, L4_3, J4_3) mỗi 3 giây, ba câu, `done`; lớp mờ có đủ 16 ô; nhạc trở lại sau đó. Đặt khối ngay khi khối mờ đầu tiên hiện thì `done` tới cùng lúc. Ở Chapter 01, đứng yên 38 giây không có gì.
+- Output không lỗi. ARG của tài khoản thử đã reset về Chapter 01.
+
+Chưa kiểm tra được: nhìn tận mắt cả bốn hiệu ứng (cửa sổ ẩn); kéo khối lạ bằng chuột/cảm ứng thật (lệnh debug chỉ đi đường bàn phím); bấm nút Accept trên thẻ.
+
+- **Test thủ công** (sau khi publish, hai tài khoản thật): Co-op hai người, một người Chapter 02 và một người Chapter 01, cùng đứng yên 30 giây: cả hai thấy khối mờ và câu, cả hai được ghi `third_player`; người thứ ba trong server không thấy gì; một người đặt khối thì cả hai màn hết khối mờ; nút Take over không hiện trong lúc Echo chơi. Lời mời `■■■` trên PC, điện thoại và tay cầm: bấm Accept, Decline, để hết hạn rồi chơi một ván solo để nó quay lại. Kéo khối lạ bằng chuột và cảm ứng (trôi chậm theo tay, thả ra thì biến mất), chọn nó bằng tay cầm. Trận `■■■`: xem nhà hiện dần trên board đối thủ, viền nền nhà sau lần đặt sai, bảng kết quả sau "You remembered.".
+
 ## Cần mockup UI
 
 Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (cập nhật mỗi mốc):
@@ -261,9 +294,13 @@ Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (
 | Câu mờ trong Settings | `Views/SettingsView.luau` | Chữ xám nhỏ dưới hai thanh trượt, hiện ~6 giây | Vị trí và kiểu chữ |
 | Dòng chữ của Echo | `Views/EchoLine.luau` | Nền tối nhẹ, một dòng chữ trắng giữa màn | Kiểu chữ, màu, có hiệu ứng gì (Rotate Secret, The Forgotten Move, các câu sau này) |
 | Câu Echo ở Enter code | `Views/RedeemView.luau` | Chữ nhạt dưới ô nhập; mascot của màn vẫn cười | Cách Echo trả lời khác thông báo thường; mascot phản ứng ra sao |
-| Khối mờ trên board | `Views/BoardView.luau` (`flashEcho`) | Khối màu thường, trong suốt 60 % | Có cần kiểu khác (viền, nhòe) không |
+| Khối mờ trên board | `Views/BoardView.luau` (`flashEcho`, `addEcho`) | Khối màu thường, trong suốt 60 %; dùng cho The Forgotten Move, The Board Remembers, viền nền nhà của `■■■` và khối của The Third Player | Có cần kiểu khác (viền, nhòe) không; viền nền nhà có nên là đường viền thay vì khối |
+| Lời mời của `■■■` | `Views/CoopInviteView.luau` (dùng lại) | Y hệt thẻ lời mời Duel, tên `■■■`, thanh đếm 30 giây | Giữ y hệt lời mời thật hay có gì lạ (chữ nhòe, avatar trống) |
+| Trận với `■■■` | `PvpRunController`, `OpponentBoardView` (không sửa) | Màn PVP thường; board đối thủ hiện nhà từng khối; kết thúc hiện bảng "You win!" thường dưới câu "You remembered." | Ảnh đại diện và tên của `■■■` trên màn VS; có ẩn điểm và bảng kết quả không; màn kết thúc riêng |
+| Khối lạ (The Wrong Piece) | `Views/StrayPiece.luau` | 6 ô xám tím không thẳng hàng, to lên khi nhặt, trôi chậm theo tay, mờ dần khi thả | Hình và màu "không thuộc skin nào"; hiệu ứng lúc biến mất |
+| The Third Player trong Co-op | `Controllers/ArgController.luau` | Khối mờ cộng dồn trên board, câu ở `EchoLine`, nhạc tắt | Thông báo "[ ] placed a block." có nên giống thông báo Co-op thật (góc màn) thay vì `EchoLine` không |
 
-Sắp tới (chưa làm): lời mời và trận với `■■■` (M45), bóng mờ The Third Player trong Co-op (M45), khối lạ The Wrong Piece (M45), màn Block Rain, bức tranh, hội thoại ending và slot `Wallpaper` trong Wardrobe (M46), menu sau ending với ngôi nhà nhỏ và cặp khối hồng–xanh (M46).
+Sắp tới (chưa làm): màn Block Rain, bức tranh, hội thoại ending và slot `Wallpaper` trong Wardrobe (M46), menu sau ending với ngôi nhà nhỏ và cặp khối hồng–xanh (M46).
 
 ## Điều kiện kích hoạt
 

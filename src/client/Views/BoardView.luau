@@ -439,6 +439,30 @@ function BoardView.flashEcho(self: BoardView, cells: { { x: number, y: number } 
 	end)
 end
 
+-- Adds faded blocks that stay (the Third Player places them one piece at a time) until fadeEcho or clearEcho.
+function BoardView.addEcho(self: BoardView, cells: { { x: number, y: number } }, color: number)
+	for _, cell in cells do
+		local frame, block = cellWithBlock("Echo", cell.x, cell.y, {})
+		Block.paint(block, color)
+		frame.Parent = self.echo
+	end
+	local fade = TweenInfo.new(0.9, Enum.EasingStyle.Sine)
+	TweenService:Create(self.echo, fade, { GroupTransparency = Theme.Transparency.Echo }):Play()
+end
+
+-- Fades the Echo's blocks out, then takes them away.
+function BoardView.fadeEcho(self: BoardView)
+	self.echoToken += 1
+	local token = self.echoToken
+	local fade = TweenService:Create(self.echo, TweenInfo.new(0.9, Enum.EasingStyle.Sine), { GroupTransparency = 1 })
+	fade.Completed:Once(function()
+		if self.echoToken == token then
+			self.echo:ClearAllChildren()
+		end
+	end)
+	fade:Play()
+end
+
 function BoardView.clearEcho(self: BoardView)
 	self.echoToken += 1
 	self.echo.GroupTransparency = 1

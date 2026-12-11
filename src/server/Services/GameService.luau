@@ -295,6 +295,7 @@ function GameService.start(_self: any)
 			runProgress[player] = { expGranted = 0, levelBefore = data.level, expBefore = data.exp, titles = {} }
 			ArgService.runStarted(player, state.mode)
 			Net.GameState:FireClient(player, state, "start")
+			ArgService.runShown(player)
 		end
 	end)
 
@@ -334,6 +335,9 @@ function GameService.start(_self: any)
 					outcome.best,
 					outcome.tutorial
 				)
+				if outcome.set and not outcome.isOver then
+					ArgService.dealt(player) -- after the set reached the client
+				end
 				local step = outcome.tutorial
 				if step and step.event == "next" then
 					telemetry:tutorialStep(player, tostring(outcome.runId), step.lesson)

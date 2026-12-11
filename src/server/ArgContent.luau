@@ -109,6 +109,8 @@ local content = {
 		rainWrong = "Not there, silly.",
 	},
 
+	MISSING_NAME = "■■■", -- the account that invites the player in Chapter 02, and the bot's name in that match
+
 	-- What ■■■ says when the floor goes somewhere else, in turn; the last one repeats.
 	MISSING_WRONG = {
 		"I don't think it belongs there.",

@@ -396,4 +396,73 @@ function Arg.rotateLine(state: State): string
 	return ArgContent.ROTATE[math.clamp(state.rotateStage, 1, #ArgContent.ROTATE)]
 end
 
+-- The Board Remembers (ARG_LORE 4.9): The Forgotten as it flashes on a reset board, sometimes upside down and missing a
+-- few cells (`random() -> [0, 1)`).
+function Arg.rememberedCells(random: () -> number): { ArgPatterns.Cell }
+	local flip = random() < 0.5
+	local cells = {}
+	for _, cell in ArgPatterns.FORGOTTEN_CELLS do
+		table.insert(cells, { x = cell.x, y = if flip then ArgPatterns.SIZE - 1 - cell.y else cell.y })
+	end
+	for _ = 1, math.floor(random() * 4) do -- 0 to 3 cells lost
+		table.remove(cells, 1 + math.floor(random() * #cells))
+	end
+	return cells
+end
+
+-- The Third Player (ARG_LORE 4.5): whether this player is enough for it to happen now. Found in any chapter, but it
+-- only happens because of someone who has reached its chapter.
+function Arg.thirdMay(state: State, ctx: Context): boolean
+	return state.chapter >= EGGS.third_player.chapter and Arg.check(state, "third_player", ctx)
+end
+
+export type ThirdStep = { at: number, piece: ArgPatterns.PiecePlacement?, text: string? }
+
+-- The Third Player's play, seconds after it starts: The Forgotten piece by piece, then the waiting.
+function Arg.thirdSteps(): { ThirdStep }
+	local steps: { ThirdStep } = {}
+	for i, piece in ArgPatterns.FORGOTTEN do
+		table.insert(
+			steps,
+			{ at = (i - 1) * 3, piece = piece, text = if i == 1 then ArgContent.LINES.thirdPlaced else nil }
+		)
+	end
+	local last = steps[#steps].at
+	table.insert(steps, { at = last + 4, text = ArgContent.LINES.thirdWaiting })
+	table.insert(steps, { at = last + 10, text = ArgContent.LINES.thirdNoOne })
+	return steps
+end
+
+-- The Missing Player (ARG_LORE 4.2) -------------------------------------------------------------------------------
+
+export type Invite = { id: number, expiresAt: number }
+
+-- Whether the player may accept ■■■'s invitation `invite` with the id `raw` a client sent, at `now`: the id is the
+-- one the server sent this player, it hasn't run out, and the key is still to be found (so Chapter 02 or later).
+function Arg.acceptInvite(state: State, invite: Invite?, raw: unknown, now: number): boolean
+	return invite ~= nil
+		and typeof(raw) == "number"
+		and raw == invite.id
+		and now <= invite.expiresAt
+		and state.chapter >= EGGS.missing_player.chapter
+		and Arg.canDiscover(state, "missing_player", now)
+end
+
+-- How the player's match against ■■■ is going: how many floors went elsewhere.
+export type Memory = { wrong: number }
+
+-- The player put `pieceId` with its box's top-left at (x, y). The floor in its place is "remembered"; the floor
+-- elsewhere is "wrong" with ■■■'s line (in turn, the last one repeating); any other piece is nil.
+function Arg.floorPlaced(memory: Memory, pieceId: string, x: number, y: number): (("remembered" | "wrong")?, string?)
+	local floor = ArgPatterns.FLOOR
+	if pieceId ~= floor.id then
+		return nil, nil
+	elseif x == floor.x and y == floor.y then
+		return "remembered", ArgContent.LINES.remembered
+	end
+	memory.wrong += 1
+	local lines = ArgContent.MISSING_WRONG
+	return "wrong", lines[math.min(memory.wrong, #lines)]
+end
+
 return table.freeze(Arg)

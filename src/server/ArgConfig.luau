@@ -28,12 +28,16 @@ local config = {
 		rotate = { turns = 20, stage2Chapter = 3, stage3Chapter = 5, conditions = {} },
 		silence = { conditions = {} },
 		forgotten_move = { idleSeconds = 75, shows = 5, conditions = { { kind = "mode", list = { "normal" } } } },
-		missing_player = { conditions = {} }, -- the invitation comes the first time the menu opens in Chapter 02
+		-- ■■■'s invitation: on joining, on reaching Chapter 02 and after a solo run, while none is open; it runs out
+		-- after inviteSeconds (shown like a Duel invitation).
+		missing_player = { inviteSeconds = 30, conditions = {} },
 		third_player = { idleSeconds = 30, conditions = {} },
 		wrong_piece = {
 			conditions = { { kind = "mode", list = { "normal" } }, { kind = "chance", p = 0.02, pityAfter = 50 } },
 		},
-		board_remembers = { conditions = { { kind = "chance", p = 0.2, pityAfter = 10 } } },
+		board_remembers = {
+			conditions = { { kind = "mode", list = { "normal" } }, { kind = "chance", p = 0.2, pityAfter = 10 } },
+		},
 		block_rain = { noiseShare = 0.2, hintSeconds = 20 },
 	},
 

@@ -197,6 +197,7 @@ local Theme: Theme = {
 		ExpFill = Color3.fromHex("#74c690"),
 		Paper = Color3.fromHex("#fff4d6"),
 		Faded = Color3.fromHex("#efe4d2"),
+		Stray = Color3.fromHex("#857f93"), -- the Wrong Piece (PHASE10): a colour no skin has
 		Pieces = {
 			Color3.fromHex("#ffe08a"), -- 1 butter (Dot)
 			Color3.fromHex("#9fd8ff"), -- 2 sky (Bar)

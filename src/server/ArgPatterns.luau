@@ -88,6 +88,20 @@ ArgPatterns.FORGOTTEN = piecesOf(PROMISE_ROWS, FLOOR)
 ArgPatterns.PROMISE_CELLS = cellsOf(ArgPatterns.PROMISE)
 ArgPatterns.FORGOTTEN_CELLS = cellsOf(ArgPatterns.FORGOTTEN)
 
+-- The piece The Forgotten is missing, and where it goes: the top-left cell of its box, as GameSession.place takes it.
+ArgPatterns.FLOOR = (function(): { id: string, x: number, y: number, cells: { Cell } }
+	for _, piece in ArgPatterns.PROMISE do
+		if piece.id == PIECE_OF[FLOOR] then
+			local x, y = math.huge, math.huge
+			for _, cell in piece.cells do
+				x, y = math.min(x, cell.x), math.min(y, cell.y)
+			end
+			return { id = piece.id, x = x, y = y, cells = piece.cells }
+		end
+	end
+	error("The Promise has no floor")
+end)()
+
 -- The picture as 64 hex colours, row by row (index y * SIZE + x + 1); "" where nothing is drawn.
 ArgPatterns.PICTURE = (function(): { string }
 	local colors = table.create(SIZE * SIZE, "")

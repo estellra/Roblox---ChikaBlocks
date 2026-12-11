@@ -6,14 +6,21 @@
 -- Events: "line" { text }; "rotate" { text } (the music cuts while the line shows); "silence" (the menu goes quiet
 -- until the Music slider is raised again); "quiet" { text } (a faint line in Settings: the Lobby's hint);
 -- "forgotten_move" { text, pieces, shows } (faded pieces on the board, one after another, until the player touches
--- anything). Once the Lobby is open, the menu also goes quiet whenever Music is at 0, with the Lobby's door.
+-- anything); "wrong_piece" { slot, text } (a piece that doesn't belong covers that tray slot until picked up);
+-- "board_remembers" { cells } (a shape flashes on the new board); "third_player" { piece?, text? } or { done }
+-- (Co-op: faded pieces that stay until a move, the music hushed); "invite" { id, name, seconds } (an invitation that
+-- looks like a Duel's, answered with ArgAccept); "missing_wrong" { text, cells } (a line and where the piece goes).
+-- Once the Lobby is open, the menu also goes quiet whenever Music is at 0, with the Lobby's door.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Audio = require("../Util/Audio")
+local CoopInviteView = require("../Views/CoopInviteView")
+local DragController = require("./DragController")
 local EchoLine = require("../Views/EchoLine")
 local GameController = require("./GameController")
+local StrayPiece = require("../Views/StrayPiece")
 local MenuController = require("./MenuController")
 local SettingsController = require("./SettingsController")
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -22,6 +29,9 @@ local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local ECHO_SHOW_SECONDS = 2.5 -- a faded piece stays this long
 local ECHO_GAP_SECONDS = 2 -- between one faded piece and the next
 local LINE_AFTER_SHOWS = 2 -- the Forgotten Move's line comes with this faded piece
+local REMEMBER_SECONDS = 0.5 -- The Board Remembers' shape stays this long
+local HINT_SECONDS = 2.5 -- where ■■■'s floor goes stays this long
+local STRAY_HIDE_DELAY = 0.5 -- the real piece is hidden once it has popped into its slot
 
 local ArgController = {}
 
@@ -35,6 +45,11 @@ local hushToken = 0
 local silenceHeard = false -- the Silence Secret happened and the music hasn't come back since
 local silent = false -- the menu's quiet look is on
 local door = false -- with the Lobby's door
+local thirdPlaying = false -- the Third Player's faded pieces are on the board
+local stray: StrayPiece.StrayPiece? = nil -- the Wrong Piece, over the slot straySlot
+local straySlot = 0
+local strayText = ""
+local invites: CoopInviteView.CoopInviteView? = nil
 
 ArgController.stateChanged = stateChanged.Event -- fires with the new state
 
@@ -139,7 +154,98 @@ end
 local function onInput()
 	lastInput = os.clock()
 	idleReported = false
-	stopEcho()
+	if not thirdPlaying then -- the Third Player's pieces stay until somebody places one
+		stopEcho()
+	end
+end
+
+-- The Wrong Piece is gone; the real piece under it shows again.
+local function clearStray()
+	local current = stray
+	if not current then
+		return
+	end
+	stray = nil
+	current:vanish()
+	local views = GameController.getViews()
+	if views then
+		views.tray:setHidden(straySlot, false)
+	end
+end
+
+local function playWrongPiece(data: any)
+	local views = GameController.getViews()
+	local slot = data.slot
+	if not views or typeof(slot) ~= "number" or not GameController.getSession().tray[slot] then
+		return
+	end
+	clearStray()
+	straySlot, strayText = slot, data.text
+	local current = StrayPiece.new(views.gui.dragLayer, views.tray:center(slot), views.tray:cellSize(slot) * 0.8)
+	stray = current
+	task.delay(STRAY_HIDE_DELAY, function()
+		if stray == current then
+			views.tray:setHidden(slot, true)
+		end
+	end)
+end
+
+-- Picking up the Wrong Piece: it trails behind the pointer and, let go, isn't taken: "Not there." With keys or a
+-- gamepad there is nothing to trail, so it answers at once.
+local function pickStray(slot: number, isTouch: boolean): boolean
+	local current = stray
+	if not current or slot ~= straySlot then
+		return false
+	end
+	local function letGo()
+		ArgController.showLine(strayText)
+		clearStray()
+	end
+	if isTouch or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+		current:follow(isTouch, letGo)
+	else
+		letGo()
+	end
+	return true
+end
+
+-- The Third Player: the Echo's pieces stay on the board, the music hushed, until a move or the end of its play.
+local function playThird(data: any)
+	local board = GameController.getBoardView()
+	if data.done then
+		if thirdPlaying then
+			thirdPlaying = false
+			Audio.setHushed(false)
+			if board then
+				board:fadeEcho()
+			end
+		end
+		return
+	end
+	if not thirdPlaying then
+		thirdPlaying = true
+		Audio.setHushed(true)
+		if board then
+			board:clearEcho()
+		end
+	end
+	local placed = data.piece
+	if board and typeof(placed) == "table" and typeof(placed.cells) == "table" then
+		local piece = Pieces.BY_ID[placed.id]
+		board:addEcho(placed.cells, if piece then piece.color else 1)
+		Audio.play("knock")
+	end
+	if typeof(data.text) == "string" and echo then
+		echo:show(data.text)
+	end
+end
+
+local function flash(cells: any, pieceId: string, seconds: number)
+	local board = GameController.getBoardView()
+	if board and typeof(cells) == "table" then
+		local piece = Pieces.BY_ID[pieceId]
+		board:flashEcho(cells, if piece then piece.color else 1, seconds)
+	end
 end
 
 -- Once a second: report a long stillness in a solo run, and leave the silence when the music comes back.
@@ -200,7 +306,28 @@ function ArgController.start(_self: any)
 			SettingsController.whisper(text)
 		elseif name == "forgotten_move" and text and typeof(data.pieces) == "table" and #data.pieces > 0 then
 			task.spawn(playForgottenMove, data)
+		elseif name == "wrong_piece" and text then
+			playWrongPiece(data)
+		elseif name == "board_remembers" then
+			flash(data.cells, "T4_4", REMEMBER_SECONDS)
+		elseif name == "third_player" and typeof(data) == "table" then
+			playThird(data)
+		elseif name == "missing_wrong" and text then
+			ArgController.showLine(text)
+			flash(data.cells, "I4_H", HINT_SECONDS)
+		elseif name == "invite" and typeof(data.id) == "number" and invites then
+			invites:add(data.id, tostring(data.name), tonumber(data.seconds) or 30, true)
 		end
+	end)
+	invites = CoopInviteView.new(Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui, function(id, accept)
+		if accept then
+			Net.ArgAccept:FireServer(id)
+		end
+	end)
+	DragController.setPickGuard(pickStray)
+	GameController.onSessionReplaced(function()
+		clearStray()
+		playThird({ done = true })
 	end)
 	UserInputService.InputBegan:Connect(onInput)
 	GameController.onMovePlayed(onInput)

@@ -21,6 +21,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ArgConfig = require("../ArgConfig")
+local ArgService = require("./ArgService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local CoopProgress = require("../CoopProgress")
 local CoopRuns = require("../CoopRuns")
@@ -271,6 +273,10 @@ end
 function CoopService.place(player: any, runId: unknown, moveId: unknown, slot: unknown, x: unknown, y: unknown)
 	local outcome = runs:place(player, runId, moveId, slot, x, y)
 	if outcome.kind == "accepted" then
+		local roomId = runs:roomOf(player)
+		if roomId and runs:setEcho(roomId, false) then
+			ArgService.thirdEvent(outcome.players, { done = true }) -- a move ends the Third Player
+		end
 		local move = outcome.move
 		local now = workspace:GetServerTimeNow()
 		for seat, member in outcome.players do
@@ -489,7 +495,42 @@ function CoopService.init(_self: any)
 	})
 end
 
+-- The ARG's Third Player (PHASE10 M45, ARG_LORE 4.5): nobody in the run has moved for a while and one of its players
+-- may see it, so the Echo "places" The Forgotten piece by piece as faded pieces on both screens (never on the board:
+-- no score, no seq), and both players find it. A move ends it; so does a new run (isEchoing turns false).
+local function playThird(roomId: number, players: { any })
+	if not runs:setEcho(roomId, true) then
+		return
+	end
+	if not ArgService.thirdMay(players) then
+		runs:setEcho(roomId, false) -- not this time: wait for the next stillness
+		return
+	end
+	ArgService.thirdFound(players)
+	local started = os.clock()
+	for _, step in ArgService.thirdSteps() do
+		task.wait(math.max(0, started + step.at - os.clock()))
+		if not runs:isEchoing(roomId) then
+			return
+		end
+		ArgService.thirdEvent(players, { piece = step.piece, text = step.text })
+	end
+	task.wait(4) -- the last line fades
+	if runs:setEcho(roomId, false) then
+		ArgService.thirdEvent(players, { done = true })
+	end
+end
+
 function CoopService.start(_self: any)
+	task.spawn(function()
+		local seconds = ArgConfig.EGGS.third_player.idleSeconds
+		while true do
+			task.wait(1)
+			for _, still in runs:stillRuns(seconds) do
+				task.spawn(playThird, still.roomId, still.players)
+			end
+		end
+	end)
 	RoomService.onRoomFormed(onRoomFormed)
 	RoomService.onMemberLeft(onMemberLeft)
 	RoomService.onRoomClosed(onRoomClosed)

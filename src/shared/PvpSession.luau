@@ -208,6 +208,9 @@ local function refill(self: PvpSession): Refill
 	applyGarbage(self, garbage)
 	self.setIndex += 1
 	local set = drawSet(self, self.setIndex, Rng.new(Rng.mix(seed, "set", self.setIndex)), "Normal")
+	if self.forced then
+		set[1] = self.forced
+	end
 	self.game:receiveSet(set)
 	return { garbage = garbage, set = idsOf(set) }
 end
@@ -268,6 +271,7 @@ function PvpSession.new(seed: number, seat: number, startAt: number, endAt: numb
 		blockedTotal = 0,
 		takenTotal = 0,
 		stuckCount = 0,
+		forced = nil :: Piece?, -- server only: a piece every refill holds in its first slot (the ARG's ■■■ match)
 	}, PvpSession)
 	self.game:receiveSet(drawSet(self, 1, Rng.new(Rng.mix(seed, "set", 1)), "Normal"))
 	return self
