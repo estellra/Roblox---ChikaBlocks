@@ -55,6 +55,9 @@
 --   SetVolume(channel, level)                    save a Settings slider: channel "music" or "sfx", level 0..1 (no answer:
 --                                                the client has already applied it)
 --   RedeemCode(code)                             claim a redeem code as typed (see RedeemCodes); answered with RedeemResult
+--   ArgReport(id)                                something only the client sees has happened (server-side Arg.report
+--                                                checks it; nothing is answered unless it counts)
+--   ArgClock(offsetMinutes)                      the player's time zone, minutes from UTC; answered with ArgState
 -- Server -> client
 --   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive". A tutorial
 --                                                run's state also has tutorial = { lesson, done }
@@ -75,6 +78,10 @@
 --   Donated(amount, total)                       a donation was granted: its Robux, and the player's total
 --   RedeemResult(result)                         the answer to RedeemCode: { status, rewards?, egg?, retryIn? }
 --                                                (RedeemCodes.Result); a claimed code also sends Profile
+--   ArgState(state)                              what the client needs of the ARG now (Arg.ClientState); after ArgClock
+--                                                and whenever it changes
+--   ArgEvent(name, data)                         one moment of the ARG, with the words or cells it shows; "line" is
+--                                                { text } for EchoLine. Only ever to the player it is about
 --   Leaderboard(snapshot)                        top entries of every board (the Co-op board by pair) and the
 --                                                player's own values (see LeaderboardService.Snapshot)
 --   CoopInvited(inviteId, fromUserId, expiresAt, mode)
@@ -225,6 +232,10 @@ return {
 	EquipCosmetic = remoteEvent("EquipCosmetic"),
 	SetVolume = remoteEvent("SetVolume"),
 	RedeemCode = remoteEvent("RedeemCode"),
+	ArgReport = remoteEvent("ArgReport"),
+	ArgClock = remoteEvent("ArgClock"),
+	ArgState = remoteEvent("ArgState"),
+	ArgEvent = remoteEvent("ArgEvent"),
 	PvpQueueState = remoteEvent("PvpQueueState"),
 	PvpEvent = remoteEvent("PvpEvent"),
 	PvpOpponentBoard = unreliableEvent("PvpOpponentBoard"),

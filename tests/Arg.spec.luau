@@ -1,0 +1,358 @@
+--!strict
+local Arg = require("../src/server/Arg")
+local ArgConfig = require("../src/server/ArgConfig")
+local ArgContent = require("../src/server/ArgContent")
+local ArgPatterns = require("../src/server/ArgPatterns")
+local Config = require("../src/shared/Config")
+local Pieces = require("../src/shared/Pieces")
+local PlayerData = require("../src/server/PlayerData")
+local TestKit = require("./TestKit")
+
+local NOW = 1_800_000_000 -- 2027-01-15 08:00 UTC, a Friday
+
+local function at(chapter: number): Arg.State
+	local state = Arg.newState(NOW)
+	Arg.enterChapter(state, chapter, NOW)
+	return state
+end
+
+local function ctx(overrides: { [string]: any }?): Arg.Context
+	local c: any = {
+		now = NOW,
+		offsetMinutes = 0,
+		random = function()
+			return 0.99
+		end,
+		session = {},
+	}
+	for key, value in overrides or {} do
+		c[key] = value
+	end
+	return c
+end
+
+local NO_FACTS: Arg.Facts = { musicOff = false, visitedLobby = false, idleSince = nil }
+
+return function(t: TestKit.TestKit)
+	t.describe("Arg chapters", function()
+		t.it("starts like the saved default", function()
+			local fresh = Arg.newState(0)
+			t.expect(fresh).toEqual(PlayerData.TEMPLATE.arg)
+		end)
+
+		t.it("doesn't find an egg of a chapter not reached, an unknown one, or one found already", function()
+			local state = at(1)
+			t.expect((Arg.discover(state, "missing_player", NOW))).toBe(false)
+			t.expect((Arg.discover(state, "river", NOW))).toBe(false)
+			t.expect((Arg.discover(state, "nope", NOW))).toBe(false)
+			t.expect((Arg.discover(state, "silence", NOW))).toBe(true)
+			t.expect((Arg.discover(state, "silence", NOW))).toBe(false)
+			t.expect(state.chapter).toBe(1)
+		end)
+
+		t.it("opens the next chapter with its key, not with a side egg", function()
+			local state = at(1)
+			local _, opened = Arg.discover(state, "silence", NOW)
+			t.expect(opened).toBe(nil)
+			local ok, next = Arg.discover(state, "rotate", NOW + 5)
+			t.expect(ok).toBe(true)
+			t.expect(next).toBe(2)
+			t.expect(state.chapter).toBe(2)
+			t.expect(state.chapterAt).toBe(NOW + 5)
+			for _, id in { "missing_player", "house_drawing", "river" } do
+				Arg.discover(state, id, NOW)
+			end
+			t.expect(state.chapter).toBe(5)
+			t.expect(state.rotateStage).toBe(3)
+		end)
+
+		t.it("records The Third Player in Chapter 01", function()
+			local state = at(1)
+			t.expect((Arg.discover(state, "third_player", NOW))).toBe(true)
+			t.expect(state.chapter).toBe(1)
+		end)
+
+		t.it("refuses the ending without Pacifist, and too soon after it", function()
+			local state = at(5)
+			t.expect((Arg.discover(state, "ending", NOW))).toBe(false)
+			Arg.discover(state, "pacifist", NOW)
+			t.expect(state.chapter).toBe(5)
+			t.expect((Arg.discover(state, "ending", NOW + ArgConfig.ENDING_MIN_SECONDS - 1))).toBe(false)
+			local ok, opened = Arg.discover(state, "ending", NOW + ArgConfig.ENDING_MIN_SECONDS)
+			t.expect(ok).toBe(true)
+			t.expect(opened).toBe(Arg.ENDED)
+		end)
+
+		t.it("finds nothing more after the ending", function()
+			local state = at(Arg.ENDED)
+			t.expect((Arg.discover(state, "third_player", NOW))).toBe(false)
+			t.expect(Arg.check(state, "rotate", ctx())).toBe(false)
+		end)
+
+		t.it("moves the Rotate Secret line on with the chapters", function()
+			t.expect(Arg.rotateLine(at(1))).toBe(ArgContent.ROTATE[1])
+			t.expect(Arg.rotateLine(at(3))).toBe(ArgContent.ROTATE[2])
+			t.expect(Arg.rotateLine(at(5))).toBe(ArgContent.ROTATE[3])
+		end)
+	end)
+
+	t.describe("Arg.stateFor", function()
+		t.it("tells nothing of a later chapter", function()
+			local counts = { 0, 5, 11, 16, 19, 20 }
+			for chapter = 1, Arg.ENDED do
+				local sent = Arg.stateFor(at(chapter))
+				t.expect(#sent.notes).toBe(counts[chapter])
+				local allowed = {}
+				for _, note in ArgContent.NOTES do
+					if note.chapter <= chapter then
+						allowed[note.text] = true
+					end
+				end
+				for _, note in sent.notes do
+					t.expect(allowed[note.text]).toBe(true)
+				end
+				t.expect(sent.lobby).toBe(chapter >= 2)
+				t.expect(sent.ended).toBe(chapter == Arg.ENDED)
+				t.expect(sent.eggs.forgotten_move ~= nil).toBe(chapter < Arg.ENDED)
+			end
+		end)
+
+		t.it("names River only from Chapter 04", function()
+			for chapter = 1, 3 do
+				for _, note in Arg.stateFor(at(chapter)).notes do
+					t.expect(string.find(note.text, "River") == nil).toBe(true)
+				end
+			end
+		end)
+
+		t.it("sends a copy, never the content's own tables", function()
+			local note = Arg.stateFor(at(2)).notes[1]
+			t.expect(note == (ArgContent.NOTES[1] :: any)).toBe(false)
+		end)
+	end)
+
+	t.describe("Arg.report", function()
+		t.it("ignores wrong types, long strings, unknown ids and server eggs", function()
+			local state = at(5)
+			local facts: Arg.Facts = { musicOff = true, visitedLobby = true, idleSince = 0 }
+			for _, raw in { 42, {}, nil, 0 / 0, string.rep("a", 1000), "nope", "rotate", "pacifist" } do
+				local id, found = Arg.report(state, raw, facts, NOW)
+				t.expect(id).toBe(nil)
+				t.expect(found).toBe(false)
+			end
+			t.expect(next(state.found)).toBe(nil)
+		end)
+
+		t.it("answers an egg found already without finding it again", function()
+			local state = at(2)
+			local facts: Arg.Facts = { musicOff = true, visitedLobby = false, idleSince = nil }
+			t.expect(select(2, Arg.report(state, "lobby", facts, NOW))).toBe(true)
+			local id, found = Arg.report(state, "lobby", facts, NOW + 1)
+			t.expect(id).toBe("lobby") -- still a believable visit, so the Lobby counts as entered
+			t.expect(found).toBe(false)
+		end)
+
+		t.it("checks each client egg against what the server knows", function()
+			t.expect((Arg.report(at(1), "lobby", { musicOff = true, visitedLobby = false }, NOW))).toBe(nil)
+			t.expect((Arg.report(at(2), "lobby", NO_FACTS, NOW))).toBe(nil)
+			t.expect((Arg.report(at(3), "house_drawing", NO_FACTS, NOW))).toBe(nil)
+			t.expect((Arg.report(at(3), "house_drawing", { musicOff = false, visitedLobby = true }, NOW)))
+				.toBe("house_drawing")
+			local idle = ArgConfig.EGGS.forgotten_move.idleSeconds
+			t.expect((Arg.report(at(1), "forgotten_move", NO_FACTS, NOW))).toBe(nil)
+			t.expect(
+				(
+					Arg.report(
+						at(1),
+						"forgotten_move",
+						{ musicOff = false, visitedLobby = false, idleSince = NOW - idle + 1 },
+						NOW
+					)
+				)
+			).toBe(nil)
+			t.expect(
+				(
+					Arg.report(
+						at(1),
+						"forgotten_move",
+						{ musicOff = false, visitedLobby = false, idleSince = NOW - idle },
+						NOW
+					)
+				)
+			).toBe("forgotten_move")
+		end)
+	end)
+
+	t.describe("Arg time", function()
+		t.it("cleans a time zone: clamped, rounded to 15 minutes, numbers only", function()
+			t.expect(Arg.cleanOffset(420)).toBe(420)
+			t.expect(Arg.cleanOffset(-307)).toBe(-300)
+			t.expect(Arg.cleanOffset(10000)).toBe(840)
+			t.expect(Arg.cleanOffset(-10000)).toBe(-720)
+			t.expect(Arg.cleanOffset(0 / 0)).toBe(nil)
+			t.expect(Arg.cleanOffset(math.huge)).toBe(nil)
+			t.expect(Arg.cleanOffset(-math.huge)).toBe(nil)
+			t.expect(Arg.cleanOffset("60")).toBe(nil)
+			t.expect(Arg.cleanOffset(nil)).toBe(nil)
+		end)
+
+		t.it("reads hours in the player's zone, across midnight", function()
+			local night: { Arg.Condition } = { { kind = "hours", from = 22, to = 3 } }
+			local state = at(1)
+			-- 08:00 UTC: UTC+0 is 08:00 (outside), UTC+14 22:00, UTC-6 02:00, UTC-5 03:00 (outside).
+			t.expect(Arg.check(state, "rotate", ctx(), night)).toBe(false)
+			t.expect(Arg.check(state, "rotate", ctx({ offsetMinutes = 840 }), night)).toBe(true)
+			t.expect(Arg.check(state, "rotate", ctx({ offsetMinutes = 780 }), night)).toBe(false)
+			t.expect(Arg.check(state, "rotate", ctx({ offsetMinutes = -360 }), night)).toBe(true)
+			t.expect(Arg.check(state, "rotate", ctx({ offsetMinutes = -300 }), night)).toBe(false)
+		end)
+
+		t.it("reads dates and weekdays in the player's zone", function()
+			local state = at(1)
+			t.expect(Arg.check(state, "rotate", ctx(), { { kind = "dates", list = { "01-15" } } })).toBe(true)
+			t.expect(
+				Arg.check(state, "rotate", ctx({ offsetMinutes = -600 }), { { kind = "dates", list = { "01-15" } } })
+			)
+				.toBe(false)
+			t.expect(Arg.check(state, "rotate", ctx(), { { kind = "weekdays", list = { 6 } } })).toBe(true)
+		end)
+	end)
+
+	t.describe("Arg.check", function()
+		t.it("needs the egg's chapter", function()
+			t.expect(Arg.check(at(1), "wrong_piece", ctx(), {})).toBe(false)
+			t.expect(Arg.check(at(2), "wrong_piece", ctx(), {})).toBe(true)
+		end)
+
+		t.it("hits for sure on the pity try, and counts only rolled tries", function()
+			local state = at(2)
+			local rule: { Arg.Condition } =
+				{ { kind = "mode", list = { "normal" } }, { kind = "chance", p = 0.02, pityAfter = 3 } }
+			t.expect(Arg.check(state, "wrong_piece", ctx({ mode = "coop" }), rule)).toBe(false)
+			t.expect(state.tries.wrong_piece).toBe(nil)
+			t.expect(Arg.check(state, "wrong_piece", ctx({ mode = "normal" }), rule)).toBe(false)
+			t.expect(Arg.check(state, "wrong_piece", ctx({ mode = "normal" }), rule)).toBe(false)
+			t.expect(Arg.check(state, "wrong_piece", ctx({ mode = "normal" }), rule)).toBe(true)
+			t.expect(state.tries.wrong_piece).toBe(0)
+		end)
+
+		t.it("keeps cooldown and per-session limits", function()
+			local state = at(2)
+			local session = {}
+			local rule: { Arg.Condition } = { { kind = "cooldown", seconds = 600 }, { kind = "perSession", max = 2 } }
+			t.expect(Arg.check(state, "board_remembers", ctx({ session = session }), rule)).toBe(false) -- chapter 3 egg
+			state = at(3)
+			t.expect(Arg.check(state, "board_remembers", ctx({ session = session }), rule)).toBe(true)
+			t.expect(Arg.check(state, "board_remembers", ctx({ session = session, now = NOW + 599 }), rule)).toBe(false)
+			t.expect(Arg.check(state, "board_remembers", ctx({ session = session, now = NOW + 600 }), rule)).toBe(true)
+			t.expect(Arg.check(state, "board_remembers", ctx({ session = session, now = NOW + 9999 }), rule))
+				.toBe(false)
+		end)
+
+		t.it("waits after the chapter opens and counts runs in it", function()
+			local state = at(2)
+			local rule: { Arg.Condition } =
+				{ { kind = "waitAfterChapter", seconds = 86400 }, { kind = "runs", min = 1 } }
+			t.expect(Arg.check(state, "giftcode", ctx({ now = NOW + 86400 }), rule)).toBe(false)
+			Arg.countRun(state)
+			t.expect(Arg.check(state, "giftcode", ctx({ now = NOW + 86399 }), rule)).toBe(false)
+			t.expect(Arg.check(state, "giftcode", ctx({ now = NOW + 86400 }), rule)).toBe(true)
+		end)
+
+		t.it("knows every condition kind in the config", function()
+			for id, egg in ArgConfig.EGGS :: any do
+				for _, c in egg.conditions or {} do
+					Arg.check(at(5), if Arg.EGGS[id] then id else "pacifist", ctx(), { c })
+				end
+			end
+		end)
+	end)
+
+	t.describe("Arg codes", function()
+		t.it("answers by chapter, and not before a code opens", function()
+			t.expect(Arg.codeAnswer(at(1), "HELLO")).toBe(nil)
+			t.expect(Arg.codeAnswer(at(2), "HELLO")).toBe("Is anyone out there?")
+			t.expect(Arg.codeAnswer(at(6), "HELLO")).toBe("Hi. Thank you for remembering.")
+			t.expect(Arg.codeAnswer(at(2), "WHO")).toBe("I don't know.")
+			t.expect(Arg.codeAnswer(at(4), "WHO")).toBe("I used to play with you.")
+			t.expect(Arg.codeAnswer(at(3), "RIVER")).toBe(nil)
+			t.expect(Arg.codeAnswer(at(4), "RIVER")).toBe("You know her name.")
+			t.expect(Arg.codeAnswer(at(4), "GOODBYE")).toBe(nil)
+			t.expect(Arg.codeAnswer(at(5), "NOPE")).toBe(nil)
+			t.expect(Arg.isCode("RIVER")).toBe(true)
+			t.expect(Arg.isCode("CHIKA2026")).toBe(false)
+		end)
+
+		t.it("keeps code keys to upper-case letters, apart from the catalog's codes", function()
+			local catalog = require("../src/server/RedeemCatalog") :: any
+			for code in ArgContent.CODES :: any do
+				t.expect(string.match(code, "^%u+$") ~= nil).toBe(true)
+				t.expect(catalog[code]).toBe(nil)
+			end
+		end)
+	end)
+
+	t.describe("ArgPatterns", function()
+		t.it("matches the board size", function()
+			t.expect(ArgPatterns.SIZE).toBe(Config.GRID_SIZE)
+		end)
+
+		t.it("builds The Promise from 5 real pieces in 20 cells with no full row or column", function()
+			t.expect(#ArgPatterns.PROMISE).toBe(5)
+			t.expect(#ArgPatterns.PROMISE_CELLS).toBe(20)
+			for _, placed in ArgPatterns.PROMISE do
+				local piece = Pieces.BY_ID[placed.id]
+				t.expect(piece ~= nil).toBe(true)
+				local minX, minY = math.huge, math.huge
+				for _, cell in placed.cells do
+					minX, minY = math.min(minX, cell.x), math.min(minY, cell.y)
+				end
+				local offsets = {}
+				for _, cell in placed.cells do
+					table.insert(offsets, `{cell.x - minX},{cell.y - minY}`)
+				end
+				local expected = {}
+				for _, cell in piece.cells do
+					table.insert(expected, `{cell.x},{cell.y}`)
+				end
+				table.sort(offsets)
+				table.sort(expected)
+				t.expect(offsets).toEqual(expected)
+			end
+			local rows, cols = {}, {}
+			for _, cell in ArgPatterns.PROMISE_CELLS do
+				rows[cell.y] = (rows[cell.y] or 0) + 1
+				cols[cell.x] = (cols[cell.x] or 0) + 1
+			end
+			for i = 0, ArgPatterns.SIZE - 1 do
+				t.expect((rows[i] or 0) < ArgPatterns.SIZE).toBe(true)
+				t.expect((cols[i] or 0) < ArgPatterns.SIZE).toBe(true)
+			end
+		end)
+
+		t.it("leaves the floor out of The Forgotten", function()
+			t.expect(#ArgPatterns.FORGOTTEN_CELLS).toBe(16)
+			for _, placed in ArgPatterns.FORGOTTEN do
+				t.expect(placed.id ~= "I4_H").toBe(true)
+			end
+		end)
+
+		t.it("knows when The Promise is complete", function()
+			local cells = table.create(64, 0)
+			t.expect(ArgPatterns.isPromiseComplete(cells)).toBe(false)
+			for _, cell in ArgPatterns.PROMISE_CELLS do
+				cells[cell.y * 8 + cell.x + 1] = 1
+			end
+			t.expect(ArgPatterns.isPromiseComplete(cells)).toBe(true)
+			cells[6 * 8 + 3] = 0 -- one cell of the floor
+			t.expect(ArgPatterns.isPromiseComplete(cells)).toBe(false)
+		end)
+
+		t.it("paints every cell of the picture", function()
+			t.expect(#ArgPatterns.PICTURE).toBe(64)
+			for _, color in ArgPatterns.PICTURE do
+				t.expect(string.match(color, "^#%x%x%x%x%x%x$") ~= nil).toBe(true)
+			end
+		end)
+	end)
+end

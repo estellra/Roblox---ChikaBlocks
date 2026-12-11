@@ -1,0 +1,286 @@
+# Giai đoạn 10: ARG "A Game to Remember"
+
+> Plan lập ngày 2026-12-11, dựa trên lore và tiến trình đã chốt ở [ARG_LORE.md](ARG_LORE.md). Gồm 6 mốc M41–M46. Điều kiện kích hoạt cụ thể của từng easter egg sẽ chốt trong một phiên riêng; plan này để sẵn chỗ cho chúng trong `ArgConfig` (chỉ có trên server) (xem [Điều kiện kích hoạt](#điều-kiện-kích-hoạt)). Mọi câu hỏi mở đã chốt ngày 2026-12-11 (xem [Câu hỏi mở](#câu-hỏi-mở)).
+
+## Bối cảnh
+
+Những gì đã có và ARG dùng lại được:
+
+- **Server biết từng lần xoay khối.** `RotatePiece` gửi mỗi lần xoay lên server; `GameSession.unlocked` đánh dấu khối đã mở khóa (xoay tự do đến khi đặt). Đếm số lần xoay một khối trên server là đủ cho Rotate Secret.
+- **Server biết âm lượng.** `SetVolume` lưu thanh Music vào profile (bước 0,1), nên server thấy lúc người chơi kéo về 0.
+- **Server biết từng hàng bị xóa.** Kết quả mỗi nước đi có `clearedRows` / `clearedCols`, nên server tự biết một ván có xóa hàng nào không (Pacifist).
+- **Redeem code** đã có trường `egg` và danh sách code chỉ nằm trên server (`RedeemCatalog`). Code ARG cần một nhánh riêng vì code thường chỉ nhận được một lần.
+- **Bot PVP chạy trên server** (`PvpService`: `newBot`, `playBot`, `botMove`); trận luyện tập không tính rank. The Missing Player là một biến thể của bot này.
+- **Co-op có đồng hồ AFK** (`CoopRuns`, `AFK_SECONDS = 45`) và server xếp mọi nước đi theo một thứ tự (`seq`).
+- **Badge:** `RewardService.awardBadge(player, data, key, badgeId)` đã kiểm `UserHasBadgeAsync`, gọi `AwardBadgeAsync` trong `pcall` và ghi `badgesAwarded`.
+- **Cosmetic:** `Cosmetics.ITEMS` với `source` là `"free" | "level" | "product"`, mặc trong Wardrobe qua `EquipCosmetic`.
+- **Menu:** `MenuView` có mascot (`MascotHappy` / `MascotSad`) và các khối bay (`addFloaters`, tween trả về để tạm dừng).
+- **Âm thanh:** `Audio.setMusic`, `Audio.play`, hai `SoundGroup` (PHASE8). Asset để `""` cho tới khi có.
+- **Debug bridge:** `DebugController` / `DebugService` cho lệnh thử trong Studio.
+
+## Quyết định
+
+1. **Tiến trình ARG nằm trong profile**, cạnh các trường khác của `PlayerData`, lưu qua ProfileStore. Profile cũ chưa có thì lấy mặc định (Reconcile), không cần migration. `Erasure` xóa cả profile nên không phải sửa.
+2. **Luật ARG là module Luau thuần chỉ nằm trên server** (`src/server/Arg.luau`, cùng chỗ với `RedeemCatalog`), test bằng Lune. Như các module server khác, nó nhận module shared qua tham số.
+3. **Server quyết định tiến trình.** Mọi easter egg dù phát hiện ở đâu cũng đi qua `ArgService.discover`. Hàm này kiểm egg có tồn tại không, người chơi đã tới chương của egg chưa, và egg đã được tìm chưa. Sau đó nó ghi profile, trao badge và gửi trạng thái mới cho client.
+4. **Egg nào server tự thấy được thì server tự phát hiện:**
+   - Rotate Secret, Silence Secret, Giftcode và `RIVER`
+   - The Missing Player, The Third Player
+   - Pacifist
+5. **Egg chỉ client thấy được thì client báo lên** qua remote `ArgReport(eggId)`. Mỗi báo cáo đều có giới hạn tần suất và được server kiểm tra xem có hợp lý không (bảng ở mục [Egg do client báo](#egg-do-client-báo)). Các egg này vẫn có badge (đã chốt).
+6. **Hiệu ứng của Echo không bao giờ đổi board thật**: bóng mờ trong Co-op, khối lạ trong khay, khối mờ, pattern thoáng qua đều chỉ vẽ ở client.
+7. **Không có gì trong Ranked.** Ván Pacifist ở Lobby và Block Rain không tính điểm, EXP, `gamesPlayed` hay bảng xếp hạng.
+8. **Thoại tiếng Anh**, không dùng bản địa hóa. Thoại và ghi chú của ARG nằm trong module server (xem quyết định 13), không viết trong code client.
+9. **Asset để placeholder**, giống PHASE8. Id rỗng thì bỏ qua im lặng. Danh sách và quy cách ở mục [Asset](#asset).
+10. **Badge id để `0`** cho tới khi bạn tạo badge trên Creator Hub. Badge id `0` thì không trao, chỉ ghi log trong Studio.
+11. **Hình nền đổi trong Wardrobe:** slot mới `Wallpaper` gồm hình nền thường và bức tranh (đã chốt).
+12. **Mình sửa `PvpService`** để làm bot `■■■`, giữ thay đổi hẹp và ghi lại ở "Kết quả M45" như M39 (đã chốt).
+13. **Nội dung ARG chỉ nằm trên server; client chỉ nhận phần đã mở khóa** (đã chốt). Code client đọc được bằng cách decompile, và remote đọc được bằng "remote spy". Vì vậy:
+    - Luật, danh sách egg, điều kiện, thoại, ghi chú, câu trả lời code, The Promise và bức tranh đều ở server (`Arg.luau`, `ArgContent.luau`, `ArgPatterns.luau`, `ArgConfig.luau` trong `src/server`).
+    - `ArgState` chỉ gửi những gì chương hiện tại cần: các egg client đang chạy (kèm ngưỡng của chúng), các ghi chú đã mở, Lobby đã mở chưa, đã qua ending chưa.
+    - Thoại, ô của pattern và câu gợi ý đi kèm `ArgEvent` đúng lúc chúng được dùng. Ví dụ: câu Rotate Secret gửi khi server phát hiện; ô The Forgotten gửi kèm sự kiện Board Remembers; ngôi nhà, bức tranh và câu gợi ý gửi khi Block Rain bắt đầu; hội thoại ending gửi sau khi server nhận `ending`.
+    - Client chỉ chứa **cơ chế** (Lobby, mưa khối, dòng chữ của Echo...), không chứa nội dung. Ai đào code thấy được là có những cơ chế này, nhưng không đọc trước được câu chuyện.
+    - Giấu nội dung không thay được việc server kiểm tra: tên egg vẫn lộ qua remote spy khi có người chơi thật kích hoạt. Phần [Egg do client báo](#egg-do-client-báo) vẫn giữ nguyên.
+
+## Kiến trúc
+
+### Dữ liệu
+
+Trong `PlayerData`:
+
+```luau
+arg = {
+	chapter = 1,              -- chương đang ở, 1..5; 6 sau ending
+	found = {},               -- egg id -> os.time() lúc tìm thấy
+	rotateStage = 1,          -- câu thoại Rotate Secret đang dùng (1..3), xem ARG_LORE 4.1
+	chapterAt = 0,            -- os.time() lúc vào chương hiện tại (điều kiện waitAfterChapter)
+	runsInChapter = 0,        -- số ván đã chơi từ lúc vào chương (điều kiện runs)
+	tries = {},               -- egg id -> số lần thử chưa trúng (điều kiện chance + pityAfter)
+}
+```
+
+`chapter` tăng khi tìm thấy chìa khóa của chương hiện tại. `found` giữ cả egg bổ trợ, nên badge và "đã tìm hết" đều đọc từ đây. The Third Player là ngoại lệ duy nhất: egg này được ghi cho người chơi dù họ chưa tới Chapter 02 (ARG_LORE 4.5).
+
+### Module
+
+| File | Mới? | Vai trò |
+|---|---|---|
+| `src/server/Arg.luau` | Mới | Danh sách egg (id, chương, có phải chìa khóa không, ai phát hiện), `canDiscover`, `discover` (trả về chương mới), các loại điều kiện, `stateFor(chapter)` (phần gửi cho client), egg nào còn hoạt động sau ending |
+| `src/server/ArgContent.luau` | Mới | Toàn bộ chữ: 20 ghi chú (chương xuất hiện), câu Rotate Secret theo giai đoạn, câu của `■■■`, câu trả lời code theo chương, câu gợi ý Block Rain, hội thoại ending |
+| `src/server/ArgPatterns.luau` | Mới | Ô của The Promise và The Forgotten, bức tranh cuối (ô → màu), `isPromiseComplete(board)` |
+| `src/server/ArgConfig.luau` | Mới | Badge id từng egg, các ngưỡng và điều kiện (mục [Điều kiện kích hoạt](#điều-kiện-kích-hoạt)) |
+| `src/server/PlayerData.luau` | Sửa | Trường `arg`, `PlayerData.argDiscover` |
+| `src/server/Services/ArgService.luau` | Mới | `discover(player, eggId)`; remote `ArgReport`; gửi `ArgState`; trao badge qua `RewardService.awardBadge`; analytics; các hook bên dưới |
+| `src/server/Services/GameService.luau` | Sửa | Đếm lần xoay một khối chưa đặt → Rotate Secret. Tung xác suất khối lạ (Wrong Piece) khi chia bộ và pattern thoáng qua (Board Remembers) khi reset, gửi kèm cho client. Nhớ lúc của nước đi cuối để kiểm Forgotten Move. Mode `"memory"` cho ván Pacifist ở Lobby: không revive, không điểm, không EXP; game over mà chưa xóa hàng nào → Pacifist |
+| `src/server/Services/SettingsService.luau` | Sửa | Music về 0 → Silence Secret |
+| `src/server/Services/RedeemService.luau` | Sửa | Trước khi tra catalog: nếu là code ARG thì trả câu của Echo theo chương (`RedeemResult` với `egg`), không phát thưởng, không ghi `redeemed` |
+| `src/server/Services/PvpService.luau` | Sửa (hẹp) | Bot `■■■`: đi theo kịch bản The Forgotten, không gửi garbage, chia cho người chơi `I4_H`, kết thúc riêng "You remembered." (xem M45) |
+| `src/server/Services/CoopService.luau`, `src/server/CoopRuns.luau` | Sửa | Đếm 30 giây không ai đi, gửi kịch bản bóng mờ cho hai client, tạm dừng đồng hồ AFK, ghi The Third Player cho cả hai người |
+| `src/shared/Cosmetics.luau` | Sửa | `source = "secret"` (không mua được, chỉ server cấp; Wardrobe chỉ hiện khi đã sở hữu); skin `memory`; slot mới `Wallpaper` với `sky` (mặc định) và `promise`. Tên item cố ý không gợi gì về cốt truyện |
+| `src/shared/Net.luau` | Sửa | `ArgReport(eggId)`, `ArgClock(offsetMinutes)` (client → server); `ArgState(state)`, `ArgEvent(name, data)` (server → client) |
+| `src/client/Controllers/ArgController.luau` | Mới | Nhận `ArgState` và `ArgEvent` (kèm chữ và ô cần vẽ); chạy phần hiển thị của các egg ở client: đồng hồ đứng yên (Forgotten Move), vẽ pattern thoáng qua và khối lạ khi server báo, trạng thái im lặng và cửa vào Lobby trên menu, thay đổi menu sau ending |
+| `src/client/Views/EchoLine.luau` | Mới | Một dòng chữ của Echo trên board hoặc màn hình (mờ dần vào, đứng, mờ dần ra), làm tối nhẹ nền. Dùng chung cho mọi egg |
+| `src/client/Views/LiminalView.luau` | Mới | Bản sao phai màu của menu, tiếng gió, các mẩu giấy theo chương, mẩu giấy mới sáng lên; nút bắt đầu ván Pacifist ở Chapter 05 |
+| `src/client/Views/BlockRainView.luau`, `src/client/Controllers/BlockRainController.luau` | Mới | Ván cuối: mưa khối, làm chậm thời gian, con trỏ ảo, kiểm ngôi nhà xong, vẽ bức tranh. Ngôi nhà, bức tranh, câu gợi ý và hội thoại đều nhận từ server |
+| `src/client/Views/MenuView.luau` | Sửa | Mascot nhìn nghiêng, đứng yên các khối bay trừ một khối có thể bấm, hình nền `promise`, ngôi nhà nhỏ và cặp khối hồng–xanh sau ending |
+| `src/client/Views/TrayView.luau`, `BoardView.luau` | Sửa | Chỗ vẽ đè cho khối lạ, khối mờ và pattern thoáng qua |
+| `src/client/Views/Theme.luau` | Sửa | Chỉ những asset không spoil (tiếng gió, tiếng gõ, mẩu giấy trống, con trỏ), màu phai của Lobby. Asset có tính spoil và màu bức tranh do server gửi (mục [Bảo mật](#bảo-mật), điểm 1) |
+| `src/server/Services/DebugService.luau`, `DebugController.luau` | Sửa | Lệnh `arg state`, `arg chapter <n>`, `arg find <egg>`, `arg reset`, `arg ending` để thử trong Studio |
+
+### Easter egg → nơi phát hiện
+
+| Egg | Chương | Phát hiện | Ghi chú |
+|---|---|---|---|
+| Rotate Secret | 1 (chìa khóa) | Server (`GameService`) | Câu thoại theo `rotateStage` |
+| Silence Secret | 1 | Server (`SettingsService`) | Hiệu ứng ở client |
+| The Forgotten Move | 1 | Client báo, server kiểm | Chỉ solo |
+| Liminal Lobby (lần đầu vào) | sau 1 | Client báo, server kiểm | Cửa vào chỉ có khi `chapter ≥ 2` |
+| The Missing Player | 2 (chìa khóa) | Server (`PvpService`) | |
+| Giftcode (code đầu tiên) | 2 | Server (`RedeemService`) | |
+| The Wrong Piece | 2 | Server quyết định, client vẽ | Chỉ solo |
+| The Third Player | 2 | Server (`CoopService`) | Một người đủ điều kiện là đủ |
+| Bức vẽ ngôi nhà | 3 (chìa khóa) | Client báo, server kiểm | Mẩu giấy #11 trong Lobby |
+| The Board Remembers | 3 | Server quyết định, client vẽ | |
+| Code `RIVER` | 4 (chìa khóa) | Server (`RedeemService`) | |
+| Pacifist | 5 (chìa khóa) | Server (`GameService`, mode `"memory"`) | |
+| Ending | 5 | Client báo, server kiểm | Server chỉ nhận khi đã có Pacifist |
+
+Bốn trong năm chìa khóa do server phát hiện (Rotate Secret, The Missing Player, `RIVER`, Pacifist). Vì vậy dù client báo gian, không ai đi tắt qua thứ tự chương được.
+
+### Egg do client báo
+
+Exploiter chạy được Luau tùy ý trên máy họ, nên họ gọi được `ArgReport("...")` bất cứ lúc nào mà không cần làm gì trong game. Họ không đổi được profile, chương hay egg của người khác: mọi thứ vẫn đi qua `ArgService.discover`. Để giảm thiệt hại, server tự quyết những egg có yếu tố ngẫu nhiên và kiểm tra các báo cáo còn lại:
+
+| Egg | Cheat nếu server tin hết | Server làm gì |
+|---|---|---|
+| The Wrong Piece | Báo "đã thấy khối lạ" mà không cần chờ | **Server tung xác suất** khi chia bộ khối và gửi kèm "khối lạ ở ô X" cho client. Server chỉ ghi egg khi chính nó đã gửi khối lạ |
+| The Board Remembers | Như trên | **Server tung xác suất** khi reset board và gửi sự kiện cho client vẽ |
+| The Forgotten Move | Báo ngay, không cần đứng yên | Server biết lúc của nước đi cuối trong ván solo; chỉ nhận khi đã qua đủ số giây đứng yên |
+| Liminal Lobby (lần đầu vào) | Vào Lobby không qua cửa | Chỉ nhận khi `chapter ≥ 2` và profile đang có Music = 0 |
+| Bức vẽ ngôi nhà (chìa khóa Ch3) | Lấy chìa khóa Ch3 mà không đọc ghi chú | Chỉ nhận khi ở Chapter 03 và đã vào Lobby trong phiên chơi này |
+| Ending | Bỏ qua Block Rain | Chỉ nhận khi đã có Pacifist, và ít nhất N giây sau Pacifist (thời gian tối thiểu để xếp xong) |
+
+Sau những kiểm tra này, cheat chỉ còn là làm nhanh hơn hai việc: đọc ghi chú #11 và chơi Block Rain. Cả hai vẫn cần các chương trước được làm thật. Thiệt hại nằm gọn trong badge và skin của chính người cheat, không ảnh hưởng ai khác.
+
+Thoại, ghi chú và kịch bản không nằm trong code client (quyết định 13), nên decompile không đọc trước được câu chuyện.
+
+### Bảo mật
+
+Rà theo checklist của skill `roblox-security` (2026-12-11). Ngoài chuyện client báo gian egg (mục trên) và lộ nội dung (quyết định 13), còn 8 điểm phải làm:
+
+| # | Lỗ hổng nếu không chặn | Cách chặn | Mốc |
+|---|---|---|---|
+| 1 | Asset id của chương sau nằm sẵn trong `Theme` ở client (ví dụ ảnh bức vẽ ngôi nhà): đào code là lấy được id rồi mở ảnh xem trước | Id của asset có tính spoil nằm trong `ArgContent` và được server gửi kèm nội dung, không đặt trong `Theme`. Upload dưới Group hoặc tài khoản có inventory ẩn | M41, M43, M46 |
+| 2 | Spam `ArgReport` làm server ghi profile và gọi API badge liên tục (API badge có giới hạn) | Giới hạn tần suất `ArgReport` theo người chơi. Egg không tồn tại, chưa tới chương hay đã tìm thì bỏ qua **trước** mọi lệnh gọi API. `AwardBadgeAsync` chỉ gọi một lần cho mỗi egg của mỗi người. Dọn trạng thái theo người chơi khi họ rời server | M41 |
+| 3 | Tham số lạ trong `ArgReport` (chuỗi dài, sai UTF-8, bảng, NaN) bị dùng làm key và lưu vào profile | Kiểm `typeof` là chuỗi và giới hạn độ dài; chỉ dùng để tra bảng egg của server; thứ được lưu là id của server, không bao giờ là chuỗi client gửi | M41 |
+| 4 | Client gửi "bây giờ là 3h sáng" bất cứ lúc nào để mở egg theo khung giờ | Client chỉ gửi **múi giờ** (phút lệch so với UTC) qua `ArgClock(offsetMinutes)`: số nguyên hữu hạn, kẹp trong −720..+840, làm tròn 15 phút, giới hạn tần suất. Server tự tính giờ địa phương từ `os.time()`. Cheater chỉ còn chọn được múi giờ, việc người thường cũng làm được bằng cách đổi giờ máy | M41 |
+| 5 | Dò code ARG của chương sau, vì code chưa mở trả lời khác code không tồn tại | Mọi code ARG chưa mở (không chỉ `RIVER`) trả về đúng `{ status = "invalid" }` như code không tồn tại và tính vào giới hạn nhập sai `misses` của Redeem | M44 |
+| 6 | Tự bắt đầu trận với `■■■` qua remote chấp nhận lời mời | Server giữ lời mời đang chờ (id, người được mời, hạn). Chỉ nhận khi đúng người, đúng id, chưa hết hạn và người đó vẫn ở Chapter 02 trở lên | M45 |
+| 7 | Gửi `StartGame("memory")` ở bất kỳ chương nào | `mode` chỉ nhận các giá trị đã liệt kê. Pacifist chỉ ghi khi đang ở Chapter 05. Ván `"memory"` không bao giờ hiện màn hồi sinh hay mời mua lượt xoay, để không ai trả Robux cho tính năng đã tắt | M46 |
+| 8 | Thoại và ô pattern gửi nhầm cho người khác trong server | `ArgEvent` chỉ dùng `FireClient` cho đúng người. The Third Player chỉ gửi cho hai người trong phòng Co-op. Không có `FireAllClients` nào mang nội dung ARG | M41, M45 |
+
+Không cần chặn:
+- Spam xoay khối (Rotate Secret), kéo Music về 0 (Silence Secret), chờ đủ giây (Forgotten Move). Cheat những thứ này không nhanh hơn chơi thật.
+- Ghép cặp với bạn để cùng nhận The Third Player.
+- Câu của `■■■` và của Echo là chữ do server tạo, không phải chữ người chơi nhập, nên không cần lọc qua `TextService`.
+
+## Luồng chính
+
+### Phát hiện một egg
+
+1. Server thấy egg (hook ở service), hoặc client gửi `ArgReport(eggId)`.
+2. `ArgService.discover` gọi `Arg.discover(state, eggId)`. Egg không tồn tại, chưa tới chương, hay đã tìm thì bỏ qua không trả lời.
+3. Ghi profile, trao badge của egg, gửi `ArgState`. Nếu egg là chìa khóa thì chương tăng; client mở thêm ghi chú trong Lobby và bật các egg của chương mới.
+4. Analytics: `LogProgressionCompleteEvent` khi xong một chương; `LogCustomEvent("ArgEgg")` với id của egg (ít giá trị, không lộ user).
+
+### Chapter 05
+
+1. Lobby có nút bắt đầu ván mới → `StartGame("memory")`.
+2. Server: không revive; điểm, EXP, best, `gamesPlayed` và bảng xếp hạng không đổi. Game over mà chưa xóa hàng nào → `discover("pacifist")`, gửi `ArgEvent("pacifist")`.
+3. `ArgEvent("pacifist")` mang theo: câu "You didn't want to break them?", lời mời, ô của ngôi nhà, bức tranh và các câu gợi ý.
+4. Client: không phát tiếng thua, tối màn, hiện câu, rồi lời mời "■■■ invited you to play one last game." Lời mời chỉ có nút chấp nhận; sau 10 giây tự vào.
+5. Block Rain chạy hoàn toàn ở client (không có điểm, không có thua). Xếp xong → nhạc tắt, board đứng yên → `ArgReport("ending")`.
+6. Server nhận `ending` chỉ khi đã có `pacifist` và đã qua thời gian tối thiểu: chương thành 6, trao badge ending, cấp skin `memory` và hình nền `promise`, rồi gửi `ArgEvent("ending")` kèm hội thoại. Một round-trip nằm gọn trong mấy giây board đứng yên.
+7. Client: "Oh... that's how it looked.", giao diện tươi lại, board hóa thành tranh, phần hội thoại còn lại.
+
+## Các mốc
+
+| Mốc | Nội dung | Kiểm |
+|---|---|---|
+| **M41** Lõi ARG | `Arg.luau`, `ArgContent.luau`, `ArgPatterns.luau`, `ArgConfig.luau` (giá trị tạm), trường `arg` trong profile, `ArgService` (discover, `ArgReport`, `ArgState`, `ArgEvent`, badge, analytics), `EchoLine`, lệnh debug `arg` | Lune: `stateFor` của mỗi chương không chứa ghi chú, egg hay chữ của chương sau; không tìm egg của chương chưa tới; chìa khóa tăng chương, egg bổ trợ thì không; The Third Player được ghi ở chương 1; `ending` bị từ chối khi chưa có Pacifist; câu trả lời code theo chương; ghi chú theo chương; The Promise có 20 ô, không đủ hàng/cột, ghép được từ 5 khối; `isPromiseComplete`; `ArgReport` với tham số sai kiểu, chuỗi dài, id lạ, egg đã tìm thì bỏ qua và không gọi badge; `ArgClock` kẹp và làm tròn múi giờ, loại NaN và ±inf; khung giờ tính đúng qua nửa đêm. Studio: `arg find` đổi chương và `ArgState` tới client |
+| **M42** Chapter 01 | Rotate Secret (server đếm lần xoay; nhạc tắt, tối nhẹ, câu theo `rotateStage`), Silence Secret (Music về 0: tiếng thì thầm, mascot buồn, khối bay đứng yên), The Forgotten Move (đứng yên lâu: khối mờ hiện ở vị trí các khối của The Promise, "Do you remember where I put it?") | Lune: đếm xoay theo từng khối, đặt khối thì đếm lại từ 0, không tính ở PVP và Co-op. Studio: lệnh debug kích hoạt từng egg; xem trên PC và Device Simulator |
+| **M43** Liminal Lobby | Cửa vào (dòng chữ trong Settings, mascot nhìn nghiêng, một khối vẫn trôi và bấm được; chọn được bằng tay cầm), `LiminalView`, 20 ghi chú theo chương, mẩu giấy mới sáng lên, bức vẽ ngôi nhà (chìa khóa Ch3), Lobby tươi màu và ghi chú #34 sau ending | Studio: với `arg chapter 1..6` thấy đúng các ghi chú; cửa vào không có ở chương 1; vào và ra Lobby bằng chuột, cảm ứng, tay cầm |
+| **M44** Giftcode ARG | Nhánh code ARG trong `RedeemService`: 10 code, câu theo chương, `RIVER` (chìa khóa Ch4), code đầu tiên ghi egg `giftcode`, câu khác sau ending | Lune: code ARG nhập lại được nhiều lần, không phát thưởng, không ghi `redeemed`, vẫn theo giới hạn tần suất của Redeem; mọi code ARG chưa mở (kể cả `RIVER` trước Ch4) trả về đúng như code không tồn tại và tính vào `misses` |
+| **M45** Chapter 02–03 | The Missing Player (bot `■■■`), The Third Player (bóng mờ Co-op), The Wrong Piece, The Board Remembers | Lune: kịch bản bot dựng đúng The Forgotten; người chơi đặt `I4_H` đúng nền thì kết thúc, sai thì có câu của `■■■`, bộ sau lại có `I4_H`; trận không đổi rank. Co-op: bóng mờ không đổi board, điểm, `seq`; AFK dừng trong lúc Echo chơi; cả hai người được ghi egg, người thứ ba trong server không nhận sự kiện; chấp nhận lời mời `■■■` sai id, hết hạn hay của người khác bị bỏ qua. Thử hai người: liệt kê ở "Test thủ công" |
+| **M46** Chapter 05 và ending | Mode `"memory"`, Pacifist, lời mời, Block Rain (bộ sinh khối riêng, làm chậm thời gian, con trỏ ảo, câu gợi ý), bức tranh, hội thoại, skin `memory`, hình nền `promise` (đổi được trong Wardrobe), ngôi nhà nhỏ và cặp khối trên menu, egg im lặng sau ending | Lune: ván `"memory"` không đổi best, EXP, `gamesPlayed`, bảng xếp hạng; Pacifist chỉ khi không xóa hàng nào và đang ở Chapter 05; `mode` lạ bị bỏ qua; ván `"memory"` không có hồi sinh; `ending` cấp skin và hình nền một lần. Studio: đi hết Block Rain bằng chuột, cảm ứng (Device Simulator) và tay cầm; `ReducedMotionEnabled` bỏ rung và chớp |
+
+Thứ tự M42 → M46 theo chương, nên mỗi mốc xong là chơi được tới chương đó. M44 có thể làm bất cứ lúc nào sau M41.
+
+Sau M46: bạn tạo 13 badge và asset, điền id vào `ArgConfig` và `Theme`, rồi chơi lại toàn bộ để chỉnh thời gian và âm lượng.
+
+## Kết quả M41
+
+Làm ngày 2026-12-11. Lune: 595 test pass (thêm `tests/Arg.spec.luau`); selene sạch.
+
+- `src/server/Arg.luau`, `ArgConfig.luau`, `ArgContent.luau`, `ArgPatterns.luau`; trường `arg` trong `PlayerData` (Reconcile, không migration).
+- `ArgService`: `discover`, `found` (badge key `arg_<egg>`, analytics `ArgEgg` + `LogProgressionCompleteEvent("Arg", n)`), `ArgReport`, `ArgClock` (trả lời bằng `ArgState`), `event` (`FireClient`), `context` cho `Arg.check`.
+- Client: `ArgController` (giữ `ArgState`, gửi múi giờ, hiện `ArgEvent("line", { text })`), `Views/EchoLine`.
+- Debug: server `ChikaServerDebug("arg", nil, nil, "state" | "chapter <n>" | "find <egg>" | "reset" | "ending")`; client `ChikaDebug("arg", "line", text)` / `("arg", "report", id)`.
+
+Khác plan:
+- Không có `PlayerData.argDiscover`: `Arg.discover` làm trực tiếp trên `data.arg`.
+- Pacifist không tăng chương; `ending` (cần Pacifist trước `ENDING_MIN_SECONDS`) đưa lên chương 6.
+- Báo cáo `forgotten_move` luôn bị từ chối cho tới M42 (`GameService` chưa ghi lúc của nước đi cuối vào `idleSince`).
+- Hai câu "I don't need you to remember me." / "I just don't want her to disappear." đặt làm câu Chapter 05 của `REMEMBER` / `FRIEND` (cần bạn duyệt).
+
+Studio (2026-12-11, Play một người): `ArgClock` → `ArgState` tới client với múi giờ +420; `arg find missing_player` ở chương 1 bị từ chối; `rotate` mở chương 2 và client thấy ghi chú #01–#07, cửa Lobby mở; `ArgReport("lobby")` bị bỏ qua khi Music bật, được nhận khi Music = 0; `house_drawing` bị bỏ qua ở chương 2, ở chương 3 thì mở chương 4 (16 ghi chú); `arg ending` lên chương 6 (20 ghi chú, không còn egg client, `third_player` bị từ chối); `EchoLine` hiện và mờ đi đúng; Output có log "no badge id yet" và các sự kiện analytics, không lỗi.
+
+## Điều kiện kích hoạt
+
+Phiên riêng sẽ chốt điều kiện và điền vào `ArgConfig` (server). Mỗi egg có:
+
+- **Ngưỡng riêng của egg:** số lần xoay, giây đứng yên, xác suất...
+- **Danh sách điều kiện chung**, phải thỏa hết. `Arg.luau` có sẵn các loại sau, nên phiên chốt điều kiện chỉ cần chọn và điền số:
+
+| Loại | Ví dụ | Ghi chú |
+|---|---|---|
+| `chapter` | Ở Chapter 02 trở lên | Mặc định theo chương của egg |
+| `found` | Đã tìm Silence Secret | Egg khác, ngoài chìa khóa của chương |
+| `hours` | 0h–3h | Theo **giờ máy người chơi** (đã chốt): client chỉ gửi múi giờ, server tự tính giờ địa phương (mục [Bảo mật](#bảo-mật), điểm 4) |
+| `dates` | Ngày 14/3 mỗi năm | Ví dụ sinh nhật River. Theo giờ máy người chơi như trên |
+| `weekdays` | Chỉ Chủ nhật | |
+| `waitAfterChapter` | 24 giờ sau khi mở chương | Thời gian thật. Giãn nhịp ARG để không ai làm hết trong một tối |
+| `runs` | Đã chơi 5 ván kể từ khi mở chương | Đếm trên server |
+| `level`, `bestScore` | Level 10 trở lên | |
+| `mode` | Chỉ solo / chỉ Co-op | |
+| `chance` + `pityAfter` | 2 %, chắc chắn ở lần thứ 30 | Đảm bảo người chơi kiên nhẫn sẽ gặp (ARG_LORE 9.3) |
+| `cooldown` | Không xuất hiện lại trong 10 phút | |
+| `perSession` | Tối đa 1 lần mỗi phiên chơi | |
+
+Giá trị tạm trong lúc chờ:
+
+| Egg | Giá trị cần chốt | Tạm |
+|---|---|---|
+| Rotate Secret | Số lần xoay; khi nào chuyển `rotateStage` 2 và 3 | 20; theo chương 3 và 5 |
+| Silence Secret | Điều kiện trước khi kéo Music về 0 | Không có |
+| The Forgotten Move | Số giây đứng yên; số lần hiện khối mờ | 75; 5 |
+| The Missing Player | Lúc nào lời mời từ `■■■` xuất hiện | Lần đầu vào menu khi ở Chapter 02 |
+| The Third Player | Khung giờ; giây đứng yên | Không giới hạn giờ; 30 |
+| The Wrong Piece | Xác suất mỗi bộ khối | 2 %, chắc chắn ở bộ thứ 50 |
+| The Board Remembers | Sau bao nhiêu ván | Mỗi lần reset, xác suất 20 % |
+| Block Rain | Tỉ lệ khối nhiễu; sau bao lâu thì nói câu gợi ý | 20 %; 20 giây |
+
+Tùy chọn: chuyển các giá trị này sang `ConfigService` để chỉnh live mà không phải publish lại (skill `roblox-analytics-liveops`; `Config.luau` đã ghi hướng này). Chỉ đọc nó trên server để điều kiện không lộ cho client. Không làm trong phase này trừ khi bạn muốn.
+
+## Asset
+
+Upload dưới cùng chủ sở hữu với experience (tài khoản hoặc Group) thì mới hiện và phát được (PHASE8). Asset có tính spoil (bức vẽ ngôi nhà, nhạc hộp; icon badge thì đằng nào cũng công khai trên trang game) nên upload dưới Group hoặc tài khoản có inventory ẩn, và id của chúng chỉ nằm trên server (mục [Bảo mật](#bảo-mật), điểm 1).
+
+### Hình
+
+| Asset | Dùng ở | Quy cách | Phong cách |
+|---|---|---|---|
+| Mẩu giấy (2–3 kiểu) | Ghi chú trong Lobby | PNG nền trong, khoảng 512×512 | Giấy note pastel, mép xé, hơi ngả vàng như ảnh cũ; chữ do code viết lên, không vẽ chữ vào ảnh |
+| Bức vẽ ngôi nhà | Ghi chú #11 | PNG 512×512 | Tranh sáp màu trẻ con của The Promise (mái lavender, tường hồng, nền xanh) trên giấy |
+| Mascot nhìn nghiêng | Cửa vào Lobby | Cùng kích thước và nét với `MascotSad` | Mascot buồn, quay mặt sang một bên |
+| Con trỏ ảo | Block Rain | PNG nền trong, khoảng 128×128 | Có thể dùng lại bàn tay gợi ý của tutorial (`Theme.Images.Hand`) nhuộm màu nhạt; không cần ảnh mới |
+| Skin Memory Blocks | Phần thưởng ending | Atlas 9 mặt, mỗi mặt 320 px, như các skin khác | Mình vẽ được bằng `assets/block_skins/blocky.py` như gem, plush, sketch: khối pastel phai màu kiểu ảnh polaroid cũ. Bạn duyệt rồi upload |
+| 13 icon badge | Badge | PNG 512×512; Roblox cắt tròn, nên giữ hình trong vòng tròn giữa | Ẩn ý như tên badge: một khối, một mẩu giấy, `■■■`, ngôi nhà... trên nền pastel phai |
+
+Những thứ **không cần asset**, vì code vẽ bằng khối có sẵn:
+- Hình nền bức tranh.
+- Ngôi nhà nhỏ trên menu và cặp khối hồng–xanh.
+- Khối lạ (màu glitch).
+- Khối mờ và bóng mờ.
+
+### Âm thanh
+
+| Asset | Dùng ở | Quy cách |
+|---|---|---|
+| Tiếng thì thầm | Silence Secret | Vòng lặp 10–20 giây, không nghe rõ chữ, nhỏ |
+| Tiếng gió | Liminal Lobby | Vòng lặp khoảng 30 giây, nhẹ |
+| Tiếng gõ khẽ | Lúc Echo xuất hiện (dòng chữ, khối mờ) | Một tiếng ngắn dưới 1 giây |
+| Nhạc hộp (tùy chọn) | Lúc bức tranh hiện ra trong ending | Phiên bản music box của nhạc menu, 30–60 giây |
+
+Âm thanh quen thuộc "bị biến đổi" ở Silence Secret dùng lại SFX sẵn có với cao độ thấp và chậm, không cần asset mới.
+
+## Rủi ro
+
+- **Client báo gian egg** để lấy badge. Badge và skin chỉ là cosmetic; các chìa khóa do server phát hiện giữ đúng thứ tự chương, và server kiểm các báo cáo còn lại (mục [Egg do client báo](#egg-do-client-báo)).
+- **Sửa code PVP của teammate** (bot `■■■`). Giữ thay đổi hẹp trong một nhánh riêng của bot luyện tập, ghi lại ở "Kết quả M45" như đã làm ở M39.
+- **Board và hiệu ứng của Echo chạy song song** với animation đặt khối và xóa hàng. Bóng mờ và khối lạ phải nằm trên lớp vẽ riêng để không lẫn với `playMoveEffects`.
+- **Lộ ARG qua code client.** Nội dung đã nằm trên server, nhưng code client vẫn cho thấy có Lobby, mưa khối và remote `ArgReport`. Ai đào code sẽ biết có ARG, nhưng không đọc trước được câu chuyện. Tên file và tên item cố ý trung tính.
+- **Nội dung đến trễ một round-trip.** Ghi chú và thoại chỉ tới client khi server gửi. `ArgState` được gửi ngay khi profile nạp xong, trước lúc người chơi kịp mở Lobby. Thoại của một egg đi cùng sự kiện của chính egg đó, nên không phải chờ thêm.
+- **Asset chưa có** làm nhiều egg mất cảm giác (thì thầm, gió). Code chạy được với id rỗng; thứ tự làm asset ở mục "Sau M46".
+
+## Câu hỏi mở
+
+Tất cả đã chốt ngày 2026-12-11:
+
+1. **Egg do client báo:** server tự quyết Wrong Piece và Board Remembers, kiểm tra Forgotten Move, Lobby, bức vẽ và ending. Giữ badge cho mọi egg.
+2. **Đổi hình nền:** slot `Wallpaper` trong Wardrobe.
+3. **Sửa `PvpService`:** mình sửa hẹp, có ghi lại ở "Kết quả M45".
+4. **Asset:** danh sách ở mục [Asset](#asset).
+5. **Khung giờ và ngày:** theo giờ máy người chơi. Các loại điều kiện giữ như bảng; phiên chốt điều kiện có thể thêm loại mới nếu cần.
+
+Ngoài plan này còn phiên chốt điều kiện kích hoạt (mục [Điều kiện kích hoạt](#điều-kiện-kích-hoạt)). M41 không cần chờ phiên đó.

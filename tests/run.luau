@@ -58,6 +58,7 @@ local specs = {
 	require("./PvpTutorial.spec"),
 	require("./Cosmetics.spec"),
 	require("./RedeemCodes.spec"),
+	require("./Arg.spec"),
 }
 
 for _, spec in specs do

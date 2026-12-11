@@ -33,6 +33,8 @@
 --           run, Take over, and the buttons of the card that comes when the partner has gone. Pair with the practice
 --           partner first: ServerStorage.ChikaServerDebug "coopbot")
 --           sounds [clear] (the sound cues asked for lately, oldest first, and the music track; clear empties the list)
+--           arg [line <text> | report <id>] (the ARG state the server sent; line shows an Echo line, report sends ArgReport.
+--           Drive the server side with ServerStorage.ChikaServerDebug "arg")
 -- Screen positions are in GUI space (as AbsolutePosition); `inset` is GuiService:GetGuiInset().
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -40,6 +42,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local ArgController = require("./ArgController")
 local Audio = require("../Util/Audio")
 local Board = require(ReplicatedStorage.Shared.Board)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -350,6 +353,15 @@ local function handle(rng: Random, command: string, ...: any): string
 			SupportController.close()
 		end
 		return `open={SupportController.isOpen()} menuOpen={MenuController.isOpen()}\n{SupportController.describe()}`
+	elseif command == "arg" then
+		local action, value = ...
+		if action == "line" then
+			ArgController.showLine(tostring(value))
+		elseif action == "report" then
+			ArgController.report(tostring(value))
+			task.wait(1) -- the server's answer, if it counts
+		end
+		return ArgController.describe()
 	elseif command == "redeem" then
 		local action, code = ...
 		if action == "open" then

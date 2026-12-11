@@ -1,6 +1,7 @@
 --!strict
 -- What is saved per player and the rules for changing it. Pure Luau so Lune can test it; DataService keeps
 -- the live copy in a ProfileStore profile.
+local Arg = require("./Arg")
 
 export type PlayerData = {
 	version: number,
@@ -35,6 +36,7 @@ export type PlayerData = {
 	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
 	volume: Volume, -- the Settings panel's sliders
 	redeemed: { [string]: number }, -- redeem codes claimed: code -> os.time() of the claim (see Shared.RedeemCodes)
+	arg: Arg.State, -- the ARG's progress (see Arg, PHASE10)
 }
 
 -- How loud each sound channel plays, 0..1 in steps of VOLUME_STEP.
@@ -137,6 +139,15 @@ PlayerData.TEMPLATE = table.freeze({
 	-- Config.AUDIO.MUSIC and SFX (a test checks they match). No migration: old players get the defaults.
 	volume = table.freeze({ music = 0.5, sfx = 0.8 }),
 	redeemed = table.freeze({}), -- no migration: empty is right
+	-- Arg.newState; no migration: old players start the ARG at the beginning like new ones.
+	arg = table.freeze({
+		chapter = 1,
+		found = table.freeze({}),
+		rotateStage = 1,
+		chapterAt = 0,
+		runsInChapter = 0,
+		tries = table.freeze({}),
+	}),
 })
 
 -- Brings saved data up to the current version in place. Run before Reconcile.

@@ -60,6 +60,7 @@ return function(t: TestKit.TestKit)
 				cosmetics = { owned = {}, equipped = {} },
 				volume = { music = 0.5, sfx = 0.8 },
 				redeemed = {},
+				arg = { chapter = 1, found = {}, rotateStage = 1, chapterAt = 0, runsInChapter = 0, tries = {} },
 			})
 			t.expect(table.isfrozen(PlayerData.TEMPLATE)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.pvp)).toBe(true)
@@ -71,6 +72,8 @@ return function(t: TestKit.TestKit)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.purchaseIds)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.reviveTokens)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.redeemed)).toBe(true)
+			t.expect(table.isfrozen(PlayerData.TEMPLATE.arg.found)).toBe(true)
+			t.expect(table.isfrozen(PlayerData.TEMPLATE.arg.tries)).toBe(true)
 		end)
 
 		t.it("keeps the highest Co-op score that counted, and counts Co-op games apart from solo ones", function()

@@ -28,11 +28,16 @@
 -- hints off), to try the popup, the reward and the in-match tips again; it answers with what they were, to put back.
 -- xserver [userId] nil "<args>" drives the shared queue (MatchmakingService.debug): "state", "queue", "fake <userId>",
 -- "cancel", "match <userId> ...", "read".
+-- arg [userId] nil "<args>" drives the ARG (ArgService): "state", "chapter <n>" (move there, finding nothing),
+-- "find <egg>" (as if the server noticed it), "reset" (back to Chapter 01), "ending" (Pacifist long enough ago, then the
+-- ending). Each answers with the state after it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local ArgConfig = require("../ArgConfig")
+local ArgService = require("./ArgService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require("./DataService")
 local GameService = require("./GameService")
@@ -237,6 +242,28 @@ function DebugService.start(_self: any)
 			return `{decision} reviveTokens={if data then tokenSummary(data) else "?"} rotations={if data
 				then data.rotations
 				else "?"}`
+		elseif command == "arg" then
+			local words = string.split(extra or "state", " ")
+			local sub = words[1]
+			if sub == "chapter" then
+				ArgService.debugChapter(player, tonumber(words[2]) or 1)
+			elseif sub == "reset" then
+				ArgService.debugChapter(player, 1, true)
+			elseif sub == "find" then
+				if not ArgService.discover(player, words[2] or "") then
+					return `not found now: {words[2]} | {ArgService.describe(player)}`
+				end
+			elseif sub == "ending" then
+				local data = DataService.get(player)
+				if data then
+					ArgService.debugChapter(player, 5)
+					data.arg.found.pacifist = os.time() - ArgConfig.ENDING_MIN_SECONDS
+					ArgService.discover(player, "ending")
+				end
+			elseif sub ~= "state" then
+				return `unknown arg command "{sub}"`
+			end
+			return ArgService.describe(player)
 		elseif command == "boards" then
 			local data = DataService.get(player)
 			if data then

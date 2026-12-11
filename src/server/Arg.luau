@@ -1,0 +1,326 @@
+--!strict
+-- The ARG's rules (PHASE10): which eggs exist, when one can be found, chapters, trigger conditions, and what a client
+-- is told. Pure Luau so Lune can test it; ArgService applies it to the live profile. Server-only, like everything
+-- about the ARG's story (PHASE10 decision 13).
+local ArgConfig = require("./ArgConfig")
+local ArgContent = require("./ArgContent")
+
+-- Saved in PlayerData.arg.
+export type State = {
+	chapter: number, -- 1..5; ENDED after the ending
+	found: { [string]: number }, -- egg id -> os.time() it was found
+	rotateStage: number, -- which Rotate Secret line is used, 1..3
+	chapterAt: number, -- os.time() the current chapter opened
+	runsInChapter: number, -- runs played since then
+	tries: { [string]: number }, -- egg id -> chances rolled without a hit (chance + pityAfter)
+}
+
+export type Egg = {
+	chapter: number, -- the chapter it belongs to; it can't be found before
+	key: boolean, -- finding it in its chapter opens the next one
+	by: "server" | "client", -- who notices it; client reports go through Arg.report
+	anyChapter: boolean?, -- found whatever the chapter (The Third Player: a partner who qualifies is enough)
+	after: string?, -- another egg that must be found first
+}
+
+-- One condition of ArgConfig.EGGS[id].conditions; all must hold.
+export type Condition = {
+	kind: "chapter"
+		| "found"
+		| "hours"
+		| "dates"
+		| "weekdays"
+		| "waitAfterChapter"
+		| "runs"
+		| "level"
+		| "bestScore"
+		| "mode"
+		| "chance"
+		| "cooldown"
+		| "perSession",
+	min: number?, -- chapter, runs, level, bestScore
+	id: string?, -- found
+	from: number?, -- hours: from this hour (local, 0..23) ...
+	to: number?, -- ... up to, not including, this one; from > to wraps past midnight
+	list: { any }?, -- dates "MM-DD", weekdays 1 (Sunday) .. 7, mode names
+	seconds: number?, -- waitAfterChapter, cooldown
+	p: number?, -- chance: 0..1 per try
+	pityAfter: number?, -- chance: a hit for sure on this try
+	max: number?, -- perSession
+}
+
+-- What a check needs besides the saved state. session is per player and per server visit, kept by ArgService.
+export type Context = {
+	now: number,
+	offsetMinutes: number, -- the player's time zone (ArgClock); 0 until known
+	level: number?,
+	bestScore: number?,
+	mode: string?,
+	random: () -> number,
+	session: { [string]: { count: number, lastAt: number } },
+}
+
+-- What the server knows when a client reports an egg (ArgReport).
+export type Facts = {
+	musicOff: boolean, -- the saved Music volume is 0
+	visitedLobby: boolean, -- entered the Lobby during this server visit
+	idleSince: number?, -- os.time() of the last move of the solo run on screen; nil when there is none
+}
+
+-- What a client is told (ArgState): only what the current chapter needs.
+export type Note = { id: number, title: string?, text: string, image: string?, drawing: boolean? }
+export type ClientState = {
+	chapter: number,
+	lobby: boolean, -- the Lobby's door is open
+	ended: boolean,
+	notes: { Note },
+	eggs: { [string]: { [string]: number } }, -- eggs the client runs now -> their thresholds
+}
+
+local ENDED = 6
+local OFFSET_MIN, OFFSET_MAX, OFFSET_STEP = -720, 840, 15
+local MAX_EGG_ID = 32
+
+local EGGS: { [string]: Egg } = {
+	rotate = { chapter = 1, key = true, by = "server" },
+	silence = { chapter = 1, key = false, by = "server" },
+	forgotten_move = { chapter = 1, key = false, by = "client" },
+	lobby = { chapter = 2, key = false, by = "client" },
+	missing_player = { chapter = 2, key = true, by = "server" },
+	giftcode = { chapter = 2, key = false, by = "server" },
+	wrong_piece = { chapter = 2, key = false, by = "server" },
+	third_player = { chapter = 2, key = false, by = "server", anyChapter = true },
+	house_drawing = { chapter = 3, key = true, by = "client" },
+	board_remembers = { chapter = 3, key = false, by = "server" },
+	river = { chapter = 4, key = true, by = "server" },
+	-- Pacifist is Chapter 05's key in the story; the chapter number moves on with the ending it opens.
+	pacifist = { chapter = 5, key = false, by = "server" },
+	ending = { chapter = 5, key = true, by = "client", after = "pacifist" },
+}
+
+local Arg = {}
+
+Arg.ENDED = ENDED
+Arg.EGGS = table.freeze(EGGS)
+
+function Arg.newState(now: number): State
+	return { chapter = 1, found = {}, rotateStage = 1, chapterAt = now, runsInChapter = 0, tries = {} }
+end
+
+-- Moves to `chapter` (also used by the Studio debug command).
+function Arg.enterChapter(state: State, chapter: number, now: number)
+	local rotate = ArgConfig.EGGS.rotate
+	state.chapter = chapter
+	state.chapterAt = now
+	state.runsInChapter = 0
+	state.rotateStage = if chapter >= rotate.stage3Chapter then 3 elseif chapter >= rotate.stage2Chapter then 2 else 1
+end
+
+-- Whether egg `id` can be found now. Unknown, already found, after the ending, before its chapter, or before the
+-- egg it comes after: no. The ending also waits ENDING_MIN_SECONDS after Pacifist.
+function Arg.canDiscover(state: State, id: string, now: number): boolean
+	local egg = EGGS[id]
+	if not egg or state.found[id] or state.chapter >= ENDED then
+		return false
+	end
+	if state.chapter < egg.chapter and not egg.anyChapter then
+		return false
+	end
+	if egg.after then
+		local at = state.found[egg.after]
+		if not at or now - at < ArgConfig.ENDING_MIN_SECONDS then
+			return false
+		end
+	end
+	return true
+end
+
+-- Records egg `id` as found. Returns whether it was, and the chapter it opened (a key found in its own chapter).
+function Arg.discover(state: State, id: string, now: number): (boolean, number?)
+	if not Arg.canDiscover(state, id, now) then
+		return false, nil
+	end
+	state.found[id] = now
+	local egg = EGGS[id]
+	if egg.key and egg.chapter == state.chapter then
+		Arg.enterChapter(state, state.chapter + 1, now)
+		return true, state.chapter
+	end
+	return true, nil
+end
+
+-- A run ended (counts toward "runs" conditions).
+function Arg.countRun(state: State)
+	state.runsInChapter += 1
+end
+
+-- The time zone a client sends: whole minutes from UTC, clamped to real zones and rounded to 15 minutes. Nil for
+-- anything that isn't a finite number.
+function Arg.cleanOffset(value: unknown): number?
+	if typeof(value) ~= "number" then
+		return nil
+	end
+	local n = value :: number
+	if n ~= n or math.abs(n) == math.huge then
+		return nil
+	end
+	return math.round(math.clamp(n, OFFSET_MIN, OFFSET_MAX) / OFFSET_STEP) * OFFSET_STEP
+end
+
+-- The player's local date and time.
+function Arg.localTime(now: number, offsetMinutes: number): { hour: number, month: number, day: number, wday: number }
+	return os.date("!*t", now + offsetMinutes * 60) :: any
+end
+
+local function inHours(hour: number, from: number, to: number): boolean
+	if from <= to then
+		return hour >= from and hour < to
+	end
+	return hour >= from or hour < to -- wraps past midnight
+end
+
+-- Whether one condition holds, apart from chance (rolled last, so only real chances count toward pity).
+local function holds(state: State, id: string, c: Condition, ctx: Context): boolean
+	local kind = c.kind
+	if kind == "chapter" then
+		return state.chapter >= (c.min :: number)
+	elseif kind == "found" then
+		return state.found[c.id :: string] ~= nil
+	elseif kind == "hours" or kind == "dates" or kind == "weekdays" then
+		local t = Arg.localTime(ctx.now, ctx.offsetMinutes)
+		if kind == "hours" then
+			return inHours(t.hour, c.from :: number, c.to :: number)
+		elseif kind == "dates" then
+			return table.find(c.list :: { any }, string.format("%02d-%02d", t.month, t.day)) ~= nil
+		end
+		return table.find(c.list :: { any }, t.wday) ~= nil
+	elseif kind == "waitAfterChapter" then
+		return ctx.now - state.chapterAt >= (c.seconds :: number)
+	elseif kind == "runs" then
+		return state.runsInChapter >= (c.min :: number)
+	elseif kind == "level" then
+		return (ctx.level or 0) >= (c.min :: number)
+	elseif kind == "bestScore" then
+		return (ctx.bestScore or 0) >= (c.min :: number)
+	elseif kind == "mode" then
+		return table.find(c.list :: { any }, ctx.mode) ~= nil
+	elseif kind == "cooldown" then
+		local seen = ctx.session[id]
+		return not seen or ctx.now - seen.lastAt >= (c.seconds :: number)
+	elseif kind == "perSession" then
+		local seen = ctx.session[id]
+		return not seen or seen.count < (c.max :: number)
+	elseif kind == "chance" then
+		return true
+	end
+	error(`unknown ARG condition kind {kind}`)
+end
+
+-- Whether the phenomenon of egg `id` happens now: its chapter is open (and not ended) and every condition in
+-- ArgConfig.EGGS[id] holds (or every one of `conditions`, for tests). Rolling a chance changes state.tries; a yes is
+-- remembered in ctx.session.
+function Arg.check(state: State, id: string, ctx: Context, conditions: { Condition }?): boolean
+	local egg = EGGS[id]
+	if not egg or state.chapter >= ENDED or (state.chapter < egg.chapter and not egg.anyChapter) then
+		return false
+	end
+	local list: { Condition } = conditions or ((ArgConfig.EGGS :: any)[id] or {}).conditions or {}
+	local chance: Condition? = nil
+	for _, c in list do
+		if c.kind == "chance" then
+			chance = c
+		elseif not holds(state, id, c, ctx) then
+			return false
+		end
+	end
+	if chance then
+		local tries = (state.tries[id] or 0) + 1
+		if tries < (chance.pityAfter or math.huge) and ctx.random() >= (chance.p :: number) then
+			state.tries[id] = tries
+			return false
+		end
+		state.tries[id] = 0
+	end
+	local seen = ctx.session[id]
+	ctx.session[id] = { count = if seen then seen.count + 1 else 1, lastAt = ctx.now }
+	return true
+end
+
+-- A client's ArgReport. `raw` is untrusted: only a client egg's own id counts, and the server's checks for that egg
+-- must pass (PHASE10 "Egg do client báo"). Returns the server's id for a believable report (nil otherwise), whether
+-- it was found just now, and the chapter that opened (as Arg.discover).
+function Arg.report(state: State, raw: unknown, facts: Facts, now: number): (string?, boolean, number?)
+	if typeof(raw) ~= "string" or #(raw :: string) > MAX_EGG_ID then
+		return nil, false
+	end
+	local egg = EGGS[raw :: string]
+	if not egg or egg.by ~= "client" then
+		return nil, false
+	end
+	local id: string = raw :: string
+	local ok = false
+	if id == "forgotten_move" then
+		local idle = facts.idleSince
+		ok = idle ~= nil and now - idle >= ArgConfig.EGGS.forgotten_move.idleSeconds
+	elseif id == "lobby" then
+		ok = state.chapter >= 2 and facts.musicOff
+	elseif id == "house_drawing" then
+		ok = state.chapter == 3 and facts.visitedLobby
+	elseif id == "ending" then
+		ok = true -- Arg.canDiscover waits for Pacifist and the least time after it
+	end
+	if not ok then
+		return nil, false
+	end
+	return id, Arg.discover(state, id, now)
+end
+
+-- What the client is told about the ARG now. Nothing of a later chapter.
+function Arg.stateFor(state: State): ClientState
+	local chapter = state.chapter
+	local notes = {}
+	for _, note in ArgContent.NOTES do
+		if note.chapter <= chapter then
+			table.insert(notes, {
+				id = note.id,
+				title = (note :: any).title,
+				text = note.text,
+				image = (note :: any).image,
+				drawing = (note :: any).drawing,
+			})
+		end
+	end
+	local eggs = {}
+	if chapter < ENDED then
+		local move = ArgConfig.EGGS.forgotten_move
+		eggs.forgotten_move = { idleSeconds = move.idleSeconds, shows = move.shows }
+	end
+	return { chapter = chapter, lobby = chapter >= 2, ended = chapter >= ENDED, notes = notes, eggs = eggs }
+end
+
+-- Whether `code` (cleaned as RedeemCodes.clean does) is an ARG code, open or not.
+function Arg.isCode(code: string): boolean
+	return (ArgContent.CODES :: any)[code] ~= nil
+end
+
+-- The Echo's answer to an ARG code in the player's chapter; nil when the code isn't open yet (or isn't one).
+function Arg.codeAnswer(state: State, code: string): string?
+	local answers: { [number]: string }? = (ArgContent.CODES :: any)[code]
+	if not answers then
+		return nil
+	end
+	local best, answer = 0, nil
+	for chapter, line in answers do
+		if chapter <= state.chapter and chapter > best then
+			best, answer = chapter, line
+		end
+	end
+	return answer
+end
+
+-- The Rotate Secret line for the player's stage.
+function Arg.rotateLine(state: State): string
+	return ArgContent.ROTATE[math.clamp(state.rotateStage, 1, #ArgContent.ROTATE)]
+end
+
+return table.freeze(Arg)
