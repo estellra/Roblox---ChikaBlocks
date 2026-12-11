@@ -317,7 +317,7 @@ Chưa kiểm tra được: tay cầm thật (đường phím dùng chung code v�
 
 ## Cần mockup UI
 
-Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (cập nhật mỗi mốc):
+Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (cập nhật mỗi mốc). Đặc tả đầy đủ cho các màn của Chapter 05 và ending (từ "Lời mời ván cuối" trở xuống, và nút Play của Lobby) nằm ở [MOCKUP_CH05.md](MOCKUP_CH05.md).
 
 | Chỗ | File | Hiện tại | Cần mockup cho |
 |---|---|---|---|
