@@ -49,6 +49,8 @@ export type BoardView = typeof(setmetatable(
 		punch: UIScale,
 		noMoves: Frame,
 		noMovesLabel: TextLabel,
+		echo: CanvasGroup, -- the Echo's faded blocks (PHASE10): pictures only, never cells of the board
+		echoToken: number,
 	},
 	BoardView
 ))
@@ -92,6 +94,13 @@ function BoardView.new(parent: GuiObject): BoardView
 	local aimLayer = layer("PartnerAim", 2) -- drawn before the ghosts: the player's own ghost stays on top
 	local ghostLayer = layer("Ghosts", 2)
 	local effects = layer("Effects", 3)
+	local echo = create("CanvasGroup", {
+		Name = "Echo",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		GroupTransparency = 1,
+		ZIndex = 2,
+	})
 
 	local blocks, scales = table.create(SIZE * SIZE), table.create(SIZE * SIZE)
 	for y = 0, SIZE - 1 do
@@ -185,6 +194,7 @@ function BoardView.new(parent: GuiObject): BoardView
 		grid,
 		aimLayer,
 		ghostLayer,
+		echo,
 		effects,
 		noMoves,
 	})
@@ -210,6 +220,8 @@ function BoardView.new(parent: GuiObject): BoardView
 		punch = punch,
 		noMoves = noMoves,
 		noMovesLabel = noMovesLabel,
+		echo = echo,
+		echoToken = 0,
 	}, BoardView)
 end
 
@@ -408,6 +420,31 @@ function BoardView.accent(self: BoardView, result: GameSession.PlaceResult, colo
 end
 
 -- Darkens the board with "No moves left" (fading in), or removes that.
+-- A faded piece of colour `color` over `cells` ({ x, y } board cells): fades in, stays `seconds`, fades out. Only a
+-- picture: the board's cells don't change. A new one replaces the one showing; clearEcho() takes it away at once.
+function BoardView.flashEcho(self: BoardView, cells: { { x: number, y: number } }, color: number, seconds: number)
+	self:clearEcho()
+	local token = self.echoToken
+	for _, cell in cells do
+		local frame, block = cellWithBlock("Echo", cell.x, cell.y, {})
+		Block.paint(block, color)
+		frame.Parent = self.echo
+	end
+	local fade = TweenInfo.new(0.9, Enum.EasingStyle.Sine)
+	TweenService:Create(self.echo, fade, { GroupTransparency = Theme.Transparency.Echo }):Play()
+	task.delay(0.9 + seconds, function()
+		if self.echoToken == token then
+			TweenService:Create(self.echo, fade, { GroupTransparency = 1 }):Play()
+		end
+	end)
+end
+
+function BoardView.clearEcho(self: BoardView)
+	self.echoToken += 1
+	self.echo.GroupTransparency = 1
+	self.echo:ClearAllChildren()
+end
+
 function BoardView.setNoMoves(self: BoardView, visible: boolean)
 	local frame, label = self.noMoves, self.noMovesLabel
 	if not visible then

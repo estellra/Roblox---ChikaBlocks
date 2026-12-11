@@ -127,6 +127,13 @@ local function pressRanked()
 	end
 end
 
+-- The Silence Secret's look on the menu (see MenuView.setSilent).
+function MenuController.setSilent(on: boolean)
+	if menu then
+		menu:setSilent(on)
+	end
+end
+
 -- True on the menu, on screens opened from it (the leaderboard, the Support, Enter code, wardrobe, Co-op and queue screens) and
 -- while the Co-op or PVP tutorial popup is up.
 function MenuController.isOpen(): boolean

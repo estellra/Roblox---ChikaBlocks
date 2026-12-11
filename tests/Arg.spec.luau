@@ -159,27 +159,42 @@ return function(t: TestKit.TestKit)
 			t.expect((Arg.report(at(3), "house_drawing", { musicOff = false, visitedLobby = true }, NOW)))
 				.toBe("house_drawing")
 			local idle = ArgConfig.EGGS.forgotten_move.idleSeconds
-			t.expect((Arg.report(at(1), "forgotten_move", NO_FACTS, NOW))).toBe(nil)
-			t.expect(
-				(
-					Arg.report(
-						at(1),
-						"forgotten_move",
-						{ musicOff = false, visitedLobby = false, idleSince = NOW - idle + 1 },
-						NOW
-					)
-				)
-			).toBe(nil)
-			t.expect(
-				(
-					Arg.report(
-						at(1),
-						"forgotten_move",
-						{ musicOff = false, visitedLobby = false, idleSince = NOW - idle },
-						NOW
-					)
-				)
-			).toBe("forgotten_move")
+			local function idleFor(seconds: number): Arg.Facts
+				return { musicOff = false, visitedLobby = false, idleSince = NOW - seconds }
+			end
+			local solo = ctx({ mode = "normal" })
+			t.expect((Arg.report(at(1), "forgotten_move", NO_FACTS, NOW, solo))).toBe(nil) -- no solo run
+			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle - 1), NOW, solo))).toBe(nil)
+			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle), NOW))).toBe(nil) -- no context
+			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle), NOW, ctx({ mode = "coop" })))).toBe(nil)
+			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle), NOW, solo))).toBe("forgotten_move")
+		end)
+	end)
+
+	t.describe("Arg.turned", function()
+		t.it("counts the turns of one piece and fires once at the threshold", function()
+			local turns: Arg.Turns = { slot = nil, count = 0 }
+			for i = 1, 4 do
+				t.expect(Arg.turned(turns, 2, 5)).toBe(false)
+				t.expect(turns.count).toBe(i)
+			end
+			t.expect(Arg.turned(turns, 2, 5)).toBe(true)
+			t.expect(Arg.turned(turns, 2, 5)).toBe(false) -- turning on past it
+		end)
+
+		t.it("starts again for another piece, and after a piece is placed", function()
+			local turns: Arg.Turns = { slot = nil, count = 0 }
+			for _ = 1, 4 do
+				Arg.turned(turns, 1, 5)
+			end
+			t.expect(Arg.turned(turns, 3, 5)).toBe(false)
+			t.expect(turns.count).toBe(1)
+			Arg.resetTurns(turns)
+			t.expect(turns.count).toBe(0)
+			for _ = 1, 4 do
+				t.expect(Arg.turned(turns, 3, 5)).toBe(false)
+			end
+			t.expect(Arg.turned(turns, 3, 5)).toBe(true)
 		end)
 	end)
 

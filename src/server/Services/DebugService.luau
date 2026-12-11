@@ -30,7 +30,9 @@
 -- "cancel", "match <userId> ...", "read".
 -- arg [userId] nil "<args>" drives the ARG (ArgService): "state", "chapter <n>" (move there, finding nothing),
 -- "find <egg>" (as if the server noticed it), "reset" (back to Chapter 01), "ending" (Pacifist long enough ago, then the
--- ending). Each answers with the state after it.
+-- ending), "show <egg>" (plays rotate, silence or forgotten_move on the client without finding it), "turn <n>" (turns
+-- slot 1 n times through the Rotate Secret hook; needs a normal solo run), "idle" (as if the solo run's last move was
+-- long ago). Each answers with the state after it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -260,6 +262,16 @@ function DebugService.start(_self: any)
 					data.arg.found.pacifist = os.time() - ArgConfig.ENDING_MIN_SECONDS
 					ArgService.discover(player, "ending")
 				end
+			elseif sub == "show" then
+				if not ArgService.debugShow(player, words[2] or "") then
+					return `nothing to show for "{words[2]}"`
+				end
+			elseif sub == "turn" then
+				for _ = 1, tonumber(words[2]) or 1 do
+					ArgService.turned(player, 1)
+				end
+			elseif sub == "idle" then
+				ArgService.debugIdle(player)
 			elseif sub ~= "state" then
 				return `unknown arg command "{sub}"`
 			end

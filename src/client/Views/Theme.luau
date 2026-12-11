@@ -59,6 +59,7 @@ export type Theme = {
 		PartnerAim: number, -- where the Co-op partner's held piece would land
 		Blocked: number, -- a piece held with keys over cells it can't land on
 		NoMoves: number, -- board dimmer at game over
+		Echo: number, -- the Echo's faded blocks on the board (PHASE10)
 	},
 	Motion: { -- durations in seconds
 		Pickup: number,
@@ -140,6 +141,7 @@ export type Theme = {
 	-- slider. An empty id keeps the cue silent until its asset exists.
 	Sounds: { [string]: SoundAsset },
 	Music: { [string]: SoundAsset },
+	Ambient: { [string]: SoundAsset }, -- looping background sounds under the SFX slider, apart from the music
 	MinTouchTarget: Vector2,
 }
 
@@ -231,6 +233,7 @@ local Theme: Theme = {
 		PartnerAim = 0.6,
 		Blocked = 0.6,
 		NoMoves = 0.45,
+		Echo = 0.6,
 	},
 	Motion = {
 		Pickup = 0.14,
@@ -368,12 +371,17 @@ local Theme: Theme = {
 		garbageHit = { id = "rbxassetid://114654372057475", volume = 0.8 },
 		win = { id = "rbxassetid://109885434835802", volume = 0.9 },
 		lose = { id = "rbxassetid://111074236354716", volume = 0.8 },
+		knock = { id = "", volume = 0.5 }, -- a soft knock as an odd line or faded block appears (PHASE10)
 	},
 	-- Looping lo-fi tracks. A track without an asset falls back to `play`, then to silence.
 	Music = {
 		menu = { id = "rbxassetid://125228306769015", volume = 0.6 },
 		play = { id = "rbxassetid://71485689502747", volume = 0.5 },
 		pvp = { id = "rbxassetid://138290984247672", volume = 0.5 },
+	},
+	-- PHASE10 placeholders: nothing that gives the story away lives here (those ids come from the server).
+	Ambient = {
+		whisper = { id = "", volume = 0.35 }, -- faint, unclear whispering, 10-20 s loop
 	},
 	MinTouchTarget = Vector2.new(44, 44),
 }

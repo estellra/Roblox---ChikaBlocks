@@ -10,6 +10,8 @@ local RunService = game:GetService("RunService")
 
 local Arg = require("../Arg")
 local ArgConfig = require("../ArgConfig")
+local ArgContent = require("../ArgContent")
+local ArgPatterns = require("../ArgPatterns")
 local DataService = require("./DataService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local PlayerData = require("../PlayerData")
@@ -28,7 +30,9 @@ local clocks = RateLimiter.new(ArgConfig.CLOCKS.count, ArgConfig.CLOCKS.seconds,
 type Visit = {
 	offsetMinutes: number,
 	visitedLobby: boolean,
-	idleSince: number?, -- os.time() of the last move of the solo run on screen (set by GameService, M42)
+	mode: string?, -- the solo run being played ("normal" or "tutorial"), nil when there is none (GameService hooks)
+	idleSince: number?, -- os.time() of the run's start or last move while a normal solo run is being played
+	turns: Arg.Turns, -- Rotate Secret's count for the piece being turned
 	session: { [string]: { count: number, lastAt: number } }, -- Arg.Context.session
 }
 local visits: { [Player]: Visit } = {}
@@ -36,7 +40,14 @@ local visits: { [Player]: Visit } = {}
 local function visitOf(player: Player): Visit
 	local visit = visits[player]
 	if not visit then
-		visit = { offsetMinutes = 0, visitedLobby = false, idleSince = nil, session = {} }
+		visit = {
+			offsetMinutes = 0,
+			visitedLobby = false,
+			mode = nil,
+			idleSince = nil,
+			turns = { slot = nil, count = 0 },
+			session = {},
+		}
 		visits[player] = visit
 	end
 	return visit
@@ -110,6 +121,97 @@ function ArgService.context(player: Player, data: PlayerData.PlayerData, mode: s
 	}
 end
 
+-- GameService hooks: what the solo run is doing. Only the solo game calls these, so Co-op and PVP never count.
+
+-- A solo run started (or restarted) in `mode`.
+function ArgService.runStarted(player: Player, mode: string)
+	local visit = visitOf(player)
+	visit.mode = mode
+	visit.idleSince = if mode == "normal" then os.time() else nil
+	Arg.resetTurns(visit.turns)
+end
+
+-- A move of the solo run was accepted.
+function ArgService.moved(player: Player)
+	local visit = visitOf(player)
+	visit.idleSince = if visit.mode == "normal" then os.time() else nil
+	Arg.resetTurns(visit.turns)
+end
+
+-- The solo run is over: game over (`counts`: the first of the run, toward "runs" conditions unless it was the
+-- tutorial), or left for Co-op or PVP (mode nil).
+function ArgService.runEnded(player: Player, counts: boolean, mode: string?)
+	local visit = visitOf(player)
+	local data = DataService.get(player)
+	if data and counts and visit.mode == "normal" then
+		Arg.countRun(data.arg)
+	end
+	visit.idleSince = nil
+	if mode == nil then
+		visit.mode = nil
+	end
+end
+
+-- A piece of a normal solo run was turned (Rotate Secret): at the threshold the music cuts and the Echo speaks, in
+-- every chapter until the ending; the first time it is Chapter 01's key.
+function ArgService.turned(player: Player, slot: number)
+	local visit = visitOf(player)
+	local data = DataService.get(player)
+	if not data or visit.mode ~= "normal" or not Arg.turned(visit.turns, slot, ArgConfig.EGGS.rotate.turns) then
+		return
+	end
+	if Arg.check(data.arg, "rotate", ArgService.context(player, data, visit.mode)) then
+		ArgService.event(player, "rotate", { text = Arg.rotateLine(data.arg) }) -- the line of the stage it happened in
+		ArgService.discover(player, "rotate")
+	end
+end
+
+-- The saved Music level changed (SettingsService). At 0 the silence answers (Silence Secret).
+function ArgService.musicChanged(player: Player, level: number)
+	local data = DataService.get(player)
+	if not data or level ~= 0 then
+		return
+	end
+	if Arg.check(data.arg, "silence", ArgService.context(player, data, visitOf(player).mode)) then
+		ArgService.event(player, "silence")
+		ArgService.discover(player, "silence")
+	end
+end
+
+-- Sends the moment of a client egg the server believed (The Forgotten Move: the faded pieces and the line).
+local function play(player: Player, id: string)
+	if id == "forgotten_move" then
+		ArgService.event(player, id, {
+			text = ArgContent.LINES.forgottenMove,
+			pieces = ArgPatterns.PROMISE,
+			shows = ArgConfig.EGGS.forgotten_move.shows,
+		})
+	end
+end
+
+-- Studio debug: plays an egg's moment without finding it.
+function ArgService.debugShow(player: Player, id: string): boolean
+	local data = DataService.get(player)
+	if not data then
+		return false
+	end
+	if id == "rotate" then
+		ArgService.event(player, "rotate", { text = Arg.rotateLine(data.arg) })
+	elseif id == "silence" then
+		ArgService.event(player, "silence")
+	elseif id == "forgotten_move" then
+		play(player, id)
+	else
+		return false
+	end
+	return true
+end
+
+-- Studio debug: as if the solo run's last move was long ago.
+function ArgService.debugIdle(player: Player)
+	visitOf(player).idleSince = 0
+end
+
 -- Studio debug: the player's ARG and this visit's facts.
 function ArgService.describe(player: Player): string
 	local data = DataService.get(player)
@@ -125,7 +227,9 @@ function ArgService.describe(player: Player): string
 	return `chapter={data.arg.chapter} rotateStage={data.arg.rotateStage} runs={data.arg.runsInChapter} found={table.concat(
 		found,
 		","
-	)} offset={visit.offsetMinutes} lobby={visit.visitedLobby}`
+	)} offset={visit.offsetMinutes} lobby={visit.visitedLobby} mode={visit.mode or "none"} idle={if visit.idleSince
+		then os.time() - visit.idleSince
+		else "none"} turns={visit.turns.slot or "-"}:{visit.turns.count}`
 end
 
 -- Studio debug: moves the player to `chapter` (finding nothing), or back to the start with `reset`.
@@ -157,9 +261,12 @@ local function onReport(player: Player, raw: unknown)
 		visitedLobby = visit.visitedLobby,
 		idleSince = visit.idleSince,
 	}
-	local id, found, opened = Arg.report(data.arg, raw, facts, os.time())
+	local id, found, opened = Arg.report(data.arg, raw, facts, os.time(), ArgService.context(player, data, visit.mode))
 	if id == "lobby" then
 		visit.visitedLobby = true
+	end
+	if id then
+		play(player, id)
 	end
 	if id and found then
 		ArgService.found(player, data, id, opened)

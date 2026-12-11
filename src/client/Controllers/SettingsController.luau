@@ -16,6 +16,7 @@ local SettingsController = {}
 local view: SettingsView.SettingsView? = nil
 local onClosed: (() -> ())? = nil
 local changed: { [Audio.Channel]: boolean } = {} -- channels the player has set during this session
+local commitLevel: ((channel: Audio.Channel, level: number) -> ())? = nil
 
 function SettingsController.close()
 	if view and view:isOpen() then
@@ -37,6 +38,13 @@ function SettingsController.open(closed: () -> ())
 	end
 end
 
+-- For the Studio debug bridge: as if the player had let go of a slider at `level`.
+function SettingsController.debugSet(channel: Audio.Channel, level: number)
+	if commitLevel then
+		commitLevel(channel, level)
+	end
+end
+
 function SettingsController.isOpen(): boolean
 	return view ~= nil and view:isOpen()
 end
@@ -54,6 +62,7 @@ function SettingsController.start(_self: any)
 		changed[channel] = true
 		Net.SetVolume:FireServer(channel, level)
 	end
+	commitLevel = commit
 	view = SettingsView.new(playerGui, SettingsController.close, preview, commit)
 
 	local function apply(profile: GameController.Profile)

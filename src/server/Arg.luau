@@ -67,6 +67,9 @@ export type Facts = {
 	idleSince: number?, -- os.time() of the last move of the solo run on screen; nil when there is none
 }
 
+-- Turns of the piece being turned in a solo run, for Rotate Secret. Kept per player by ArgService.
+export type Turns = { slot: number?, count: number }
+
 -- What a client is told (ArgState): only what the current chapter needs.
 export type Note = { id: number, title: string?, text: string, image: string?, drawing: boolean? }
 export type ClientState = {
@@ -147,6 +150,21 @@ function Arg.discover(state: State, id: string, now: number): (boolean, number?)
 		return true, state.chapter
 	end
 	return true, nil
+end
+
+-- The piece in `slot` was turned. Turning another piece starts the count again. True exactly when this piece reaches
+-- `threshold` turns, so turning on past it doesn't bring the moment back.
+function Arg.turned(turns: Turns, slot: number, threshold: number): boolean
+	if turns.slot ~= slot then
+		turns.slot, turns.count = slot, 0
+	end
+	turns.count += 1
+	return turns.count == threshold
+end
+
+-- A piece was placed (or a new run began): no piece is being turned.
+function Arg.resetTurns(turns: Turns)
+	turns.slot, turns.count = nil, 0
 end
 
 -- A run ended (counts toward "runs" conditions).
@@ -249,7 +267,8 @@ end
 -- A client's ArgReport. `raw` is untrusted: only a client egg's own id counts, and the server's checks for that egg
 -- must pass (PHASE10 "Egg do client báo"). Returns the server's id for a believable report (nil otherwise), whether
 -- it was found just now, and the chapter that opened (as Arg.discover).
-function Arg.report(state: State, raw: unknown, facts: Facts, now: number): (string?, boolean, number?)
+-- `ctx` is needed for eggs with conditions (The Forgotten Move); without it they are refused.
+function Arg.report(state: State, raw: unknown, facts: Facts, now: number, ctx: Context?): (string?, boolean, number?)
 	if typeof(raw) ~= "string" or #(raw :: string) > MAX_EGG_ID then
 		return nil, false
 	end
@@ -261,7 +280,10 @@ function Arg.report(state: State, raw: unknown, facts: Facts, now: number): (str
 	local ok = false
 	if id == "forgotten_move" then
 		local idle = facts.idleSince
-		ok = idle ~= nil and now - idle >= ArgConfig.EGGS.forgotten_move.idleSeconds
+		ok = idle ~= nil
+			and now - idle >= ArgConfig.EGGS.forgotten_move.idleSeconds
+			and ctx ~= nil
+			and Arg.check(state, id, ctx)
 	elseif id == "lobby" then
 		ok = state.chapter >= 2 and facts.musicOff
 	elseif id == "house_drawing" then

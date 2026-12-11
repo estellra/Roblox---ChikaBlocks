@@ -989,6 +989,11 @@ function GameController.getSession(): GameSession.GameSession
 	return current()
 end
 
+-- The board on screen, for drawings over it (the ARG's faded blocks); nil before the game screen exists.
+function GameController.getBoardView(): BoardView.BoardView?
+	return if views then views.board else nil
+end
+
 function GameController.getRunId(): number
 	return activeRunId()
 end

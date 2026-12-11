@@ -195,6 +195,24 @@ Khác plan:
 
 Studio (2026-12-11, Play một người): `ArgClock` → `ArgState` tới client với múi giờ +420; `arg find missing_player` ở chương 1 bị từ chối; `rotate` mở chương 2 và client thấy ghi chú #01–#07, cửa Lobby mở; `ArgReport("lobby")` bị bỏ qua khi Music bật, được nhận khi Music = 0; `house_drawing` bị bỏ qua ở chương 2, ở chương 3 thì mở chương 4 (16 ghi chú); `arg ending` lên chương 6 (20 ghi chú, không còn egg client, `third_player` bị từ chối); `EchoLine` hiện và mờ đi đúng; Output có log "no badge id yet" và các sự kiện analytics, không lỗi.
 
+## Kết quả M42
+
+Làm ngày 2026-12-11. Lune: 597 test pass (thêm `Arg.turned` và các trường hợp `forgotten_move`); selene sạch.
+
+- Rotate Secret: `GameService` gọi `ArgService.turned(player, slot)` mỗi lần xoay được nhận; `Arg.turned` đếm theo khay, đổi khay hoặc đặt khối (`ArgService.moved`) thì đếm lại. Chỉ ván `normal` một người (`runStarted` ghi `mode`; Co-op, PVP, tutorial không đếm). Đủ `turns` thì gửi `ArgEvent("rotate", { text })`: nhạc tắt ngay (`Audio.setHushed`), câu hiện trên lớp tối của `EchoLine`, xong thì nhạc trở lại chậm.
+- Silence Secret: `SettingsService` gọi `ArgService.musicChanged` sau khi lưu `SetVolume`; Music = 0 thì gửi `ArgEvent("silence")`. Client: mascot buồn, khối bay dừng (`MenuView.setSilent`), loop `Theme.Ambient.whisper` dưới kênh SFX. Music > 0 thì trở lại bình thường.
+- The Forgotten Move: client đếm thời gian không có input trong ván `normal` một người (menu đóng, không pause, chưa thua); đủ `idleSeconds` thì `ArgReport("forgotten_move")` một lần cho mỗi lần đứng yên. Server kiểm lại bằng `idleSince` (lúc bắt đầu ván hoặc nước đi cuối) rồi gửi `{ text, pieces = ArgPatterns.PROMISE, shows }`. Client hiện từng khối mờ (`BoardView.flashEcho`, lớp `Echo` riêng, không đổi ô của bàn) ở vị trí của chúng trong The Promise; câu thoại đi cùng khối thứ hai; bất kỳ input nào cũng dừng chuỗi.
+- `GameController.getBoardView()`, `EchoLine.show` trả về thời gian hiện.
+- Debug: server `arg show <egg>` / `turn <n>` / `idle`; client `ChikaDebug("arg", "idle")`, `ChikaDebug("volume", "music" | "sfx", level)` (đi đúng đường thả thanh trượt).
+
+Khác plan:
+- Chưa có tiếng SFX trầm xuống ở Silence và chưa có hình The Promise loé một phần ở Rotate.
+- `Theme.Sounds.knock` và `Theme.Ambient.whisper` để id trống (im lặng, Studio cảnh báo một lần) cho tới khi có asset.
+- Khối mờ hiện theo thứ tự của The Promise, bắt đầu từ một khối ngẫu nhiên (không xáo hẳn).
+- Trạng thái im lặng chỉ ở client: vào lại game với Music vẫn 0 thì menu không im lặng nữa (egg đã tìm được thì không gửi lại).
+
+Studio (2026-12-11, Play một người, PC ngang): `volume music 0` → server ghi `silence`, client mascot buồn, khối bay dừng (ảnh), `ambient=whisper`; `volume music 0.5` → hết im lặng. Xoay khay 2 qua `tryRotate` 20 lần → chương 2, câu "Turning it won't make it fit..." hiện, `hushed=true` (ảnh). `ArgReport("forgotten_move")` 47 giây sau khi bắt đầu ván bị từ chối; sau `arg idle` thì nhận: 5 khối mờ lần lượt (mỗi khối ~4 giây, cách ~2 giây), đúng ô của The Promise, câu thoại cùng khối thứ hai; bấm chuột thì dừng và xoá khối đang hiện. Output không lỗi. Chưa xem Device Simulator (để vào lượt thử sau khi publish).
+
 ## Điều kiện kích hoạt
 
 Phiên riêng sẽ chốt điều kiện và điền vào `ArgConfig` (server). Mỗi egg có:

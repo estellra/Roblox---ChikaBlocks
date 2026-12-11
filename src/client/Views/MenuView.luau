@@ -86,6 +86,7 @@ export type MenuView = typeof(setmetatable(
 		codesStacked: boolean,
 		settingsButton: TextButton,
 		floaters: { Tween },
+		silent: boolean, -- the Silence Secret's look (PHASE10): the mascot sad, the blocks still
 		ready: boolean, -- false until the saved profile has arrived
 		onPlay: () -> (),
 		keyConnection: RBXScriptConnection?,
@@ -432,6 +433,7 @@ function MenuView.new(
 		codesStacked = false,
 		settingsButton = settingsButton,
 		floaters = floaters,
+		silent = false,
 		ready = false,
 		onPlay = onPlay,
 		keyConnection = nil,
@@ -670,13 +672,7 @@ function MenuView.show(self: MenuView)
 	self.backdrop.Enabled = true
 	self.gui.Enabled = true
 	Clay.popIn(self.pop, OPEN_START_SCALE, Theme.Motion.Panel)
-	for _, tween in self.floaters do
-		if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: the blocks stay still
-			tween:Cancel()
-		else
-			tween:Play()
-		end
-	end
+	self:playFloaters()
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		GuiService.SelectedObject = self.playButton
 	end
@@ -687,6 +683,26 @@ function MenuView.show(self: MenuView)
 			end
 		end)
 	end
+end
+
+-- Starts the floating blocks, unless the menu is closed, silent, or the player asked for less motion.
+function MenuView.playFloaters(self: MenuView)
+	for _, tween in self.floaters do
+		if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: the blocks stay still
+			tween:Cancel()
+		elseif self.silent or not self.gui.Enabled then
+			tween:Pause()
+		else
+			tween:Play()
+		end
+	end
+end
+
+-- The Silence Secret's look: the mascot loses its smile and every floating block stops where it is.
+function MenuView.setSilent(self: MenuView, on: boolean)
+	self.silent = on
+	self.mascot.Image = if on then Theme.Images.MascotSad else Theme.Images.MascotHappy
+	self:playFloaters()
 end
 
 function MenuView.hide(self: MenuView)

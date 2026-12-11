@@ -17,6 +17,8 @@ local MAX_CUE_SECONDS = 8 -- a cue is cleaned up by then even if it never loaded
 local FADE = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out) -- a track coming in or going out
 local DUCK_FADE = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local DUCK = 0.5 -- the music's share under a Pause or Game Over panel
+local CUT = TweenInfo.new(0.08) -- the music stopping short (hushed)
+local RETURN = TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In) -- and coming back
 local HISTORY = 100 -- cues remembered for the Studio debug bridge (`sounds`)
 
 local Audio = {}
@@ -40,6 +42,9 @@ local trackName: string? = nil
 local track: Sound? = nil
 local trackAsset: Theme.SoundAsset? = nil
 local ducked = false
+local hushed = false
+local ambientName: string? = nil
+local ambient: Sound? = nil
 
 local function assetOf(list: { [string]: Theme.SoundAsset }, name: string): Theme.SoundAsset?
 	local asset = list[name]
@@ -54,7 +59,7 @@ local function assetOf(list: { [string]: Theme.SoundAsset }, name: string): Them
 end
 
 local function trackLevel(asset: Theme.SoundAsset): number
-	return asset.volume * (if ducked then DUCK else 1)
+	return if hushed then 0 else asset.volume * (if ducked then DUCK else 1)
 end
 
 -- Plays a cue from Theme.Sounds once. `pitch` (1 = as recorded) raises or lowers it, e.g. for bigger combos.
@@ -133,6 +138,47 @@ function Audio.setDucked(on: boolean)
 	if sound and asset then
 		TweenService:Create(sound, DUCK_FADE, { Volume = trackLevel(asset) }):Play()
 	end
+end
+
+-- Cuts the music short without changing the track (the Echo speaking, PHASE10), and lets it come back slowly.
+function Audio.setHushed(on: boolean)
+	if on == hushed then
+		return
+	end
+	hushed = on
+	local sound, asset = track, trackAsset
+	if sound and asset then
+		TweenService:Create(sound, if on then CUT else RETURN, { Volume = trackLevel(asset) }):Play()
+	end
+end
+
+-- Loops Theme.Ambient[name] under the SFX slider, so it is heard with the music at 0; nil stops it.
+function Audio.setAmbient(name: string?)
+	if name == ambientName then
+		return
+	end
+	ambientName = name
+	if ambient then
+		ambient:Destroy()
+		ambient = nil
+	end
+	local asset = if name then assetOf(Theme.Ambient, name) else nil
+	if asset then
+		local sound = Instance.new("Sound")
+		sound.Name = name :: string
+		sound.SoundId = asset.id
+		sound.Volume = asset.volume
+		sound.Looped = true
+		sound.SoundGroup = groups.sfx
+		sound.Parent = SoundService
+		sound:Play()
+		ambient = sound
+	end
+end
+
+-- For the Studio debug bridge: whether the music is hushed, and the ambient loop asked for.
+function Audio.extras(): (boolean, string?)
+	return hushed, ambientName
 end
 
 -- A channel's level, 0..1 (the player's slider).

@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local CoopRuns = require("../CoopRuns")
+local ArgService = require("./ArgService")
 local DataService = require("./DataService")
 local GameRuns = require("../GameRuns")
 local LeaderboardService = require("./LeaderboardService")
@@ -292,6 +293,7 @@ function GameService.start(_self: any)
 				telemetry:tutorialStep(player, tostring(state.runId), state.tutorial.lesson)
 			end
 			runProgress[player] = { expGranted = 0, levelBefore = data.level, expBefore = data.exp, titles = {} }
+			ArgService.runStarted(player, state.mode)
 			Net.GameState:FireClient(player, state, "start")
 		end
 	end)
@@ -313,6 +315,10 @@ function GameService.start(_self: any)
 						creditProgress(player, data, outcome.score)
 					end
 					telemetry:moveAccepted(player, data, outcome.linesCleared)
+				end
+				ArgService.moved(player)
+				if outcome.isOver then
+					ArgService.runEnded(player, outcome.endsRun, outcome.mode)
 				end
 				local summary = if outcome.endsRun then runs:summary(player) else nil
 				if summary then
@@ -363,6 +369,7 @@ function GameService.start(_self: any)
 		local data = DataService.get(player)
 		local outcome = runs:rotate(player, runId, moveIndex, slot, if data then data.rotations else 0)
 		if outcome.kind == "accepted" then
+			ArgService.turned(player, slot :: number) -- accepted, so slot is a valid tray slot
 			if outcome.charged then
 				telemetry:rotationUsed(player, outcome.charged)
 			end
@@ -418,6 +425,7 @@ function GameService.abandonRun(player: Player, how: Telemetry.RunEnd?)
 	end
 	runs:remove(player)
 	runProgress[player] = nil
+	ArgService.runEnded(player, false, nil)
 end
 
 -- Called with the player once they have finished the tutorial (or skipped it), and again on every later completion.

@@ -58,8 +58,8 @@ function EchoLine.new(parent: Instance): EchoLine
 	return setmetatable({ gui = gui, dim = dim, label = label, shown = 0 }, EchoLine)
 end
 
--- Shows `text`; it goes away by itself.
-function EchoLine.show(self: EchoLine, text: string)
+-- Shows `text`; it goes away by itself. Returns how long until it is gone.
+function EchoLine.show(self: EchoLine, text: string): number
 	self.shown += 1
 	local shown = self.shown
 	local info = TweenInfo.new(FADE_SECONDS, Enum.EasingStyle.Sine)
@@ -81,6 +81,7 @@ function EchoLine.show(self: EchoLine, text: string)
 		end)
 		out:Play()
 	end)
+	return 2 * FADE_SECONDS + hold
 end
 
 function EchoLine.isShowing(self: EchoLine): boolean
