@@ -346,6 +346,10 @@ local Theme: Theme = {
 		NoteScrapA = "",
 		NoteScrapB = "",
 		NoteScrapC = "",
+		-- The 3A-2 pointer (docs/mockups/ch05/assets/cursor-3a2-{idle,hold}-128.png, hotspot 35, 28): the Lobby's second
+		-- pointer and Block Rain's. "" until uploaded: the Lobby shows no second pointer.
+		CursorIdle = "",
+		CursorHold = "",
 		-- Enter code screen (assets/redeem/, cut from the mockup by cut_layers.py; RedeemView places them).
 		RedeemTitle = "rbxassetid://117765308589436",
 		RedeemMascot = "rbxassetid://103878828437042",

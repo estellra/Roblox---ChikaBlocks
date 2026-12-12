@@ -156,6 +156,7 @@ return function(t: TestKit.TestKit)
 					t.expect(allowed[note.text]).toBe(true)
 				end
 				t.expect(sent.lobby).toBe(chapter >= 2)
+				t.expect(sent.lobbyText ~= nil).toBe(sent.lobby)
 				t.expect(sent.ended).toBe(chapter == Arg.ENDED)
 				t.expect(sent.eggs.forgotten_move ~= nil).toBe(chapter < Arg.ENDED)
 			end

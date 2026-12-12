@@ -108,7 +108,14 @@ local function playRotate(text: string)
 end
 
 local function lobbyNow(): MenuController.Lobby
-	return { notes = state.notes, seenChapter = state.seenChapter, ended = state.ended, memory = state.memory }
+	return {
+		notes = state.notes,
+		seenChapter = state.seenChapter,
+		ended = state.ended,
+		memory = state.memory,
+		chapter = state.chapter,
+		text = state.lobbyText,
+	}
 end
 
 -- Pacifist: its line, then ■■■'s invitation to Block Rain.

@@ -364,6 +364,31 @@ Studio (12/12/2026, 960×520, qua Rojo, tài khoản test về lại chương 1 
 - Ghi chú: toast góc trái chạm mép trên trái của bảng ở màn solo 960×520 (3,2 giây rồi tắt). Nếu thấy vướng trong Co-op thật thì dời xuống dưới HUD.
 - Thử tay sau khi publish: Third Player thật trong Co-op với người chơi khác (toast + khối mờ 55 %), thẻ mời và Remembered với tay cầm (`Continue  [A]`, viền chọn cửa), màn hẹp dưới 600 px (chữ Echo 18), Reduce Motion (không bụi, không chớp, không glitch).
 
+## Kết quả M48
+
+- **Lobby là chính Main Menu** (`LiminalView` tạo một `MenuView` thứ hai, đổi tên gui thành `LobbyBackdrop`/`Lobby`), nên bố cục, cỡ chữ và chế độ dọc/ngang giống hệt menu thật. Ghi chú nằm ở gui `LobbyNotes` (DisplayOrder 12), hộp thoại ở `LobbyDialog` (14), tờ ghi chú vẫn là `LobbyNote` (13).
+- **Cũ dần theo chương** (Lobby mở từ Chapter 02 nên có 4 giai đoạn 2→5, số theo preview `ch05_revised_preview.html` tab 2):
+  - Trời phủ lớp phai `#c6d8e4 → #dcd9dc → #e8dad9`, đậm dần (trong suốt 0,45 → 0,15). Cụm logo và mascot nghiêng `-0,55°` mỗi chương.
+  - Nút Clay viền liền: màu phai (bảng `WEAR`, màu "cũ" từ Chapter 03), viền và chữ nhạt dần, gờ dưới mỏng còn 3 px rồi 2 px (Chapter 04), mỗi nút nghiêng một chút, vết ố tròn `#c4a676` ở góc từ Chapter 03. `Cosmetic` mờ 26 % từ Chapter 03.
+  - Logo vẽ từng chữ: chữ lệch và xoay theo preview, ô khuyết `#dcd9dc` ở chữ h, k (Chapter 02), o (02), s (03), B (04).
+  - Pill: `Best 1,2██` rồi `Best ----` (Chapter 04); `Lv 8 · ...` rồi `Lv ? · Forgotten`. Bỏ vương miện.
+  - Tagline `Drag blocks. ... Stay cozy.` rồi `Stay... cozy.` (Chapter 04), mờ dần. Mascot trong suốt 6 % mỗi chương (tối đa 32 %).
+- **Nút:** `Wake up` ở chỗ `Support us` (xám xanh `#cedde6`, `[B]  Wake up` với tay cầm) về menu; `?` tròn ở chỗ `Tutorial`. Codes và Settings ẩn. `?`, `Ranked`, `Co-op`, `Leaderboard` mở hộp thoại `#faf3e6` viền `#5b4d5a` với câu trong `ArgContent.LOBBY`; `Cosmetic` không phản hồi. `Play`: Chapter 02–04 màu phai (`Play...` từ Chapter 03), sau ending màu phai nhẹ, bấm không làm gì; Chapter 05 hồng sáng có quầng vàng `#ffd36e` nhấp nháy (`Play  [A]` với tay cầm), bấm vào ván `"memory"` ngay. Enter/Space cũng là Play.
+- **Chuyện nhỏ khi Lobby mở** (không có khi Reduce Motion): mỗi 3,8 giây mascot có 45 % mất 75 ms (từ Chapter 02) và 35 % có khối hồng bên cạnh 2,4 giây kèm `Waiting for ████` hiện 0,26 giây (từ Chapter 03); mỗi 6,5 giây 50 % con trỏ thứ hai trôi rồi tan (từ Chapter 03); khối pastel nhạt rơi (tối đa 3 + 2 × chương), 48 % vỡ thành 3 mảnh giữa chừng rồi biến mất. Sau ending chỉ còn khối rơi.
+- **Sau ending:** không có lớp phai, trời sáng lại, nút chỉ cũ như Chapter 02, Play phai và không phản hồi.
+- **Ghi chú:** đặt trên lưới quanh phòng, không bao giờ đè cụm nút và nút góc, chỉ đè logo/mascot khi hết chỗ; cỡ theo cạnh ngắn của màn (52–76 px), sắp lại khi màn đổi cỡ.
+- **Server:** `ArgContent.LOBBY` (các câu, tagline, danh hiệu, `Waiting for ████`) gửi trong `ArgState.lobbyText` từ Chapter 02. Test: `lobbyText` chỉ có khi `lobby`.
+- **Main Menu:** nút Wardrobe ghi `Cosmetic` (cả khi hàng nút ngắn).
+
+Khác plan:
+- Con trỏ thứ hai cần ảnh `cursor-3a2-idle-128.png`: `Theme.Images.CursorIdle`/`CursorHold` để `""` nên chưa hiện cho tới khi upload (M49 cũng dùng).
+- Không làm lớp patina ố góc màn hình (Roblox không có gradient tròn; lớp phai và vết ố trên nút thay cho nó).
+- Sau ending dùng mức cũ của Chapter 02 (spec chỉ nói lớp phai biến mất và Play mờ).
+
+Studio (12/12/2026, 960×520): Chapter 03, 05 và sau ending hiển thị như trên; hộp thoại Co-op mở và đóng bằng `...`; Play/Cosmetic ở Chapter 03 không phản hồi; Play ở Chapter 05 vào ván; Backspace về menu; khối hồng bật tắt đúng nhịp; không lỗi console. Tài khoản test đã về chương 1.
+- Công cụ click của Studio MCP không kích hoạt được nút sát mép trên (cả `Support us` của menu thật cũng vậy: có `MouseButton1Down`, không có `Activated`), nên `Wake up` bằng chuột chưa thử được. Esc trong Studio mở menu Roblox nên không tới game.
+- Thử tay sau khi publish: bấm `Wake up` và `?` bằng chuột/chạm, màn dọc 390×844 (Device Simulator), tay cầm (`[A]`/`[B]`, chọn ghi chú, viền chọn), Reduce Motion (không khối rơi, không nháy, Play không nhấp nháy).
+
 ## Mockup UI (Đã chốt & Xóa bản nháp cũ)
 
 **Toàn bộ UI ARG (Chapter 01–05 & Ending) đã được chốt 100% và tổng hợp duy nhất tại [MOCKUP_CH05.md](MOCKUP_CH05.md)** (kèm 4 file HTML preview tương tác trong `docs/mockups/ch05/previews/`). Bảng yêu cầu mockup nháp cũ trước đây đã bị xóa để tránh xung đột khi triển khai [M47–M50](#m47m50-thay-giao-diện-tạm-bằng-mockup-đã-duyệt).

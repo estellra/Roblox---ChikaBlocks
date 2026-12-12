@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Audio = require("../Util/Audio")
+local GameController = require("./GameController")
 local LiminalView = require("../Views/LiminalView")
 
 export type Lobby = LiminalView.Lobby
@@ -39,7 +40,8 @@ function LobbyController.open(lobby: Lobby, closed: () -> (), play: (() -> ())?)
 	onClosed, onPlay = closed, play
 	ambientBefore = select(2, Audio.extras())
 	Audio.setAmbient("wind") -- no music here, only the wind
-	view:open(lobby)
+	local profile = GameController.getProfile()
+	view:open(lobby, GameController.getBest(), if profile then profile.level else 1)
 	Net.ArgReport:FireServer("lobby")
 end
 

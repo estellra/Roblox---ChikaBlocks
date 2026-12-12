@@ -284,7 +284,7 @@ function MenuView.new(
 	local leaderboardRoot = secondaryButton("Leaderboard", "Leaderboard", 1)
 	local rankedRoot = secondaryButton("Ranked", "Ranked", 1, "reward")
 	local coopRoot = secondaryButton("Coop", "Co-op", 2)
-	local wardrobeRoot = secondaryButton("Wardrobe", "Wardrobe", 4)
+	local wardrobeRoot = secondaryButton("Wardrobe", "Cosmetic", 4) -- a word, not the shirt icon (MOCKUP_CH05)
 	rankedRoot.Visible = false
 	coopRoot.Visible = false
 	local function row(name: string, order: number, children: { Instance }): Frame
@@ -655,7 +655,7 @@ function MenuView.setModes(self: MenuView, ranked: boolean, coop: boolean)
 end
 
 -- Lays the mode buttons out: Ranked and Co-op on their row and Leaderboard and the wardrobe under them, or on a short
--- screen all of them on one row (Leaderboard then reads "Top" and Wardrobe "Skins" to fit the narrower buttons). Each
+-- screen all of them on one row (Leaderboard then reads "Top" to fit the narrower buttons). Each
 -- takes an equal share of its row.
 function MenuView.arrangeModes(self: MenuView)
 	local short = self.short
@@ -665,7 +665,7 @@ function MenuView.arrangeModes(self: MenuView)
 	wardrobeRoot.Parent = leaderboardRoot.Parent
 	leaderboardRoot.LayoutOrder = 3
 	self.leaderboardButton.Text = if short then "Top" else "Leaderboard"
-	self.wardrobeButton.Text = if short then "Skins" else "Wardrobe"
+	self.wardrobeButton.Text = "Cosmetic"
 	self.rankedRoot.Visible = self.showRanked
 	self.coopRoot.Visible = self.showCoop
 	self.modeRow.Visible = short or self.showRanked or self.showCoop
