@@ -12,8 +12,14 @@ local SPARKLES = 5
 local STRIP_MARGIN = 4 -- pixels kept free at the strip's ends
 local PADDING = 14 -- inside the bubble, left and right of the words
 
+local STAR_COLORS = { "#ffffff", "#e6e0ff", "#cfc5f5", "#ffe9a8" }
+local STAR_GLYPHS = { "★", "☆", "◆" }
+
 local ComboPopup = {}
 ComboPopup.__index = ComboPopup
+
+-- The ComboFx cosmetic worn (Cosmetics): "pop" sparkles, or "paperstars" stars that drift down. Set by CosmeticController.
+ComboPopup.style = "pop"
 
 export type ComboPopup = typeof(setmetatable(
 	{} :: {
@@ -110,8 +116,56 @@ function ComboPopup.show(self: ComboPopup, text: string)
 	end)
 end
 
+-- Paper Stars & Moonlight: stars that fade in over the board and fall slowly as they fade.
+function ComboPopup.stars(self: ComboPopup)
+	local size = self.area.AbsoluteSize
+	for index = 1, SPARKLES + 3 do
+		local x, y = self.random:NextNumber(0.1, 0.9) * size.X, self.random:NextNumber(0, 0.6) * size.Y
+		local star = create("TextLabel", {
+			Name = "PaperStar",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(28, 28),
+			BackgroundTransparency = 1,
+			FontFace = Theme.Fonts.Title,
+			TextSize = math.floor(self.random:NextNumber(16, 28)),
+			TextColor3 = Color3.fromHex(STAR_COLORS[self.random:NextInteger(1, #STAR_COLORS)]),
+			TextStrokeColor3 = Color3.fromHex("#a89ae6"),
+			TextStrokeTransparency = 0.4,
+			TextTransparency = 1,
+			Text = STAR_GLYPHS[self.random:NextInteger(1, #STAR_GLYPHS)],
+			ZIndex = 19,
+			Parent = self.area,
+		})
+		task.delay((index - 1) * 0.07, function()
+			TweenService:Create(star, TweenInfo.new(0.25), { TextTransparency = 0 }):Play()
+			-- Separate tweens: one tweening the same property as another would cut the fade-in off.
+			TweenService:Create(star, TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.In), {
+				Position = UDim2.fromOffset(x + self.random:NextNumber(-14, 14), y + size.Y * 0.3),
+				Rotation = self.random:NextNumber(-60, 60),
+			}):Play()
+			-- Started later rather than with a delay time: a played tween takes its properties at once, even while it waits.
+			task.delay(1, function()
+				local fade = TweenService:Create(
+					star,
+					TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+					{ TextTransparency = 1, TextStrokeTransparency = 1 }
+				)
+				fade.Completed:Once(function()
+					star:Destroy()
+				end)
+				fade:Play()
+			end)
+		end)
+	end
+end
+
 -- Sparkles that pop up at random places on the board, spin and vanish.
 function ComboPopup.sparkle(self: ComboPopup)
+	if ComboPopup.style == "paperstars" then
+		self:stars()
+		return
+	end
 	local size = self.area.AbsoluteSize
 	for index = 1, SPARKLES do
 		local side = math.floor(self.random:NextNumber(18, 32))

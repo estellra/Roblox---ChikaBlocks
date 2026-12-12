@@ -15,8 +15,8 @@
 -- "pacifist" { text, invite, wrong, pause, house, hints, noiseShare, hintSeconds } (Block Rain, after its invitation; a
 -- finished house is reported as "ending"); "ending" { first, lines, picture, music } (the picture and the last words,
 -- with the music box as the picture appears).
--- After the ending the menu keeps the little house, and the picture as wallpaper when it is worn; state.musicBox is
--- the Music Box Sfx set (Audio.setMusicBox).
+-- After the ending, while the Moonlit Keepsake wallpaper is worn, the menu is the Keepsake Menu (state.keepsake, house);
+-- state.musicBox is the Music Box Sfx set (Audio.setMusicBox).
 -- Once the Lobby is open, the menu also goes quiet whenever Music is at 0, with the Lobby's door.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -151,12 +151,15 @@ local function reportEnding()
 	end
 end
 
--- The menu after the ending: the little house always, the picture when the wallpaper is worn.
+-- The menu after the ending: the Keepsake Menu while the Moonlit Keepsake is worn, the Sky menu otherwise.
 local function updateMenu()
 	local profile = GameController.getProfile()
 	local wallpaper = if profile then Cosmetics.equipped(profile.cosmetics.equipped, "Wallpaper") else "sky"
-	local picture = if state and wallpaper == "promise" then state.picture else nil
-	MenuController.setEnding(if state then state.house else nil, picture)
+	local worn = state ~= nil and state.keepsake ~= nil and wallpaper == "moonlit"
+	MenuController.setKeepsake(
+		if worn and state then state.keepsake else nil,
+		if worn and state then state.house else nil
+	)
 end
 
 -- The menu's quiet look: after the Silence Secret, and whenever Music is at 0 once the Lobby is open (with its door).

@@ -154,11 +154,25 @@ function MenuController.openLobby(lobby: Lobby)
 	end)
 end
 
--- After the ending: the little house on the menu, and the picture as its wallpaper when worn (see MenuView.setEnding).
-function MenuController.setEnding(house: { any }?, picture: { string }?)
+-- After the ending, while the Moonlit Keepsake is worn: the Keepsake Menu (see MenuView.setKeepsake).
+function MenuController.setKeepsake(keepsake: MenuView.Keepsake?, house: { any }?)
 	if menu then
-		menu:setEnding(house, picture)
+		menu:setKeepsake(keepsake, house)
 	end
+end
+
+-- For the Studio debug bridge: opens the Keepsake Menu's Polaroid (true), closes it (false) or neither (nil); returns
+-- whether it is open.
+function MenuController.debugPhoto(open: boolean?): boolean
+	if not menu then
+		return false
+	end
+	if open == true then
+		menu:openPhoto()
+	elseif open == false then
+		menu:closePhoto()
+	end
+	return menu:isPhotoOpen()
 end
 
 -- For the Studio debug bridge (see MenuView.pressDoor).

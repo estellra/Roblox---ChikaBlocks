@@ -100,15 +100,29 @@ return function(t: TestKit.TestKit)
 			t.expect({ Arg.pacifist(state, 0, NOW + 120) }).toEqual({ false, false })
 		end)
 
-		t.it("gives the ending's skin and wallpaper once, both secret items of the catalog", function()
-			local owned: { [string]: boolean } = { gem = true }
-			t.expect(Arg.endingRewards(owned)).toEqual({ "memory", "promise" })
-			t.expect(Arg.endingRewards(owned)).toEqual({})
-			t.expect(owned).toEqual({ gem = true, memory = true, promise = true })
-			for _, id in ArgConfig.ENDING_REWARDS do
-				t.expect(Cosmetics.BY_ID[id].source).toBe("secret")
-				t.expect(Cosmetics.canEquip(owned, Cosmetics.BY_ID[id].slot, id)).toBe(true)
-				t.expect(Cosmetics.canEquip({}, Cosmetics.BY_ID[id].slot, id)).toBe(false)
+		t.it("gives and puts on the ending's five secret items once, one per slot", function()
+			local cosmetics = { owned = { gem = true } :: { [string]: boolean }, equipped = { BlockSkin = "gem" } }
+			local ids = { "memory", "moonlit", "sketchbook", "paperstars", "musicbox" }
+			t.expect(Arg.endingRewards(cosmetics)).toEqual(ids)
+			t.expect(cosmetics.equipped).toEqual({
+				BlockSkin = "memory",
+				Wallpaper = "moonlit",
+				BoardTheme = "sketchbook",
+				ComboFx = "paperstars",
+				Sfx = "musicbox",
+			})
+			cosmetics.equipped.BlockSkin = "gem" -- the player's own choice afterwards stays
+			t.expect(Arg.endingRewards(cosmetics)).toEqual({})
+			t.expect(cosmetics.equipped.BlockSkin).toBe("gem")
+			local slots: { [string]: boolean } = {}
+			for _, item in ArgConfig.ENDING_REWARDS do
+				local catalog = Cosmetics.BY_ID[item.id]
+				t.expect(catalog.source).toBe("secret")
+				t.expect(catalog.slot).toBe(item.slot)
+				t.expect(slots[item.slot]).toBe(nil)
+				slots[item.slot] = true
+				t.expect(Cosmetics.canEquip(cosmetics.owned, item.slot, item.id)).toBe(true)
+				t.expect(Cosmetics.canEquip({}, item.slot, item.id)).toBe(false)
 			end
 			-- The ending is found once, so it is granted once.
 			local state = at(5)
@@ -120,10 +134,10 @@ return function(t: TestKit.TestKit)
 		t.it("offers the Lobby's last game in Chapter 05 only, and sends the picture after the ending", function()
 			t.expect(Arg.stateFor(at(4)).memory).toBe(false)
 			t.expect(Arg.stateFor(at(5)).memory).toBe(true)
-			t.expect(Arg.stateFor(at(5)).picture).toBe(nil)
+			t.expect(Arg.stateFor(at(5)).keepsake).toBe(nil)
 			local ended = Arg.stateFor(at(Arg.ENDED))
 			t.expect(ended.memory).toBe(false)
-			t.expect(#(ended.picture :: { string })).toBe(Config.GRID_SIZE * Config.GRID_SIZE)
+			t.expect(ended.keepsake).toBe(ArgConfig.KEEPSAKE_IMAGES)
 			t.expect(ended.house).toBe(ArgPatterns.PROMISE)
 		end)
 

@@ -11,6 +11,8 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local CoopRuns = require("../CoopRuns")
+local Arg = require("../Arg")
+local ArgContent = require("../ArgContent")
 local ArgService = require("./ArgService")
 local DataService = require("./DataService")
 local GameRuns = require("../GameRuns")
@@ -143,7 +145,8 @@ local function profileOf(player: Player, data: PlayerData.PlayerData): Profile
 		exp = data.exp,
 		rotations = data.rotations,
 		donated = data.robuxDonated,
-		title = Progression.title(data.milestonesClaimed),
+		-- After the ARG's ending the title reads ArgContent.TITLE; the leaderboard keeps the milestone title.
+		title = if data.arg.chapter >= Arg.ENDED then ArgContent.TITLE else Progression.title(data.milestonesClaimed),
 		rank = {
 			rating = data.pvp.rating,
 			tier = Seasons.tier(Config.PVP.TIERS, data.pvp.rating),

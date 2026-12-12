@@ -57,11 +57,35 @@ return function(t: TestKit.TestKit)
 			Cosmetics.BY_ID[item.id] = nil
 		end)
 
+		t.it("lets anyone wear each new slot's default, and its secret item only once owned", function()
+			for _, pair in
+				{
+					{ "BoardTheme", "cream", "sketchbook" },
+					{ "ComboFx", "pop", "paperstars" },
+					{ "Sfx", "classicSfx", "musicbox" },
+				}
+			do
+				t.expect(Cosmetics.canEquip({}, pair[1], pair[2])).toBe(true)
+				t.expect(Cosmetics.canEquip({}, pair[1], pair[3])).toBe(false)
+				t.expect(Cosmetics.canEquip({ [pair[3]] = true }, pair[1], pair[3])).toBe(true)
+				t.expect(Cosmetics.canEquip({ [pair[3]] = true }, "BlockSkin", pair[3])).toBe(false)
+			end
+		end)
+
+		t.it("describes every secret item", function()
+			for _, item in Cosmetics.ITEMS do
+				if item.source == "secret" then
+					t.expect(type(item.description)).toBe("string")
+				end
+			end
+		end)
+
 		t.it("falls back to the default when nothing usable is saved", function()
 			t.expect(Cosmetics.equipped({}, "BlockSkin")).toBe("classic")
 			t.expect(Cosmetics.equipped({ BlockSkin = "gem" }, "BlockSkin")).toBe("gem")
 			t.expect(Cosmetics.equipped({ BlockSkin = "removed" }, "BlockSkin")).toBe("classic")
 			t.expect(Cosmetics.equipped({ BlockSkin = "meoKhoi" }, "BlockSkin")).toBe("classic") -- retired
+			t.expect(Cosmetics.equipped({ Wallpaper = "promise" }, "Wallpaper")).toBe("sky") -- retired
 		end)
 	end)
 

@@ -91,9 +91,9 @@ export type ClientState = {
 	eggs: { [string]: { [string]: number } }, -- eggs the client runs now -> their thresholds
 	memory: boolean, -- the Lobby offers the Pacifist game (Chapter 05)
 	lobbyText: typeof(ArgContent.LOBBY)?, -- the Lobby's words, once its door is open
-	picture: { string }?, -- after the ending: the picture (hex colours), for the menu's wallpaper
+	keepsake: typeof(ArgConfig.KEEPSAKE_IMAGES)?, -- after the ending: the Moonlit Keepsake menu's images
 	musicBox: typeof(ArgConfig.MUSIC_BOX_SFX)?, -- after the ending: the Music Box Sfx set
-	house: { ArgPatterns.PiecePlacement }?, -- after the ending: the little house on the menu
+	house: { ArgPatterns.PiecePlacement }?, -- after the ending: the little house on that menu
 }
 
 local ENDED = 6
@@ -376,7 +376,7 @@ function Arg.stateFor(state: State): ClientState
 		eggs = eggs,
 		memory = chapter == EGGS.pacifist.chapter,
 		lobbyText = if chapter >= 2 then ArgContent.LOBBY else nil,
-		picture = if ended then ArgPatterns.PICTURE else nil,
+		keepsake = if ended then ArgConfig.KEEPSAKE_IMAGES else nil,
 		musicBox = if ended then ArgConfig.MUSIC_BOX_SFX else nil,
 		house = if ended then ArgPatterns.PROMISE else nil,
 	}
@@ -458,14 +458,16 @@ function Arg.pacifist(state: State, linesCleared: number, now: number): (boolean
 	return true, found
 end
 
--- The ending's cosmetics (ArgConfig.ENDING_REWARDS) put in `owned` (PlayerData cosmetics.owned). Returns those that
--- were new: nothing the second time.
-function Arg.endingRewards(owned: { [string]: boolean }): { string }
+-- The ending's cosmetics (ArgConfig.ENDING_REWARDS) given to `cosmetics` (PlayerData cosmetics) and worn at once, so
+-- the menu is the Moonlit Keepsake from then on. Returns the ids that were new: nothing the second time, and what the
+-- player changed since stays as they chose.
+function Arg.endingRewards(cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } }): { string }
 	local new = {}
 	for _, item in ArgConfig.ENDING_REWARDS do
-		if not owned[item] then
-			owned[item] = true
-			table.insert(new, item)
+		if not cosmetics.owned[item.id] then
+			cosmetics.owned[item.id] = true
+			cosmetics.equipped[item.slot] = item.id
+			table.insert(new, item.id)
 		end
 	end
 	return new

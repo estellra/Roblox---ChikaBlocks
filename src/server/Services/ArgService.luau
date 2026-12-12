@@ -123,7 +123,9 @@ end
 
 -- The ending (ARG_LORE 7.2 to 7.4): the cosmetics it gives (once: owning is a set), then its words and the picture.
 function ArgService.grantEnding(player: Player, data: PlayerData.PlayerData)
-	Arg.endingRewards(data.cosmetics.owned)
+	if #Arg.endingRewards(data.cosmetics) > 0 then
+		player:SetAttribute("BlockSkin", data.cosmetics.equipped.BlockSkin) -- as CosmeticService does
+	end
 	-- Required here, not at the top: GameService requires this module.
 	local GameService = (require :: any)("./GameService")
 	GameService.sendProfile(player)

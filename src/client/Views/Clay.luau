@@ -13,6 +13,9 @@ local create = require("./Create")
 export type ButtonStyle = "primary" | "secondary" | "reward"
 
 type ButtonColors = { face: Color3, lip: Color3, text: Color3 }
+-- Colors that replace a button's style (Clay.setColors), outline included; weak, so they go with the button.
+export type CustomColors = { face: Color3, lip: Color3, text: Color3, outline: Color3 }
+local custom: { [Frame]: CustomColors } = setmetatable({}, { __mode = "k" }) :: any
 
 local Clay = {}
 
@@ -135,10 +138,11 @@ end
 local function paint(button: Frame)
 	local disabled = button:GetAttribute("Disabled") == true
 	local theme = Theme.Colors
+	local own = custom[button]
 	local colors: ButtonColors = if disabled
 		then { face = theme.ButtonDisabled, lip = theme.ButtonDisabledShadow, text = theme.ButtonDisabledText }
-		else colorsOf((button:GetAttribute("Style") :: ButtonStyle?) or "primary")
-	local outlineColor = if disabled then theme.ButtonDisabledOutline else theme.Outline
+		else own or colorsOf((button:GetAttribute("Style") :: ButtonStyle?) or "primary")
+	local outlineColor = if disabled then theme.ButtonDisabledOutline elseif own then own.outline else theme.Outline
 	local face = Clay.face(button)
 	local lip = button:FindFirstChild("Lip") :: Frame
 	face.BackgroundColor3 = colors.face
@@ -155,6 +159,13 @@ end
 -- Re-colors a button, e.g. a tab that is now selected.
 function Clay.setStyle(button: Frame, style: ButtonStyle)
 	button:SetAttribute("Style", style)
+	paint(button)
+end
+
+-- Colors a button with `colors` instead of its style (the Keepsake Menu's night palette); nil goes back to the style.
+-- The disabled look still wins while it can't be pressed.
+function Clay.setColors(button: Frame, colors: CustomColors?)
+	custom[button] = colors
 	paint(button)
 end
 

@@ -106,7 +106,7 @@ return function(t: TestKit.TestKit)
 			t.expect(old.version).toBe(PlayerData.VERSION)
 			t.expect(PlayerData.TEMPLATE.coopBest).toBe(0)
 			t.expect(PlayerData.TEMPLATE.coopGamesPlayed).toBe(0)
-			t.expect(PlayerData.VERSION).toBe(3)
+			t.expect(PlayerData.VERSION).toBe(4)
 		end)
 
 		t.it("starts the volume at Config.AUDIO's levels", function()
@@ -142,9 +142,9 @@ return function(t: TestKit.TestKit)
 		end)
 
 		t.it("gives profiles from before PVP starting rank data without a migration", function()
-			-- Reconcile copies the whole `pvp` table in; the version stays 3.
+			-- Reconcile copies the whole `pvp` table in; the version stays as it was.
 			local old = PlayerData.migrate({ version = PlayerData.VERSION, bestScore = 120, coopBest = 50 })
-			t.expect(old.version).toBe(3)
+			t.expect(old.version).toBe(PlayerData.VERSION)
 			t.expect(PlayerData.TEMPLATE.pvp.rating).toBe(Config.PVP.RATING.START)
 			t.expect(PlayerData.TEMPLATE.pvp.peak).toBe(Config.PVP.RATING.START)
 		end)
@@ -255,6 +255,19 @@ return function(t: TestKit.TestKit)
 			t.expect(old.reviveTokens).toEqual({ 0, 0, 4 })
 			local none = PlayerData.migrate({ version = 2 })
 			t.expect(none.reviveTokens).toEqual({ 0, 0, 0 })
+		end)
+
+		t.it("moves the old picture wallpaper to Moonlit Keepsake, owned and worn", function()
+			local old = PlayerData.migrate({
+				version = 3,
+				cosmetics = { owned = { promise = true, memory = true }, equipped = { Wallpaper = "promise" } },
+			})
+			t.expect(old.cosmetics.owned).toEqual({ moonlit = true, memory = true })
+			t.expect(old.cosmetics.equipped).toEqual({ Wallpaper = "moonlit" })
+			local plain =
+				PlayerData.migrate({ version = 3, cosmetics = { owned = {}, equipped = { Wallpaper = "sky" } } })
+			t.expect(plain.cosmetics.equipped.Wallpaper).toBe("sky")
+			t.expect(PlayerData.migrate({ version = 3 }).version).toBe(PlayerData.VERSION)
 		end)
 
 		t.it("remembers handled purchases, the latest hundred", function()

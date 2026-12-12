@@ -142,6 +142,8 @@ local content = {
 
 	-- The ending: a line as the picture comes, then the dialogue over it (MOCKUP_CH05 B6). The client puts the player's
 	-- display name in place of [player_name].
+	-- The menu's title after the ending (GameService profile). ★, not the mockup's ✦: no Roblox font draws ✦.
+	TITLE = "★ Remembered",
 	ENDING = {
 		first = "Oh... that's how it looked.",
 		lines = {

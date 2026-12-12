@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Audio = require("../Util/Audio")
 local Block = require("../Views/Block")
 local BlockSkins = require("../Cosmetics/BlockSkins")
+local ComboPopup = require("../Views/ComboPopup")
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local GameController = require("./GameController")
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -53,7 +54,9 @@ function CosmeticController.start(_self: any)
 			BlockSkins.equipped = skin
 			Block.repaint(playerGui) -- the menu's floating blocks, and a board left from the last run
 		end
+		ComboPopup.style = Cosmetics.equipped(profile.cosmetics.equipped, "ComboFx")
 		Audio.wearMusicBox(Cosmetics.equipped(profile.cosmetics.equipped, "Sfx") == "musicbox")
+		-- BoardTheme "sketchbook" waits for its assets (PHASE10 "Asset còn thiếu" 6): default.
 		wardrobe:setWardrobe(profile.cosmetics)
 	end
 	GameController.onProfileChanged(apply)

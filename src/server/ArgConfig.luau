@@ -7,19 +7,19 @@
 local config = {
 	-- Badge per egg id (Arg.EGGS). 0 = not created yet: nothing is awarded, Studio logs it.
 	BADGES = {
-		rotate = 0,
-		silence = 0,
-		forgotten_move = 0,
-		lobby = 0,
-		missing_player = 0,
-		giftcode = 0,
-		wrong_piece = 0,
-		third_player = 0,
-		house_drawing = 0,
-		board_remembers = 0,
-		river = 0,
-		pacifist = 0,
-		ending = 0,
+		rotate = 2271883278613426, -- An Old Habit...
+		silence = 3306146683402730, -- A Silent Voice
+		forgotten_move = 4163879428640962, -- Where Did It Go?
+		lobby = 4433994742551649, -- The Other Side
+		missing_player = 3391620043808971, -- BlankBlankBlank (■■■)
+		giftcode = 1834036839623511, -- Is Anyone There?
+		wrong_piece = 705133653180455, -- Not That One
+		third_player = 3050423964022124, -- Plus One
+		house_drawing = 1630480178114384, -- Pointy Roof
+		board_remembers = 62872688572804, -- Afterimage
+		river = 223196338840604, -- ???
+		pacifist = 4214013303118383, -- Leave Them Be
+		ending = 117259784683230, -- Reminiscence
 	},
 
 	-- Per egg: its own thresholds (sent to the client for eggs the client runs) and the shared conditions, all of
@@ -41,7 +41,18 @@ local config = {
 		block_rain = { noiseShare = 0.2, hintSeconds = 20 },
 	},
 
-	ENDING_REWARDS = { "memory", "promise" }, -- cosmetics granted with the ending (Cosmetics, source "secret")
+	-- Cosmetics granted and worn with the ending (Cosmetics, source "secret"), one per slot (a test checks the slots).
+	ENDING_REWARDS = {
+		{ slot = "BlockSkin", id = "memory" },
+		{ slot = "Wallpaper", id = "moonlit" },
+		{ slot = "BoardTheme", id = "sketchbook" },
+		{ slot = "ComboFx", id = "paperstars" },
+		{ slot = "Sfx", id = "musicbox" },
+	},
+	-- The Moonlit Keepsake menu's images (docs/mockups/ch05/assets: wallpaper-moonlit-keepsake-{pc,mobile}.png and
+	-- picture-keepsake-crayon-1024.png), sent only after the ending: they spoil it. "" until uploaded: the menu draws a
+	-- night sky, and the Polaroid the house in blocks.
+	KEEPSAKE_IMAGES = { pc = "", mobile = "", crayon = "" },
 	-- They spoil the ending too (assets/audio/arg): the music box played as Block Rain's picture appears (sent with
 	-- ArgEvent "ending"), and the Music Box Sfx set, Theme.Sounds cue -> id (sent with ArgState after the ending).
 	ENDING_MUSIC = "rbxassetid://139852580478039",

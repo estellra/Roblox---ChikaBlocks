@@ -7,7 +7,7 @@
 --           dragstats | dragpoint <slot> <x> <y> [touch] | pointer
 --           play [normal|tutorial] (leaves the menu like the Play button) | flow (menu, run mode, hints, keys)
 --           leaderboard [open|close] (opens it from the menu and lists what it shows)
---           wardrobe [open|close|equip <id>] (the wardrobe screen; equip wears a block skin as its button does)
+--           wardrobe [open|close|equip <id>] (the wardrobe screen; equip wears an item as its button does)
 --           playdrag <moves> (plays through the drag intents) | stats (leak checks)
 --           touchdrop <slot> <x> <y> (drops through the touch path, reports where the finger had to be)
 --           dragturn <slot> [times] (holds a piece over the board and turns it) | waitfx (the tray's waiting effect)
@@ -39,6 +39,7 @@
 --           volume <music|sfx> <level> (as if the Settings slider were let go at that level)
 --           lobby [door | read <id> | back] (the Liminal Lobby's notes; door presses the menu's door, read a note, back
 --           leaves the Lobby)
+--           photo [open | close] (the Keepsake Menu's Polaroid: whether it is open, or open or close it)
 --           Drive the server side with ServerStorage.ChikaServerDebug "arg")
 -- Screen positions are in GUI space (as AbsolutePosition); `inset` is GuiService:GetGuiInset().
 local GuiService = game:GetService("GuiService")
@@ -376,6 +377,10 @@ local function handle(rng: Random, command: string, ...: any): string
 			LobbyController.close()
 		end
 		return LobbyController.describe()
+	elseif command == "photo" then
+		local action = ...
+		local open = if action == "open" then true elseif action == "close" then false else nil
+		return `open={MenuController.debugPhoto(open)}`
 	elseif command == "volume" then
 		local channel, level = ...
 		SettingsController.debugSet(channel, tonumber(level) or 0)

@@ -418,6 +418,55 @@ Studio (12/12/2026, 960×520):
 - Thử tay sau khi publish: đi hết ván cuối bằng chuột, chạm (Device Simulator, màn dọc 390×844) và tay cầm (R1/L1, A, D-pad, B, Start); bấm Pause bằng chuột; Reduce Motion (tranh hiện ngay, không glitch, không bụi); `One more game?` bằng chuột.
 - Cần upload: `cursor-3a2-{idle,hold}-128.png` → `Theme.Images.CursorIdle`/`CursorHold`; `picture-ending-tiles-1024.png` → `Theme.Images.EndingPicture`.
 
+## Kết quả M50
+
+- **Catalog** (`Cosmetics`): `Item.description`. 5 slot theo thứ tự tab: Blocks, Wallpaper, Board, Combo FX, SFX. Món mặc định miễn phí mới: `cream` (Cream Classic), `pop` (Classic Pop), `classicSfx` (Classic Pop). Món secret: `memory`, `moonlit`, `sketchbook`, `paperstars`, `musicbox`, mô tả đúng bảng B7. `promise` bị bỏ khỏi catalog.
+- **Server:**
+  - `ArgConfig.ENDING_REWARDS` nay là `{ slot, id }`. `Arg.endingRewards(data.cosmetics)` cấp và mặc luôn những món còn mới, nên lần sau không đổi lựa chọn của người chơi.
+  - `PlayerData` migration 3 (v3 → v4): `promise` được đổi thành `moonlit`, cả lúc sở hữu và lúc đang mặc.
+  - Profile có `title = ArgContent.TITLE` (`★ Remembered`) khi `arg.chapter >= ENDED`. Bảng xếp hạng không đổi.
+  - `ArgState.picture` được thay bằng `keepsake` (`ArgConfig.KEEPSAKE_IMAGES`: pc, mobile, crayon), chỉ gửi sau ending.
+- **Wardrobe** (tiêu đề `Cosmetic`):
+  - 5 tab co giãn, xuống dòng khi màn hẹp. Một tab chỉ hiện khi có từ hai món để chọn, nên trước ending chỉ có Blocks.
+  - Thẻ có dòng mô tả; món miễn phí ghi `Default`. Slot không phải Blocks dùng ô màu kèm ký hiệu.
+  - Thẻ secret có nền trắng sang lavender, viền `#c7bce8` và nhãn `★ A gift from River?`. Bấm Use thì thẻ loé sáng và toast `★ Equipped` bay lên (tắt khi Reduce Motion).
+  - Tay cầm: L1/R1 đổi tab và chọn thẻ đầu, B đóng.
+- **Menu Kỷ Vật** (`MenuView.setKeepsake`, khi đang mặc `moonlit` và đã qua ending):
+  - Bỏ mascot, tagline, mây và khối bay. Logo `#fffbe6`/`#ffbe78`, viền `#0b1e4d`. Pill và nút dùng bảng màu đêm của preview (`Clay.setColors`, màu riêng cho từng nút).
+  - Nền: ảnh Moonlit (PC hoặc mobile theo tỉ lệ màn), hoặc trời đêm gradient có trăng, quầng sáng và sao khi chưa upload ảnh.
+  - 10 đom đóm sáng tắt và trôi nhẹ. Pill ghi `Lv N · ★ Remembered`.
+  - Góc dưới trái có ngôi nhà 20 ô The Promise và cặp khối hồng–xanh trôi. Bấm cặp khối thì chúng nảy lên.
+  - Bấm ngôi nhà (hoặc Y trên tay cầm) mở Polaroid: nghiêng −1,2°, băng dính lavender, tranh sáp màu, hoặc ngôi nhà bằng khối khi chưa có ảnh, chữ `★ The Promise`. Đóng bằng X, bấm ra ngoài, Esc/Backspace/Enter hoặc B.
+  - Menu Sky giữ như cũ, không có ngôi nhà.
+- **Combo FX `paperstars`:** `ComboPopup` thả 8 sao `★ ☆ ◆` pastel, hiện dần rồi rơi chậm và mờ đi, thay cho sparkle.
+- **Chưa có asset** nên vẫn trông và nghe như mặc định: `sketchbook`, `musicbox` (Asset còn thiếu 5, 6), `memory` (vẫn `pending`).
+- **Sửa thêm:** Enter đóng ending của Block Rain cũng lọt xuống menu vừa hiện và bấm Play. Nay menu bỏ qua phím trong 0,3 giây đầu sau khi hiện (`SHOW_KEY_GRACE`). Chưa thử lại trong Studio.
+- **Test:** `canEquip` cho 3 slot mới; mô tả của mọi món secret; `promise` thành `moonlit`; `endingRewards` cấp và mặc 5 món một lần, không ghi đè lựa chọn sau đó. 624 pass. Debug: `photo [open|close]`; `wardrobe equip <id>` mặc được mọi slot.
+
+Khác plan:
+- **`★` thay cho `✦`** ở `★ Remembered`, `★ A gift from River?`, `★ Equipped`, `★ The Promise`. Đã thử 14 font Roblox trong Studio, không font nào vẽ được `✦ ✧ ⋆ ✎` (chỉ ra ô vuông). `★ ☆ ◆ ❖` thì vẽ được.
+- Bố cục Menu Kỷ Vật vẫn như menu thường (logo trái, nút phải); chưa tách hai bên để chừa trăng như preview. Nên làm lại khi đã có ảnh nền thật.
+- Chưa có tiếng gió nhẹ (cần asset `wind`) và tiếng hộp nhạc khi bấm cặp khối (cần bộ Music Box).
+
+Studio (12/12/2026, 960×520):
+- **Đã qua:**
+  - Sau ending, menu có `Lv 8 · ★ Remembered`.
+  - Mặc `moonlit` thì vào Menu Kỷ Vật; khởi động lại Play vẫn vậy.
+  - Y mở Polaroid; B đóng; Enter đóng mà không vào ván.
+  - Wardrobe có 5 tab; R1 sang Wallpaper (chỉ Sky và Moonlit); Enter trên nút đang chọn đổi qua lại Sky và Moonlit, menu đổi theo; hiệu ứng equip có chạy.
+  - Sao Paper Stars hiện rồi tự xoá.
+  - Console không có lỗi của game.
+  - Tài khoản test đã về chương 1.
+- **Chưa thử tự cấp và mặc lúc ending:** tài khoản test đã có `memory` và `promise` từ M49, nên `endingRewards` không có món mới để mặc. Lune đã thử phần này.
+- **Không thử được bằng công cụ:** bấm ngôi nhà và cặp khối bằng chuột (cú bấm thử rơi trúng nút Tutorial); nút A ảo không bấm được nút đang chọn.
+- **Thử tay sau khi publish:**
+  - Một tài khoản mới đi tới ending: 5 món được mặc ngay.
+  - Bấm ngôi nhà và cặp khối bằng chuột và bằng chạm.
+  - Polaroid với tay cầm.
+  - Menu Kỷ Vật ở màn dọc 390×844.
+  - Reduce Motion: không có đom đóm động, không loé khi equip.
+- **Cần upload:** `wallpaper-moonlit-keepsake-{pc,mobile}.png` và `picture-keepsake-crayon-1024.png`, rồi điền id vào `ArgConfig.KEEPSAKE_IMAGES`.
+
 ## Mockup UI (Đã chốt & Xóa bản nháp cũ)
 
 **Toàn bộ UI ARG (Chapter 01–05 & Ending) đã được chốt 100% và tổng hợp duy nhất tại [MOCKUP_CH05.md](MOCKUP_CH05.md)** (kèm 4 file HTML preview tương tác trong `docs/mockups/ch05/previews/`). Bảng yêu cầu mockup nháp cũ trước đây đã bị xóa để tránh xung đột khi triển khai [M47–M50](#m47m50-thay-giao-diện-tạm-bằng-mockup-đã-duyệt).
@@ -475,7 +524,7 @@ Upload dưới cùng chủ sở hữu với experience (tài khoản hoặc Grou
 | Con trỏ ảo `3A-2` | Block Rain (Idle & Hold) | `cursor-3a2-{idle,hold}-128.png` (`128×128`, hotspot `(35, 28)`) | ✅ Đã xuất |
 | Skin Memory Blocks v2 | Phần thưởng Ending | `memory-blocks-v2-atlas.png` (`992×992`, 3×3 `tile=320`, `gap=16`) + `manifest.json` | ✅ Đã xuất |
 | Wallpaper `Moonlit Keepsake` | Menu Kỷ Vật & thẻ Cosmetic | `wallpaper-moonlit-keepsake-{pc,mobile}.png`, `wallpaper-starlit-preview.png` | ✅ Đã xuất |
-| 13 icon badge | Badge | PNG `512×512` (giữ hình trong vòng tròn giữa) | ⏳ Chưa làm |
+| 13 icon badge | Badge | PNG `512×512` (giữ hình trong vòng tròn giữa) | ✅ Đã tạo 13 badge, id trong `ArgConfig.BADGES` |
 
 Những thứ **không cần asset ảnh** (vẽ bằng code):
 - Ngôi nhà pixel 2D và cặp khối hồng–xanh trên Menu Kỷ Vật.

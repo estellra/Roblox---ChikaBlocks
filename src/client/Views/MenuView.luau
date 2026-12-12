@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local Format = require("./Format")
 local Block = require("./Block")
@@ -17,6 +18,15 @@ local PieceView = require("./PieceView")
 local Theme = require("./Theme")
 local create = require("./Create")
 
+-- Close the Keepsake Menu's Polaroid (Enter does too, rather than start a game behind it).
+local PHOTO_CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
+	[Enum.KeyCode.Escape] = true,
+	[Enum.KeyCode.Backspace] = true,
+	[Enum.KeyCode.ButtonB] = true,
+}
+-- Enter that closed the screen before (Block Rain's "One more game?") also reaches the menu shown in its place: keys
+-- this soon after showing don't press Play.
+local SHOW_KEY_GRACE = 0.3
 local PLAY_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Return] = true,
 	[Enum.KeyCode.KeypadEnter] = true,
@@ -93,14 +103,19 @@ export type MenuView = typeof(setmetatable(
 		floaters: { Tween },
 		floaterFrames: { Frame },
 		sky: Frame,
-		ending: { Instance }, -- after the ARG's ending: the picture, the little house and its pair of blocks
+		tagline: TextLabel,
+		ending: { Instance }, -- the Keepsake Menu's night, fireflies, little house and its pair of blocks
 		endingTweens: { Tween },
-		endingResize: RBXScriptConnection?, -- keeps the picture covering the screen
+		endingResize: RBXScriptConnection?, -- picks the wallpaper for the screen's shape
+		house: { any }?, -- the Keepsake Menu's house (The Promise), drawn again in the Polaroid
+		crayon: string, -- the Polaroid's picture ("" until uploaded: the house in blocks)
+		photo: ScreenGui?, -- the Polaroid, built when first opened
 		silent: boolean, -- the Silence Secret's look (PHASE10): the mascot sad, the blocks still
 		doorButton: TextButton, -- over the DOOR block; only there while the door is open
 		doorDrift: Tween?,
 		onDoor: (() -> ())?,
 		ready: boolean, -- false until the saved profile has arrived
+		shownAt: number, -- os.clock() when last shown (see SHOW_KEY_GRACE)
 		onPlay: () -> (),
 		keyConnection: RBXScriptConnection?,
 		connections: { RBXScriptConnection },
@@ -439,6 +454,11 @@ function MenuView.new(
 		logoTop = logoTop,
 		logoBottom = logoBottom,
 		mascot = mascot,
+		tagline = tagline,
+		house = nil,
+		shownAt = 0,
+		crayon = "",
+		photo = nil,
 		actions = actions,
 		bestPill = bestPill,
 		levelPill = levelPill,
@@ -720,6 +740,7 @@ function MenuView.setCoopVisible(self: MenuView, visible: boolean)
 end
 
 function MenuView.show(self: MenuView)
+	self.shownAt = os.clock()
 	self.backdrop.Enabled = true
 	self.gui.Enabled = true
 	Clay.popIn(self.pop, OPEN_START_SCALE, Theme.Motion.Panel)
@@ -729,7 +750,15 @@ function MenuView.show(self: MenuView)
 	end
 	if not self.keyConnection then
 		self.keyConnection = UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-			if not processed and PLAY_KEYS[input.KeyCode] and self.ready then
+			if processed then
+				return
+			elseif self.photo and self.photo.Enabled then
+				if PHOTO_CLOSE_KEYS[input.KeyCode] or PLAY_KEYS[input.KeyCode] then
+					self:closePhoto()
+				end
+			elseif input.KeyCode == Enum.KeyCode.ButtonY and self.house then
+				self:openPhoto()
+			elseif PLAY_KEYS[input.KeyCode] and self.ready and os.clock() - self.shownAt > SHOW_KEY_GRACE then
 				self.onPlay()
 			end
 		end)
@@ -790,7 +819,37 @@ function MenuView.setSilent(self: MenuView, on: boolean, onDoor: (() -> ())?)
 end
 
 local KEEPSAKE_CELL = 12 -- pixels per cell of the little house
+local PHOTO_CELL = 34 -- pixels per cell of the house in the Polaroid, until the crayon picture is uploaded
 local PAIR_FLOAT = TweenInfo.new(3.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+local PAIR_BOUNCE = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true)
+local CORNER = 24 -- the keepsakes' distance from the screen's bottom-left corner
+-- The Keepsake Menu's night palette (MOCKUP_CH05 B8).
+local NIGHT_SKY = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromHex("#0b1e4d")),
+	ColorSequenceKeypoint.new(0.6, Color3.fromHex("#1d3570")),
+	ColorSequenceKeypoint.new(1, Color3.fromHex("#22324a")),
+})
+local NIGHT_OUTLINE = Color3.fromHex("#0b1e4d")
+local NIGHT_LOGO = { Color3.fromHex("#fffbe6"), Color3.fromHex("#ffbe78") }
+local NIGHT_BUTTONS: { [string]: { string } } = { -- button name -> face, lip, text
+	Play = { "#f7ab7e", "#c4774c", "#1c1829" },
+	Ranked = { "#f5e296", "#c2ae5c", "#1c1829" },
+	Codes = { "#f5e296", "#c2ae5c", "#1c1829" },
+	Coop = { "#82bcf7", "#4c86c4", "#0f2242" },
+	Leaderboard = { "#a4d68c", "#6ea356", "#152e16" },
+	Wardrobe = { "#b5c2f7", "#7b8ac7", "#131d40" },
+	Support = { "#163068", "#091a45", "#eef7e6" },
+	HowToPlay = { "#163068", "#091a45", "#fffbe6" },
+}
+local NIGHT_PILLS = { -- pill name -> background, outline, text
+	Best = { "#0f2560", "#e2efcc", "#fffbe8" },
+	Level = { "#14306a", "#f5e296", "#fff2ba" },
+}
+local FIREFLIES = { { 0.12, 0.72 }, { 0.22, 0.82 }, { 0.38, 0.78 }, { 0.62, 0.76 }, { 0.78, 0.84 } }
+local FIREFLIES_HIGH = { { 0.88, 0.68 }, { 0.28, 0.28 }, { 0.7, 0.22 }, { 0.48, 0.66 }, { 0.84, 0.42 } }
+local FIREFLY_COLORS = { "#fff9d6", "#d8f09c", "#a8d5ff" }
+
+export type Keepsake = { pc: string, mobile: string, crayon: string }
 
 local function block(parent: Instance, color: number, x: number, y: number, cell: number): Frame
 	local frame = create("Frame", {
@@ -805,10 +864,92 @@ local function block(parent: Instance, color: number, x: number, y: number, cell
 	return frame
 end
 
--- After the ARG's ending (ARG_LORE 7.4): the picture as the sky (when `picture` is given), and apart from it a little
--- house of blocks with a pink and a blue block floating side by side. Nil and nil take them away. Placeholder
--- placement until the menu's mockup (PHASE10 "Cần mockup UI").
-function MenuView.setEnding(self: MenuView, house: { any }?, picture: { string }?)
+-- Draws the house's pieces into `parent` at `cell` pixels a cell, from its top-left; returns its size in pixels.
+local function drawHouse(parent: Instance, house: { any }, cell: number): Vector2
+	local minX, minY, maxX, maxY = math.huge, math.huge, 0, 0
+	for _, piece in house do
+		for _, at in piece.cells do
+			minX, minY = math.min(minX, at.x), math.min(minY, at.y)
+			maxX, maxY = math.max(maxX, at.x), math.max(maxY, at.y)
+		end
+	end
+	for _, piece in house do
+		local shape = Pieces.BY_ID[piece.id]
+		for _, at in piece.cells do
+			block(parent, if shape then shape.color else 1, at.x - minX, at.y - minY, cell)
+		end
+	end
+	return Vector2.new((maxX - minX + 1) * cell, (maxY - minY + 1) * cell)
+end
+
+local function dot(parent: Instance, x: number, y: number, side: number, color: Color3, transparency: number): Frame
+	return create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(x, y),
+		Size = UDim2.fromOffset(side, side),
+		BackgroundColor3 = color,
+		BackgroundTransparency = transparency,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+		Parent = parent,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+end
+
+-- The logo, pills and buttons in the night palette (`on`), or back in their own colors.
+function MenuView.paintNight(self: MenuView, on: boolean)
+	local colors = Theme.Colors
+	self.logoTop.TextColor3 = if on then NIGHT_LOGO[1] else colors.Text
+	self.logoBottom.TextColor3 = if on then NIGHT_LOGO[2] else colors.Button
+	local topStroke = self.logoTop:FindFirstChildOfClass("UIStroke")
+		or create("UIStroke", { Thickness = 5, LineJoinMode = Enum.LineJoinMode.Round, Parent = self.logoTop })
+	topStroke.Color = NIGHT_OUTLINE
+	topStroke.Enabled = on;
+	(self.logoBottom:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if on then NIGHT_OUTLINE else colors.Outline
+	for name, pill in { Best = self.bestPill, Level = self.levelPill } do
+		local night = NIGHT_PILLS[name]
+		pill.BackgroundColor3 = if on then Color3.fromHex(night[1]) else colors.Panel;
+		(pill:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if on
+			then Color3.fromHex(night[2])
+			else colors.Outline
+		Clay.pillLabel(pill).TextColor3 = if on
+			then Color3.fromHex(night[3])
+			elseif name == "Level" then colors.Title
+			else colors.Text
+	end
+	for _, face in
+		{
+			self.playButton,
+			self.rankedButton,
+			self.coopButton,
+			self.leaderboardButton,
+			self.wardrobeButton,
+			self.helpButton,
+			self.supportButton,
+			self.codesButton,
+		}
+	do
+		local root = face.Parent :: Frame
+		local night = NIGHT_BUTTONS[root.Name]
+		Clay.setColors(
+			root,
+			if on and night
+				then {
+					face = Color3.fromHex(night[1]),
+					lip = Color3.fromHex(night[2]),
+					text = Color3.fromHex(night[3]),
+					outline = NIGHT_OUTLINE,
+				}
+				else nil
+		)
+	end
+	self.rankedNote.TextColor3 = if on then Color3.fromHex("#dfe6ff") else colors.TextMuted
+end
+
+-- The Keepsake Menu (MOCKUP_CH05 B8), worn with the Moonlit Keepsake wallpaper after the ARG's ending: a night sky (its
+-- picture once uploaded, else a gradient with a moon) with fireflies, no mascot or tagline, the night palette, and in
+-- the bottom-left corner the little house of The Promise, which opens a Polaroid, beside a floating pink and blue pair
+-- that bounces when pressed. Nil and nil: the usual Sky menu.
+function MenuView.setKeepsake(self: MenuView, keepsake: Keepsake?, house: { any }?)
 	for _, tween in self.endingTweens do
 		tween:Cancel()
 	end
@@ -819,82 +960,294 @@ function MenuView.setEnding(self: MenuView, house: { any }?, picture: { string }
 		self.endingResize:Disconnect()
 	end
 	self.ending, self.endingTweens, self.endingResize = {}, {}, nil
-	-- The backdrop draws by global ZIndex: the picture (0) shows only through a see-through sky (1).
-	self.sky.BackgroundTransparency = if picture then 1 else 0
-	if picture then
-		local size = math.sqrt(#picture)
-		local wallpaper = create("Frame", {
+	local on = keepsake ~= nil and house ~= nil
+	self.house = if on then house else nil
+	self.crayon = if keepsake then keepsake.crayon else ""
+	if not on then
+		self:closePhoto()
+	end
+	self.mascot.Visible = not on
+	self.tagline.Visible = not on
+	for _, child in self.sky:GetChildren() do
+		if child.Name == "Cloud" then
+			(child :: Frame).Visible = not on
+		end
+	end
+	for _, frame in self.floaterFrames do
+		frame.Visible = not on
+	end
+	self:paintNight(on)
+	-- The backdrop draws by global ZIndex: the night (0) shows only through a see-through sky (1).
+	self.sky.BackgroundTransparency = if on then 1 else 0
+	if not keepsake or not house then
+		return
+	end
+	local still = GuiService.ReducedMotionEnabled
+
+	local night = create("Frame", {
+		Name = "Night",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		ZIndex = 0,
+		Parent = self.sky,
+	}, { create("UIGradient", { Rotation = 90, Color = NIGHT_SKY }) })
+	table.insert(self.ending, night)
+	if keepsake.pc ~= "" or keepsake.mobile ~= "" then
+		local picture = create("ImageLabel", {
 			Name = "Wallpaper",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			ZIndex = 0, -- under the clouds and the floating blocks
-			Parent = self.sky,
+			ScaleType = Enum.ScaleType.Crop,
+			ZIndex = 1,
+			Parent = night,
 		})
-		-- Square, as wide as the screen's longer side: it covers the screen.
-		local function cover()
+		local function fit()
 			local size = self.sky.AbsoluteSize
-			wallpaper.SizeConstraint = if size.X >= size.Y
-				then Enum.SizeConstraint.RelativeXX
-				else Enum.SizeConstraint.RelativeYY
+			local wide = size.X >= size.Y
+			picture.Image = if (wide and keepsake.pc ~= "") or keepsake.mobile == ""
+				then keepsake.pc
+				else keepsake.mobile
 		end
-		cover()
-		self.endingResize = self.sky:GetPropertyChangedSignal("AbsoluteSize"):Connect(cover)
-		for index, hex in picture do
-			if hex ~= "" then
-				create("Frame", {
-					Position = UDim2.fromScale(((index - 1) % size) / size, math.floor((index - 1) / size) / size),
-					Size = UDim2.fromScale(1 / size, 1 / size),
-					BackgroundColor3 = Color3.fromHex(hex),
-					BorderSizePixel = 0,
-					ZIndex = 0,
-					Parent = wallpaper,
-				})
-			end
-		end
-		table.insert(self.ending, wallpaper)
-	end
-	if house then
-		local minX, minY, maxX, maxY = math.huge, math.huge, 0, 0
-		for _, piece in house do
-			for _, cell in piece.cells do
-				minX, minY = math.min(minX, cell.x), math.min(minY, cell.y)
-				maxX, maxY = math.max(maxX, cell.x), math.max(maxY, cell.y)
-			end
-		end
-		local keepsake = create("Frame", {
-			Name = "Keepsake",
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromScale(0.2, 0.97), -- under the mascot's corner, clear of the buttons
-			Size = UDim2.fromOffset((maxX - minX + 1) * KEEPSAKE_CELL, (maxY - minY + 1) * KEEPSAKE_CELL),
-			BackgroundTransparency = 1,
-			Parent = self.sky,
-		})
-		for _, piece in house do
-			local shape = Pieces.BY_ID[piece.id]
-			for _, cell in piece.cells do
-				block(keepsake, if shape then shape.color else 1, cell.x - minX, cell.y - minY, KEEPSAKE_CELL)
-			end
-		end
-		local pair = create("Frame", {
-			Name = "Pair",
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromScale(0.29, 0.95),
-			Size = UDim2.fromOffset(DECOR_CELL * 2, DECOR_CELL),
-			BackgroundTransparency = 1,
-			Parent = self.sky,
-		})
-		block(pair, 5, 0, 0, DECOR_CELL) -- pink
-		block(pair, 2, 1, 0, DECOR_CELL) -- blue
-		table.insert(self.ending, keepsake)
-		table.insert(self.ending, pair)
-		if not GuiService.ReducedMotionEnabled then
-			local float = TweenService:Create(pair, PAIR_FLOAT, { Position = UDim2.new(0.29, 0, 0.95, -18) })
-			table.insert(self.endingTweens, float)
-			float:Play()
+		fit()
+		self.endingResize = self.sky:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	else
+		-- Until the wallpaper is uploaded: a full moon with a soft halo, and a few stars.
+		local moon = create("Frame", {
+			Name = "Moon",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.2),
+			Size = UDim2.fromScale(0.13, 0.13),
+			SizeConstraint = Enum.SizeConstraint.RelativeYY,
+			BackgroundColor3 = Color3.fromHex("#fff6d6"),
+			BorderSizePixel = 0,
+			ZIndex = 1,
+			Parent = night,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		create("Frame", {
+			Name = "Halo",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1.8, 1.8),
+			BackgroundColor3 = Color3.fromHex("#fff6d6"),
+			BackgroundTransparency = 0.88,
+			BorderSizePixel = 0,
+			ZIndex = 0,
+			Parent = moon,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		local random = Random.new(7) -- the same stars every time
+		for _ = 1, 16 do
+			dot(
+				night,
+				random:NextNumber(0.03, 0.97),
+				random:NextNumber(0.03, 0.5),
+				random:NextInteger(2, 3),
+				Color3.new(1, 1, 1),
+				random:NextNumber(0.1, 0.5)
+			)
 		end
 	end
+
+	-- Fireflies, glowing on and off and drifting a little, each on its own rhythm.
+	for index, at in table.move(FIREFLIES_HIGH, 1, #FIREFLIES_HIGH, #FIREFLIES + 1, table.clone(FIREFLIES)) do
+		local color = Color3.fromHex(FIREFLY_COLORS[(index - 1) % #FIREFLY_COLORS + 1])
+		local side = if index % 2 == 1 then 6 else 4
+		local fly = dot(night, at[1], at[2], side, color, 0.1)
+		fly.ZIndex = 2
+		local halo = dot(fly, 0.5, 0.5, side * 3, color, 0.82)
+		halo.ZIndex = 1
+		if not still then
+			local glow = TweenInfo.new(
+				1.8 + (index % 4) * 0.4,
+				Enum.EasingStyle.Sine,
+				Enum.EasingDirection.InOut,
+				-1,
+				true,
+				index * 0.45
+			)
+			local drift = TweenInfo.new(5 + index % 3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+			local x, y = (if index % 2 == 0 then 1 else -1) * (8 + index % 5), -(10 + index % 7)
+			for _, tween in
+				{
+					TweenService:Create(fly, glow, { BackgroundTransparency = 0.85 }),
+					TweenService:Create(fly, drift, { Position = UDim2.new(at[1], x, at[2], y) }),
+				}
+			do
+				table.insert(self.endingTweens, tween)
+				tween:Play()
+			end
+		end
+	end
+
+	local keepsakeButton = create("TextButton", {
+		Name = "Keepsake",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, CORNER, 1, -CORNER),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Selectable = false, -- the gamepad's Y opens it
+		Text = "",
+		ZIndex = 3,
+		Parent = self.sky,
+	})
+	local size = drawHouse(keepsakeButton, house, KEEPSAKE_CELL)
+	keepsakeButton.Size = UDim2.fromOffset(size.X, size.Y)
+	keepsakeButton.Activated:Connect(function()
+		self:openPhoto()
+	end)
+	local pairX = CORNER + size.X + 10
+	local pair = create("TextButton", {
+		Name = "Pair",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, pairX, 1, -CORNER),
+		Size = UDim2.fromOffset(DECOR_CELL * 2, DECOR_CELL),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Selectable = false,
+		Text = "",
+		ZIndex = 3,
+		Parent = self.sky,
+	})
+	local pink, blue = block(pair, 5, 0, 0, DECOR_CELL), block(pair, 2, 1, 0, DECOR_CELL)
+	pair.Activated:Connect(function()
+		Audio.play("place", nil, true) -- a note of the Music Box set, worn or not
+		for index, piece in { pink, blue } do
+			task.delay((index - 1) * 0.08, function()
+				TweenService:Create(piece, PAIR_BOUNCE, { Position = piece.Position - UDim2.fromOffset(0, 12) }):Play()
+			end)
+		end
+	end)
+	table.insert(self.ending, keepsakeButton)
+	table.insert(self.ending, pair)
+	if not still then
+		local float = TweenService:Create(pair, PAIR_FLOAT, { Position = UDim2.new(0, pairX, 1, -CORNER - 18) })
+		table.insert(self.endingTweens, float)
+		float:Play()
+	end
+end
+
+-- The Polaroid (MOCKUP_CH05 B8): River's crayon picture "★ The Promise", tilted, over a dim night. Closed by its X,
+-- a press outside it, Escape/Backspace/Enter or the gamepad B.
+function MenuView.openPhoto(self: MenuView)
+	local house = self.house
+	if not house or not self.gui.Enabled then
+		return
+	end
+	if self.photo then
+		self.photo:Destroy() -- built again: the crayon picture or the house may have changed
+	end
+	local ink = Color3.fromHex("#4e3d4a")
+	local paper = Color3.fromHex("#fffbf3")
+	local picture: GuiObject
+	if self.crayon ~= "" then
+		picture =
+			create("ImageLabel", { Image = self.crayon, ScaleType = Enum.ScaleType.Crop, BackgroundColor3 = paper })
+	else
+		picture = create("Frame", { BackgroundColor3 = paper })
+		local drawing = create("Frame", {
+			Name = "House",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.55),
+			BackgroundTransparency = 1,
+			Parent = picture,
+		})
+		local size = drawHouse(drawing, house, PHOTO_CELL)
+		drawing.Size = UDim2.fromOffset(size.X, size.Y)
+	end
+	picture.Name = "Picture"
+	picture.Position = UDim2.fromOffset(12, 12)
+	picture.Size = UDim2.new(1, -24, 1, -24 - 40)
+	picture.BorderSizePixel = 0
+	create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = picture })
+	create("UIStroke", { Color = Color3.fromHex("#e6dcd0"), Thickness = 2, Parent = picture })
+	local close = Clay.iconButton({ name = "Close", image = Theme.Images.Close })
+	close.AnchorPoint = Vector2.new(0.5, 0.5)
+	close.Position = UDim2.new(1, -4, 0, 4)
+	close.Size = UDim2.fromOffset(36, 36)
+	close.ZIndex = 3
+	local card = create("Frame", {
+		Name = "Polaroid",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(300, 352),
+		Rotation = -1.2,
+		BackgroundColor3 = paper,
+		BorderSizePixel = 0,
+		Active = true, -- a press on the photo itself doesn't close it
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0, 16) }),
+		create("UIStroke", { Color = ink, Thickness = 3 }),
+		create("UIScale", { Name = "Pop" }),
+		create("Frame", { -- the lavender washi tape holding it
+			Name = "Tape",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.fromOffset(64, 16),
+			BackgroundColor3 = Color3.fromHex("#c9b6f2"),
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}),
+		picture,
+		create("TextLabel", {
+			Name = "Caption",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, -10),
+			Size = UDim2.new(1, 0, 0, 24),
+			BackgroundTransparency = 1,
+			FontFace = Theme.Fonts.Title,
+			TextSize = 18,
+			TextColor3 = ink,
+			Text = "★ The Promise",
+		}),
+		close,
+	})
+	local dim = create("TextButton", {
+		Name = "Dim",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromHex("#0d1429"),
+		BackgroundTransparency = 0.32,
+		AutoButtonColor = false,
+		Selectable = false,
+		Text = "",
+	})
+	local photo = create("ScreenGui", {
+		Name = "KeepsakePhoto",
+		DisplayOrder = 14,
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, { dim, card })
+	photo.IgnoreGuiInset = true
+	photo.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
+	dim.Activated:Connect(function()
+		self:closePhoto()
+	end)
+	close.Activated:Connect(function()
+		self:closePhoto()
+	end)
+	photo.Parent = self.gui.Parent
+	self.photo = photo
+	Clay.popIn(card:FindFirstChild("Pop") :: UIScale, 0.9, Theme.Motion.Panel)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = close
+	end
+end
+
+function MenuView.closePhoto(self: MenuView)
+	local photo = self.photo
+	if not photo or not photo.Enabled then
+		return
+	end
+	photo.Enabled = false
+	local selected = GuiService.SelectedObject
+	if selected and selected:IsDescendantOf(photo) then
+		GuiService.SelectedObject = if self.gui.Enabled then self.playButton else nil
+	end
+end
+
+-- For the Studio debug bridge: whether the Polaroid is showing.
+function MenuView.isPhotoOpen(self: MenuView): boolean
+	return self.photo ~= nil and self.photo.Enabled
 end
 
 -- For the Studio debug bridge: as if the door's block were pressed. False when there is no door.
@@ -908,6 +1261,7 @@ function MenuView.pressDoor(self: MenuView): boolean
 end
 
 function MenuView.hide(self: MenuView)
+	self:closePhoto()
 	self.backdrop.Enabled = false
 	self.gui.Enabled = false
 	for _, tween in self.floaters do
@@ -943,7 +1297,10 @@ end
 
 function MenuView.destroy(self: MenuView)
 	self:hide()
-	self:setEnding(nil, nil)
+	self:setKeepsake(nil, nil)
+	if self.photo then
+		self.photo:Destroy()
+	end
 	for _, connection in self.connections do
 		connection:Disconnect()
 	end

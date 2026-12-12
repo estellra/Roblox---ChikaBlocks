@@ -87,6 +87,21 @@ MIGRATIONS[2] = function(data)
 	local old = data.reviveTokens
 	data.reviveTokens = { 0, 0, if type(old) == "number" then old else 0 }
 end
+-- v3 -> v4: the ending's picture wallpaper "promise" became "Moonlit Keepsake" ("moonlit"); whoever had it has the
+-- new one, and wears it if they wore the old.
+MIGRATIONS[3] = function(data)
+	local cosmetics = data.cosmetics
+	if type(cosmetics) ~= "table" then
+		return
+	end
+	if type(cosmetics.owned) == "table" and cosmetics.owned.promise then
+		cosmetics.owned.promise = nil
+		cosmetics.owned.moonlit = true
+	end
+	if type(cosmetics.equipped) == "table" and cosmetics.equipped.Wallpaper == "promise" then
+		cosmetics.equipped.Wallpaper = "moonlit"
+	end
+end
 local CURRENT_VERSION = #MIGRATIONS + 1
 
 local MAX_REMEMBERED_PURCHASES = 100
