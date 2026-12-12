@@ -136,7 +136,6 @@ function ArgService.endingEvent(player: Player)
 	ArgService.event(player, "ending", {
 		first = ending.first,
 		lines = ending.lines,
-		last = ending.last,
 		picture = ArgPatterns.PICTURE,
 	})
 end
@@ -206,6 +205,7 @@ function ArgService.rainPayload(): any
 		text = lines.pacifist,
 		invite = lines.invite,
 		wrong = lines.rainWrong,
+		pause = lines.rainPause,
 		house = ArgPatterns.PROMISE,
 		hints = ArgContent.RAIN_HINTS,
 		noiseShare = rain.noiseShare,

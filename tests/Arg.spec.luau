@@ -127,6 +127,13 @@ return function(t: TestKit.TestKit)
 			t.expect(ended.house).toBe(ArgPatterns.PROMISE)
 		end)
 
+		t.it("ends on seven lines, the last thanking the player by name, with no dedication screen", function()
+			local ending = ArgContent.ENDING :: any
+			t.expect(#ending.lines).toBe(7)
+			t.expect(string.find(ending.lines[7], "[player_name]", 1, true) ~= nil).toBe(true)
+			t.expect(ending.last).toBe(nil)
+		end)
+
 		t.it("finds nothing more after the ending", function()
 			local state = at(Arg.ENDED)
 			t.expect((Arg.discover(state, "third_player", NOW))).toBe(false)

@@ -551,4 +551,6 @@ function BoardView.destroy(self: BoardView)
 	self.frame:Destroy()
 end
 
+BoardView.ghostCell = ghostCell -- Block Rain draws the house's outline with it
+
 return BoardView

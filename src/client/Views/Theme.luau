@@ -350,6 +350,9 @@ local Theme: Theme = {
 		-- pointer and Block Rain's. "" until uploaded: the Lobby shows no second pointer.
 		CursorIdle = "",
 		CursorHold = "",
+		-- The ending's picture (docs/mockups/ch05/assets/picture-ending-tiles-1024.png: 8×8 tiles of 128 px). "" until
+		-- uploaded: the tiles are drawn in ArgPatterns.PICTURE's colours.
+		EndingPicture = "",
 		-- Enter code screen (assets/redeem/, cut from the mockup by cut_layers.py; RedeemView places them).
 		RedeemTitle = "rbxassetid://117765308589436",
 		RedeemMascot = "rbxassetid://103878828437042",

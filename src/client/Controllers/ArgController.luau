@@ -12,8 +12,8 @@
 -- looks like a Duel's, worn and old, answered with ArgAccept); "missing_floor" { cells } (in that match, where the
 -- floor goes, as a dashed outline); "missing_wrong" { text, cells } (a line and where the piece goes); "remembered"
 -- { text } (the match's quiet end: the line and Continue, back to the menu);
--- "pacifist" { text, invite, wrong, house, hints, noiseShare, hintSeconds } (Block Rain, after its invitation; a
--- finished house is reported as "ending"); "ending" { first, lines, last, picture } (the picture and the last words).
+-- "pacifist" { text, invite, wrong, pause, house, hints, noiseShare, hintSeconds } (Block Rain, after its invitation; a
+-- finished house is reported as "ending"); "ending" { first, lines, picture } (the picture and the last words).
 -- After the ending the menu keeps the little house, and the picture as wallpaper when it is worn.
 -- Once the Lobby is open, the menu also goes quiet whenever Music is at 0, with the Lobby's door.
 local Players = game:GetService("Players")
@@ -132,6 +132,7 @@ local function playPacifist(data: any)
 			hintSeconds = tonumber(data.hintSeconds) or 20,
 			hints = if typeof(data.hints) == "table" then data.hints else {},
 			wrong = tostring(data.wrong),
+			pause = tostring(data.pause),
 		})
 	end)
 end
@@ -357,13 +358,15 @@ function ArgController.describe(): string
 	)} solo={playingSolo()}`
 end
 
--- For the Studio debug bridge: Block Rain's state, or a drop of piece `id` at (x, y) when given.
+-- For the Studio debug bridge: Block Rain's state, or a drop of piece `id` at (x, y) when given, or "pause".
 function ArgController.debugRain(id: string?, x: number?, y: number?): string
 	local view = rain
 	if not view then
 		return "not started"
 	end
-	if id and x and y then
+	if id == "pause" then -- as if the pause button were pressed
+		view:pause()
+	elseif id and x and y then
 		return tostring(view:debugDrop(id, x, y)) .. " " .. view:describe()
 	end
 	return view:describe()

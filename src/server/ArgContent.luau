@@ -107,6 +107,7 @@ local content = {
 		pacifist = "You didn't want to break them?",
 		invite = "■■■ invited you to play one last game.",
 		rainWrong = "Not there, silly.",
+		rainPause = "Won't you finish this last game with me?",
 	},
 
 	-- The Liminal Lobby's buttons that lost their use (MOCKUP_CH05 B1), its tagline as it fades (from Chapter 02, then
@@ -139,17 +140,19 @@ local content = {
 		"And the floor was mine. At the very bottom.",
 	},
 
-	-- The ending's dialogue after the picture appears, then the last screen.
+	-- The ending: a line as the picture comes, then the dialogue over it (MOCKUP_CH05 B6). The client puts the player's
+	-- display name in place of [player_name].
 	ENDING = {
 		first = "Oh... that's how it looked.",
 		lines = {
-			"I think I remember now.",
-			"The pink and lavender blocks. The silly little house. The way you always took forever to choose where to put a piece.",
-			"I made this game because I was afraid I'd forget all of that.",
-			"I don't think I have to be afraid anymore.",
-			"Thank you for playing.",
+			"I remember now.",
+			"The little house.",
+			"How you always put the pink one by the window.",
+			"How we would argue over the blocks.",
+			"I was afraid I'd forget all of that.",
+			"Maybe that doesn't matter anymore.",
+			"Thank you [player_name], for helping me remember.",
 		},
-		last = "This game was made for someone who can no longer play it.",
 	},
 
 	-- ARG codes for the Enter code screen: chapter -> answer. A code opens at its lowest chapter; from each chapter

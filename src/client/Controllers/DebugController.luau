@@ -35,7 +35,7 @@
 --           sounds [clear] (the sound cues asked for lately, oldest first, and the music track; clear empties the list)
 --           arg [line <text> | report <id> | idle] (the ARG state the server sent; line shows an Echo line, report sends
 --           ArgReport, idle acts as if the player had been still long enough for The Forgotten Move.
---           rain [<pieceId> <x> <y>] (Block Rain's state; with a piece, as if one were caught and dropped there)
+--           rain [<pieceId> <x> <y> | pause] (Block Rain's state; with a piece, as if one were caught and dropped there)
 --           volume <music|sfx> <level> (as if the Settings slider were let go at that level)
 --           lobby [door | read <id> | back] (the Liminal Lobby's notes; door presses the menu's door, read a note, back
 --           leaves the Lobby)

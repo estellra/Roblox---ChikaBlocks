@@ -386,8 +386,37 @@ Khác plan:
 - Sau ending dùng mức cũ của Chapter 02 (spec chỉ nói lớp phai biến mất và Play mờ).
 
 Studio (12/12/2026, 960×520): Chapter 03, 05 và sau ending hiển thị như trên; hộp thoại Co-op mở và đóng bằng `...`; Play/Cosmetic ở Chapter 03 không phản hồi; Play ở Chapter 05 vào ván; Backspace về menu; khối hồng bật tắt đúng nhịp; không lỗi console. Tài khoản test đã về chương 1.
-- Công cụ click của Studio MCP không kích hoạt được nút sát mép trên (cả `Support us` của menu thật cũng vậy: có `MouseButton1Down`, không có `Activated`), nên `Wake up` bằng chuột chưa thử được. Esc trong Studio mở menu Roblox nên không tới game.
+- Công cụ click của Studio MCP không kích hoạt được `Wake up` (cả `Support us` của menu thật cũng vậy: có `MouseButton1Down`, không có `Activated`). Công cụ gửi chạm lệch lên khoảng 20 px, mà nút này nằm sát mép trên nên không nhắm thấp hơn được. Vì vậy `Wake up` bằng chuột chưa thử được. Esc trong Studio mở menu Roblox nên không tới game.
 - Thử tay sau khi publish: bấm `Wake up` và `?` bằng chuột/chạm, màn dọc 390×844 (Device Simulator), tay cầm (`[A]`/`[B]`, chọn ghi chú, viền chọn), Reduce Motion (không khối rơi, không nháy, Play không nhấp nháy).
+
+## Kết quả M49
+
+- **Lời mời 1A** (`BlockRainView`, ScreenGui `RainInvite`, DisplayOrder 20, phủ cả thanh trên): màn tối `#251d28` 32 %, thẻ `#fbf5ea` viền `#4e3d4a` 3 px rộng 340 px (460 px, chữ 24 px khi dùng tay cầm). Bên trái avatar vuông có khối lavender–hồng; thanh vàng bơ `#ffd36e` co từ đầy về 0 trong 10 giây; một nút `Play` hồng (`Play  [A]` với tay cầm), Enter/A cũng nhận. Hết giờ thì tự nhận. Thanh đếm nằm giữa chữ và nút như preview, không ở mép dưới như bảng mốc ghi.
+- **Màn Block Rain dựng theo màn Solo** (hai bố cục như `Gui.luau`: ngang thì board trái, HUD trên cột khay bên phải; dọc thì HUD, board, hàng khay). Trời và lớp phai nằm ở gui riêng `BlockRainBackdrop` (DisplayOrder 15, phủ cả thanh trên của Roblox); màn chơi là `BlockRain` (16).
+  - **Board:** nền `#f4ecd9`, viền `#625458`. 64 ô vẫn sạch, phủ 5 vệt ố vàng loang (mỗi vệt 3 hình elip lồng nhau nhạt dần, trong một `CanvasGroup`).
+  - **HUD:** thẻ cũ `#f2e8d6`, nghiêng −1°, có vệt ố. `SCOR_` và `1314` (Roboto Mono) không bao giờ đổi. Cứ 2,9 giây có 55 % mất một ký tự trong 0,21 giây (`13█4`, `1 14`, `131░`, `░314`; nhãn `SC█RE`…), rồi trở lại. Không glitch khi bật Reduce Motion.
+  - **Nút Pause** (hoặc `Menu`/Start trên tay cầm): không có menu tạm dừng. Nó chỉ hiện câu Echo `"Won't you finish this last game with me?"` (`ArgContent.LINES.rainPause`, gửi kèm Pacifist trong `pause`).
+  - **Khay:** thẻ 1 (`#f2e8d5`, viền `#82767d`, −1,3°, có vệt ố, khối `L3_3` mờ); thẻ 2 (+1,1°, tan dần về góc dưới phải bằng `UIGradient`, khối `I3_H`, 3 hạt bụi trôi); thẻ 3 chỉ còn khung mờ 18 %. Chỉ để nhìn: không nhặt được, không nhận chọn của tay cầm.
+  - **Tay cầm:** hiện thanh gợi ý `R1 / L1 Pick · A Take / Drop · D-Pad Move · B Let go`.
+- **Bỏ làm chậm:** không còn nút Slow, phím Shift/X hay hệ số 20 %. Esc/B chỉ bỏ khối đang cầm; không có đường thoát.
+- **Bóng ngôi nhà:** viền đứt của 20 ô nhà (`BoardView.ghostCell`, nay dùng chung) ẩn lúc đầu, hiện rất mờ (trong suốt 78 %) sau câu gợi ý thứ 2.
+- **Con trỏ ảo:** khi thả sai, dùng `Theme.Images.CursorHold` (hotspot 35, 28; cỡ khoảng 1,1 ô; lệch 0,4 ô về dưới phải). Ảnh chưa upload thì dùng bàn tay cũ.
+- **Bức tranh:** lớp phai và các vệt ố tan trong 1,5 giây; 64 ô hiện dần (0,035 giây/ô, mỗi ô 0,4 giây), xong thì ẩn ô cũ bên dưới. Có `Theme.Images.EndingPicture` thì mỗi ô là một `ImageLabel` cắt 128 px từ ảnh 1024; chưa có thì tô màu `ArgPatterns.PICTURE`. Bật Reduce Motion thì hiện ngay.
+- **Ending:** lúc bắt đầu, HUD và khay biến mất, bức tranh nằm giữa, chừa chỗ ở dưới. 7 câu mới (`ArgContent.ENDING.lines`) hiện bằng dòng Echo; câu 7 thay `[player_name]` bằng `DisplayName` ngay trên client. Không còn màn đen, `ENDING.last` hay nút Back. Sau câu 7, nút xám `One more game?` hiện ở dưới (với tay cầm thì có `[A]` và được chọn sẵn); bấm nút, hoặc Enter/A/Esc/B, thì về Main Menu.
+- **Test:** `ArgContent.ENDING` có 7 câu, câu 7 có `[player_name]`, không có `last`. 621 pass. Debug: `rain pause`.
+
+Khác plan:
+- Hạt bụi của thẻ 2 trôi trong thẻ (thẻ là `CanvasGroup` nên cắt mất phần ra ngoài).
+- Không làm vệt rách ngang chạy qua màn (có trong preview, không có trong spec).
+- Khối rơi vẫn to bằng ô board (để thả khớp ô), không nhỏ như preview.
+
+Studio (12/12/2026, 960×520):
+- Đã qua: lời mời có thanh đếm và tự nhận sau 10 giây; Enter nhận lời mời; HUD glitch; `rain pause` hiện câu Echo; thả sai thì "Not there, silly." và con trỏ kéo khối; bóng nhà hiện; xếp xong nhà thì mưa dừng; ending (gửi bằng `show ending`) có lớp phai tan, 64 ô, 7 câu với đúng tên hiển thị, rồi `One more game?`; Enter về menu. Không lỗi console. Tài khoản test đã về chương 1.
+- Không thử được bằng công cụ: bấm nút Pause và `One more game?` bằng chuột (xem ghi chú click ở M48), Start trên tay cầm, Reduce Motion.
+- Server không nhận `ending` khi Block Rain được bật bằng `show pacifist`, vì Pacifist chưa thật sự được tìm (`after = "pacifist"`). Điều này đúng thiết kế.
+- Khi đẩy tài khoản test thẳng lên chương 5, lời mời ■■■ của chương 2 vẫn hiện trong lúc chơi Block Rain. Người chơi thật đã tìm egg đó rồi nên không gặp.
+- Thử tay sau khi publish: đi hết ván cuối bằng chuột, chạm (Device Simulator, màn dọc 390×844) và tay cầm (R1/L1, A, D-pad, B, Start); bấm Pause bằng chuột; Reduce Motion (tranh hiện ngay, không glitch, không bụi); `One more game?` bằng chuột.
+- Cần upload: `cursor-3a2-{idle,hold}-128.png` → `Theme.Images.CursorIdle`/`CursorHold`; `picture-ending-tiles-1024.png` → `Theme.Images.EndingPicture`.
 
 ## Mockup UI (Đã chốt & Xóa bản nháp cũ)
 
