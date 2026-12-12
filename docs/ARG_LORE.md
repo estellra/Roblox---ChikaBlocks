@@ -401,15 +401,16 @@ Người chơi chỉ phải tự xếp The Promise một lần: trong ván chơi
 
 | Chương | Chìa khóa | Bổ trợ | Mở thêm trong Liminal Lobby |
 | ----- | ----- | ----- | ----- |
-| 01 Something Is Wrong | Rotate Secret | Silence Secret, The Forgotten Move, thay đổi nhỏ trên menu | — (Lobby mở khi xong chương này) |
-| 02 Someone Was Here | The Missing Player | Giftcode (`HELLO`, `WHO`, `WHERE`), The Wrong Piece, The Third Player | Memory #01, #02, #05, #06, #07 |
-| 03 A's Memories | Tìm bức vẽ ngôi nhà trong Lobby (Memory #11, lần đầu thấy The Promise đầy đủ, có nền xanh) | The Board Remembers, Giftcode (`FRIEND`, `REMEMBER`) | Memory #03, #04, #09, #11, #12, #13 |
+| 01 Something Is Wrong | Silence Secret (cuối chuỗi Rotate Secret → The Forgotten Move → Silence Secret) | Rotate Secret, The Forgotten Move, thay đổi nhỏ trên menu | — (Lobby mở khi xong chương này) |
+| 02 Someone Was Here | The Missing Player (7–10h sáng, sau khi vào Lobby) | Liminal Lobby (mở khóa các egg còn lại), Giftcode (`HELLO`, `WHO`, `WHERE`), The Wrong Piece, The Third Player (mở khóa Memory #11) | Memory #01, #02, #05, #06, #07 |
+| 03 A's Memories | Tìm bức vẽ ngôi nhà trong Lobby (Memory #11, chỉ hiện sau The Third Player; lần đầu thấy The Promise đầy đủ, có nền xanh) | The Board Remembers, Giftcode (`FRIEND`, `REMEMBER`), mở khóa sau bức vẽ | Memory #03, #04, #09, #10 (gợi ý The Third Player), #11, #12, #13 |
 | 04 The Reason | Nhập code `RIVER` | Giftcode (`NAME`, `STOP`, `WAKEUP`) | Memory #14 (tên River), #17, #19, #21, #24 |
 | 05 One Last Game | Pacifist, chơi từ trong Lobby | Giftcode `GOODBYE` | Memory #28, #31, #33 |
 | Sau ending | — | — | Memory #34; Lobby tươi màu trở lại |
 
 * Chapter 04: người chơi đọc được tên River ở Memory #14, rồi tự nhập `RIVER` làm code.
-* Lobby không phải chìa khóa của chương nào, mà là nơi người chơi quay lại sau mỗi chương.
+* Lobby không phải chìa khóa của chương nào, mà là nơi người chơi quay lại sau mỗi chương. Ở Chapter 02, vào Lobby lần đầu mới mở khóa các easter egg còn lại của chương.
+* Thứ tự mở khóa chi tiết (đã chốt 2026-12-12): PHASE10 mục "Điều kiện kích hoạt".
 * Ghi chú mới xuất hiện có dấu hiệu nhỏ (ví dụ mẩu giấy hơi sáng lên) để người chơi biết có điều mới.
 
 ## 6.3. Sau ending (đã chốt)

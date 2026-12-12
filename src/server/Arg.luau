@@ -21,8 +21,10 @@ export type Egg = {
 	chapter: number, -- the chapter it belongs to; it can't be found before
 	key: boolean, -- finding it in its chapter opens the next one
 	by: "server" | "client", -- who notices it; client reports go through Arg.report
-	anyChapter: boolean?, -- found whatever the chapter (The Third Player: a partner who qualifies is enough)
-	after: string?, -- another egg that must be found first
+	anyChapter: boolean?, -- found whatever the chapter, and without `needs` (The Third Player: a partner who qualifies is
+	-- enough; only that partner needs `needs`)
+	after: string?, -- another egg that must be found first, ENDING_MIN_SECONDS before
+	needs: string?, -- another egg that unlocks this one: until it is found, this one neither happens nor is found
 }
 
 -- One condition of ArgConfig.EGGS[id].conditions; all must hold.
@@ -100,22 +102,29 @@ local ENDED = 6
 local OFFSET_MIN, OFFSET_MAX, OFFSET_STEP = -720, 840, 15
 local MAX_EGG_ID = 32
 
+-- The order (PHASE10 "Điều kiện kích hoạt", settled 2026-12-12): Chapter 01 is a chain, Rotate Secret -> The
+-- Forgotten Move -> Silence Secret (its key). In Chapter 02 the Lobby unlocks the rest; The Third Player unlocks note
+-- #11, so Chapter 03's key needs it too. The house drawing unlocks the rest of Chapter 03.
 local EGGS: { [string]: Egg } = {
-	rotate = { chapter = 1, key = true, by = "server" },
-	silence = { chapter = 1, key = false, by = "server" },
-	forgotten_move = { chapter = 1, key = false, by = "client" },
+	rotate = { chapter = 1, key = false, by = "server" },
+	forgotten_move = { chapter = 1, key = false, by = "client", needs = "rotate" },
+	silence = { chapter = 1, key = true, by = "server", needs = "forgotten_move" },
 	lobby = { chapter = 2, key = false, by = "client" },
-	missing_player = { chapter = 2, key = true, by = "server" },
-	giftcode = { chapter = 2, key = false, by = "server" },
-	wrong_piece = { chapter = 2, key = false, by = "server" },
-	third_player = { chapter = 2, key = false, by = "server", anyChapter = true },
-	house_drawing = { chapter = 3, key = true, by = "client" },
-	board_remembers = { chapter = 3, key = false, by = "server" },
+	missing_player = { chapter = 2, key = true, by = "server", needs = "lobby" },
+	giftcode = { chapter = 2, key = false, by = "server", needs = "lobby" },
+	wrong_piece = { chapter = 2, key = false, by = "server", needs = "lobby" },
+	third_player = { chapter = 2, key = false, by = "server", anyChapter = true, needs = "lobby" },
+	house_drawing = { chapter = 3, key = true, by = "client", needs = "third_player" },
+	board_remembers = { chapter = 3, key = false, by = "server", needs = "house_drawing" },
 	river = { chapter = 4, key = true, by = "server" },
 	-- Pacifist is Chapter 05's key in the story; the chapter number moves on with the ending it opens.
 	pacifist = { chapter = 5, key = false, by = "server" },
 	ending = { chapter = 5, key = true, by = "client", after = "pacifist" },
 }
+
+-- ARG codes by the chapter of their answer: an answer waits for the egg that unlocks that chapter's codes (the giftcode's
+-- `needs` in Chapter 02, the house drawing in Chapter 03).
+local CODE_NEEDS: { [number]: string } = { [2] = "lobby", [3] = "house_drawing" }
 
 local Arg = {}
 
@@ -143,14 +152,17 @@ function Arg.enterChapter(state: State, chapter: number, now: number)
 	state.rotateStage = if chapter >= rotate.stage3Chapter then 3 elseif chapter >= rotate.stage2Chapter then 2 else 1
 end
 
--- Whether egg `id` can be found now. Unknown, already found, after the ending, before its chapter, or before the
--- egg it comes after: no. The ending also waits ENDING_MIN_SECONDS after Pacifist.
+-- Whether egg `id` can be found now. Unknown, already found, after the ending, before its chapter, before the egg
+-- that unlocks it, or before the egg it comes after: no. The ending also waits ENDING_MIN_SECONDS after Pacifist.
 function Arg.canDiscover(state: State, id: string, now: number): boolean
 	local egg = EGGS[id]
 	if not egg or state.found[id] or state.chapter >= ENDED then
 		return false
 	end
 	if state.chapter < egg.chapter and not egg.anyChapter then
+		return false
+	end
+	if egg.needs and not state.found[egg.needs] and not egg.anyChapter then
 		return false
 	end
 	if egg.after then
@@ -258,12 +270,16 @@ local function holds(state: State, id: string, c: Condition, ctx: Context): bool
 	error(`unknown ARG condition kind {kind}`)
 end
 
--- Whether the phenomenon of egg `id` happens now: its chapter is open (and not ended) and every condition in
+-- Whether the phenomenon of egg `id` happens now: its chapter is open (and not ended), the egg that unlocks it was
+-- found, and every condition in
 -- ArgConfig.EGGS[id] holds (or every one of `conditions`, for tests). Rolling a chance changes state.tries; a yes is
 -- remembered in ctx.session.
 function Arg.check(state: State, id: string, ctx: Context, conditions: { Condition }?): boolean
 	local egg = EGGS[id]
 	if not egg or state.chapter >= ENDED or (state.chapter < egg.chapter and not egg.anyChapter) then
+		return false
+	end
+	if egg.needs and not state.found[egg.needs] then
 		return false
 	end
 	local list: { Condition } = conditions or ((ArgConfig.EGGS :: any)[id] or {}).conditions or {}
@@ -348,7 +364,8 @@ function Arg.stateFor(state: State): ClientState
 	local chapter = state.chapter
 	local notes = {}
 	for _, note in ArgContent.NOTES do
-		if note.chapter <= chapter then
+		local needs = (note :: any).needs
+		if note.chapter <= chapter and (not needs or state.found[needs]) then
 			local drawing = (note :: any).drawing
 			table.insert(notes, {
 				id = note.id,
@@ -387,7 +404,8 @@ function Arg.isCode(code: string): boolean
 	return (ArgContent.CODES :: any)[code] ~= nil
 end
 
--- The Echo's answer to an ARG code in the player's chapter; nil when the code isn't open yet (or isn't one).
+-- The Echo's answer to an ARG code in the player's chapter, from the latest of its chapters that is open and unlocked
+-- (CODE_NEEDS); nil when none is (or it isn't an ARG code).
 function Arg.codeAnswer(state: State, code: string): string?
 	local answers: { [number]: string }? = (ArgContent.CODES :: any)[code]
 	if not answers then
@@ -395,7 +413,8 @@ function Arg.codeAnswer(state: State, code: string): string?
 	end
 	local best, answer = 0, nil
 	for chapter, line in answers do
-		if chapter <= state.chapter and chapter > best then
+		local needs = CODE_NEEDS[chapter]
+		if chapter <= state.chapter and chapter > best and (not needs or state.found[needs]) then
 			best, answer = chapter, line
 		end
 	end
@@ -421,8 +440,8 @@ function Arg.rememberedCells(random: () -> number): ({ ArgPatterns.Cell }, strin
 	return cells, piece.id
 end
 
--- The Third Player (ARG_LORE 4.5): whether this player is enough for it to happen now. Found in any chapter, but it
--- only happens because of someone who has reached its chapter.
+-- The Third Player (ARG_LORE 4.5): whether this player is enough for it to happen now. Found by everyone in the run,
+-- whatever their chapter, but it only happens because of someone who has reached its chapter and entered the Lobby.
 function Arg.thirdMay(state: State, ctx: Context): boolean
 	return state.chapter >= EGGS.third_player.chapter and Arg.check(state, "third_player", ctx)
 end

@@ -473,7 +473,7 @@ Studio (12/12/2026, 960×520):
 
 ## Điều kiện kích hoạt
 
-Phiên riêng sẽ chốt điều kiện và điền vào `ArgConfig` (server). Mỗi egg có:
+Điều kiện nằm trong `ArgConfig` (server); egg nào mở khóa egg nào nằm trong `Arg.EGGS`. Mỗi egg có:
 
 - **Ngưỡng riêng của egg:** số lần xoay, giây đứng yên, xác suất...
 - **Danh sách điều kiện chung**, phải thỏa hết. `Arg.luau` có sẵn các loại sau, nên phiên chốt điều kiện chỉ cần chọn và điền số:
@@ -493,18 +493,27 @@ Phiên riêng sẽ chốt điều kiện và điền vào `ArgConfig` (server). 
 | `cooldown` | Không xuất hiện lại trong 10 phút | |
 | `perSession` | Tối đa 1 lần mỗi phiên chơi | |
 
-Giá trị tạm trong lúc chờ:
+Đã chốt ngày 2026-12-12. "Mở khóa" nghĩa là từ lúc đó cách kích hoạt của egg mới có tác dụng; trước đó làm đúng cũng không có gì xảy ra (`Arg.EGGS[id].needs`, kiểm trong cả `Arg.canDiscover` và `Arg.check`).
 
-| Egg | Giá trị cần chốt | Tạm |
-|---|---|---|
-| Rotate Secret | Số lần xoay; khi nào chuyển `rotateStage` 2 và 3 | 20; theo chương 3 và 5 |
-| Silence Secret | Điều kiện trước khi kéo Music về 0 | Không có |
-| The Forgotten Move | Số giây đứng yên; số lần hiện khối mờ | 75; 5 |
-| The Missing Player | Lúc nào lời mời từ `■■■` xuất hiện | Lần đầu vào menu khi ở Chapter 02 |
-| The Third Player | Khung giờ; giây đứng yên | Không giới hạn giờ; 30 |
-| The Wrong Piece | Xác suất mỗi bộ khối | 2 %, chắc chắn ở bộ thứ 50 |
-| The Board Remembers | Sau bao nhiêu ván | Mỗi lần reset, xác suất 20 % |
-| Block Rain | Tỉ lệ khối nhiễu; sau bao lâu thì nói câu gợi ý | 20 %; 20 giây |
+| Chương | Egg | Mở khóa khi | Cách kích hoạt | Xong thì |
+|---|---|---|---|---|
+| 1 | Rotate Secret | Từ đầu | Ván solo, xoay 22 lần liên tiếp một khay; `rotateStage` 2 từ chương 3, 3 từ chương 5 | Mở khóa The Forgotten Move |
+| 1 | The Forgotten Move | Có Rotate Secret | Ván solo, đứng yên 75 giây; khối mờ hiện 5 lần | Mở khóa Silence Secret |
+| 1 | 🔑 Silence Secret | Có The Forgotten Move | Kéo Music về 0 | Mở Chapter 02 (cửa Lobby hiện ngay nếu Music vẫn 0) |
+| 2 | Liminal Lobby | Ở Chapter 02 | Music = 0, bấm khối tím trên menu | Mở khóa 4 egg dưới |
+| 2 | 🔑 The Missing Player | Có Lobby | Xét lúc vào game, lúc mở Chapter 02 và sau mỗi ván solo, khi không còn lời mời đang mở: chỉ 7:00–10:00 theo giờ máy, 15 % mỗi lần, chắc chắn ở lần thứ 15 (chỉ đếm lần xét trong khung giờ; giữ qua các ngày) | Mở Chapter 03 |
+| 2 | The Third Player | Có Lobby (người kích hoạt) | Co-op, cả phòng đứng yên 30 giây. Một người đủ điều kiện là đủ; **mọi người trong phòng** được ghi egg và badge, kể cả người chưa tới Chapter 02 hay chưa vào Lobby | Mở khóa mẩu #11 |
+| 2 | Giftcode | Có Lobby | `HELLO`, `WHO`, `WHERE`; trước đó trả lời như code sai | — |
+| 2 | The Wrong Piece | Có Lobby | Ván solo, 2 % mỗi bộ khối, chắc chắn ở bộ thứ 50 | — |
+| 3 | 🔑 Bức vẽ ngôi nhà | Ở Chapter 03 và có The Third Player (mẩu #11 mới hiện) | Mở mẩu #11 trong Lobby | Mở Chapter 04, mở khóa 2 egg dưới |
+| 3 | The Board Remembers | Có bức vẽ | Ván solo, 20 % mỗi lần reset, chắc chắn ở lần thứ 10 | — |
+| 3 | Giftcode | Có bức vẽ | `FRIEND`, `REMEMBER` (và câu chương 3 của `WHO`) | — |
+| 4 | 🔑 Code `RIVER` | Ở Chapter 04 | Đọc tên ở mẩu #14, nhập `RIVER` | Mở Chapter 05 |
+| 5 | 🔑 Pacifist → Ending | Ở Chapter 05 | Như cũ (Block Rain: 20 % khối nhiễu, gợi ý sau 20 giây) | Ending |
+
+Mẩu **#10** (Chapter 03) gợi ý The Third Player: "Sometimes we'd spend hours doing nothing but chatting. Time always flew by at those times." Dòng chữ nút Co-op trong Lobby không đổi.
+
+Người chơi đang ở giữa chương lúc đổi luật vẫn giữ chương của mình (không có migration), chỉ các egg còn lại theo luật mới.
 
 Tùy chọn: chuyển các giá trị này sang `ConfigService` để chỉnh live mà không phải publish lại (skill `roblox-analytics-liveops`; `Config.luau` đã ghi hướng này). Chỉ đọc nó trên server để điều kiện không lộ cho client. Không làm trong phase này trừ khi bạn muốn.
 

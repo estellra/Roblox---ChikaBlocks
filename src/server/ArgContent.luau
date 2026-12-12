@@ -39,10 +39,17 @@ local content = {
 			chapter = 3,
 			text = "We never cleared the board when we'd built something. She said the blocks would be sad.",
 		},
-		-- picture-keepsake-crayon-1024.png, the same picture as the Keepsake Menu's Polaroid.
+		-- The hint to The Third Player, which unlocks #11: the players sitting still together.
+		{
+			id = 10,
+			chapter = 3,
+			text = "Sometimes we'd spend hours doing nothing but chatting. Time always flew by at those times.",
+		},
+		-- picture-keepsake-crayon-1024.png, the same picture as the Keepsake Menu's Polaroid. Only after The Third Player.
 		{
 			id = 11,
 			chapter = 3,
+			needs = "third_player",
 			text = "Our house. She made the roof. I made the floor.",
 			image = "rbxassetid://77882723675717",
 			drawing = true,

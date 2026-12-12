@@ -12,9 +12,35 @@ local TestKit = require("./TestKit")
 
 local NOW = 1_800_000_000 -- 2027-01-15 08:00 UTC, a Friday
 
+-- The eggs a player has found on reaching a chapter: the keys on the way, and the eggs that unlocked them.
+local PATH: { [number]: { string } } = {
+	[2] = { "rotate", "forgotten_move", "silence" },
+	[3] = { "lobby", "missing_player" },
+	[4] = { "third_player", "house_drawing" },
+	[5] = { "river" },
+}
+-- The eggs that unlock the rest of a chapter (apart from its key).
+local UNLOCKS: { [number]: { string } } =
+	{ [1] = { "rotate", "forgotten_move" }, [2] = { "lobby" }, [3] = { "third_player" } }
+
+-- A player who has just reached `chapter`.
 local function at(chapter: number): Arg.State
 	local state = Arg.newState(NOW)
 	Arg.enterChapter(state, chapter, NOW)
+	for c = 2, math.min(chapter, 5) do
+		for _, id in PATH[c] do
+			state.found[id] = NOW
+		end
+	end
+	return state
+end
+
+-- A player in `chapter` who has found what unlocks the rest of it.
+local function unlocked(chapter: number): Arg.State
+	local state = at(chapter)
+	for _, id in UNLOCKS[chapter] or {} do
+		state.found[id] = NOW
+	end
 	return state
 end
 
@@ -47,25 +73,50 @@ return function(t: TestKit.TestKit)
 			t.expect((Arg.discover(state, "missing_player", NOW))).toBe(false)
 			t.expect((Arg.discover(state, "river", NOW))).toBe(false)
 			t.expect((Arg.discover(state, "nope", NOW))).toBe(false)
-			t.expect((Arg.discover(state, "silence", NOW))).toBe(true)
-			t.expect((Arg.discover(state, "silence", NOW))).toBe(false)
+			t.expect((Arg.discover(state, "rotate", NOW))).toBe(true)
+			t.expect((Arg.discover(state, "rotate", NOW))).toBe(false)
 			t.expect(state.chapter).toBe(1)
 		end)
 
-		t.it("opens the next chapter with its key, not with a side egg", function()
+		t.it("unlocks Chapter 01 as a chain and opens each chapter with its key", function()
 			local state = at(1)
-			local _, opened = Arg.discover(state, "silence", NOW)
-			t.expect(opened).toBe(nil)
-			local ok, next = Arg.discover(state, "rotate", NOW + 5)
+			t.expect((Arg.discover(state, "forgotten_move", NOW))).toBe(false) -- before Rotate Secret
+			t.expect((Arg.discover(state, "silence", NOW))).toBe(false)
+			local _, opened = Arg.discover(state, "rotate", NOW)
+			t.expect(opened).toBe(nil) -- no longer a key
+			t.expect((Arg.discover(state, "silence", NOW))).toBe(false) -- before The Forgotten Move
+			Arg.discover(state, "forgotten_move", NOW)
+			local ok, next = Arg.discover(state, "silence", NOW + 5)
 			t.expect(ok).toBe(true)
 			t.expect(next).toBe(2)
 			t.expect(state.chapter).toBe(2)
 			t.expect(state.chapterAt).toBe(NOW + 5)
-			for _, id in { "missing_player", "house_drawing", "river" } do
+			for _, id in { "missing_player", "giftcode", "wrong_piece" } do
+				t.expect((Arg.discover(state, id, NOW))).toBe(false) -- before the Lobby
+			end
+			Arg.discover(state, "lobby", NOW)
+			Arg.discover(state, "missing_player", NOW)
+			t.expect(state.chapter).toBe(3)
+			t.expect((Arg.discover(state, "house_drawing", NOW))).toBe(false) -- before The Third Player
+			t.expect((Arg.discover(state, "board_remembers", NOW))).toBe(false) -- before the house drawing
+			for _, id in { "third_player", "house_drawing", "river" } do
 				Arg.discover(state, id, NOW)
 			end
 			t.expect(state.chapter).toBe(5)
 			t.expect(state.rotateStage).toBe(3)
+		end)
+
+		t.it("lets the Silence Secret happen only after The Forgotten Move", function()
+			local state = at(1)
+			t.expect(Arg.check(state, "silence", ctx())).toBe(false)
+			state.found.rotate = NOW
+			t.expect(Arg.check(state, "silence", ctx())).toBe(false)
+			state.found.forgotten_move = NOW
+			t.expect(Arg.check(state, "silence", ctx())).toBe(true)
+		end)
+
+		t.it("turns at 22 for Rotate Secret", function()
+			t.expect(ArgConfig.EGGS.rotate.turns).toBe(22)
 		end)
 
 		t.it("records The Third Player in Chapter 01", function()
@@ -177,7 +228,7 @@ return function(t: TestKit.TestKit)
 
 	t.describe("Arg.stateFor", function()
 		t.it("tells nothing of a later chapter", function()
-			local counts = { 0, 5, 11, 16, 19, 20 }
+			local counts = { 0, 5, 11, 17, 20, 21 } -- Chapter 03 has #10 but not yet #11
 			for chapter = 1, Arg.ENDED do
 				local sent = Arg.stateFor(at(chapter))
 				t.expect(#sent.notes).toBe(counts[chapter])
@@ -233,13 +284,14 @@ return function(t: TestKit.TestKit)
 	t.describe("Arg.report", function()
 		t.it("ignores wrong types, long strings, unknown ids and server eggs", function()
 			local state = at(5)
+			local before = table.clone(state.found)
 			local facts: Arg.Facts = { musicOff = true, visitedLobby = true, idleSince = 0 }
 			for _, raw in { 42, {}, nil, 0 / 0, string.rep("a", 1000), "nope", "rotate", "pacifist" } do
 				local id, found = Arg.report(state, raw, facts, NOW)
 				t.expect(id).toBe(nil)
 				t.expect(found).toBe(false)
 			end
-			t.expect(next(state.found)).toBe(nil)
+			t.expect(state.found).toEqual(before)
 		end)
 
 		t.it("answers an egg found already without finding it again", function()
@@ -254,19 +306,29 @@ return function(t: TestKit.TestKit)
 		t.it("checks each client egg against what the server knows", function()
 			t.expect((Arg.report(at(1), "lobby", { musicOff = true, visitedLobby = false }, NOW))).toBe(nil)
 			t.expect((Arg.report(at(2), "lobby", NO_FACTS, NOW))).toBe(nil)
-			t.expect((Arg.report(at(3), "house_drawing", NO_FACTS, NOW))).toBe(nil)
-			t.expect((Arg.report(at(3), "house_drawing", { musicOff = false, visitedLobby = true }, NOW)))
+			t.expect((Arg.report(unlocked(3), "house_drawing", NO_FACTS, NOW))).toBe(nil)
+			local early, foundEarly = Arg.report(at(3), "house_drawing", { musicOff = false, visitedLobby = true }, NOW)
+			t.expect(early).toBe("house_drawing") -- a believable report...
+			t.expect(foundEarly).toBe(false) -- ...that finds nothing before The Third Player
+			t.expect((Arg.report(unlocked(3), "house_drawing", { musicOff = false, visitedLobby = true }, NOW)))
 				.toBe("house_drawing")
 			local idle = ArgConfig.EGGS.forgotten_move.idleSeconds
 			local function idleFor(seconds: number): Arg.Facts
 				return { musicOff = false, visitedLobby = false, idleSince = NOW - seconds }
 			end
 			local solo = ctx({ mode = "normal" })
-			t.expect((Arg.report(at(1), "forgotten_move", NO_FACTS, NOW, solo))).toBe(nil) -- no solo run
-			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle - 1), NOW, solo))).toBe(nil)
-			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle), NOW))).toBe(nil) -- no context
-			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle), NOW, ctx({ mode = "coop" })))).toBe(nil)
-			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle), NOW, solo))).toBe("forgotten_move")
+			local function afterRotate(): Arg.State
+				local state = at(1)
+				state.found.rotate = NOW
+				return state
+			end
+			t.expect((Arg.report(afterRotate(), "forgotten_move", NO_FACTS, NOW, solo))).toBe(nil) -- no solo run
+			t.expect((Arg.report(afterRotate(), "forgotten_move", idleFor(idle - 1), NOW, solo))).toBe(nil)
+			t.expect((Arg.report(afterRotate(), "forgotten_move", idleFor(idle), NOW))).toBe(nil) -- no context
+			t.expect((Arg.report(afterRotate(), "forgotten_move", idleFor(idle), NOW, ctx({ mode = "coop" }))))
+				.toBe(nil)
+			t.expect((Arg.report(at(1), "forgotten_move", idleFor(idle), NOW, solo))).toBe(nil) -- before Rotate Secret
+			t.expect((Arg.report(afterRotate(), "forgotten_move", idleFor(idle), NOW, solo))).toBe("forgotten_move")
 		end)
 	end)
 
@@ -333,13 +395,14 @@ return function(t: TestKit.TestKit)
 	end)
 
 	t.describe("Arg.check", function()
-		t.it("needs the egg's chapter", function()
+		t.it("needs the egg's chapter and the egg that unlocks it", function()
 			t.expect(Arg.check(at(1), "wrong_piece", ctx(), {})).toBe(false)
-			t.expect(Arg.check(at(2), "wrong_piece", ctx(), {})).toBe(true)
+			t.expect(Arg.check(at(2), "wrong_piece", ctx(), {})).toBe(false) -- before the Lobby
+			t.expect(Arg.check(unlocked(2), "wrong_piece", ctx(), {})).toBe(true)
 		end)
 
 		t.it("hits for sure on the pity try, and counts only rolled tries", function()
-			local state = at(2)
+			local state = unlocked(2)
 			local rule: { Arg.Condition } =
 				{ { kind = "mode", list = { "normal" } }, { kind = "chance", p = 0.02, pityAfter = 3 } }
 			t.expect(Arg.check(state, "wrong_piece", ctx({ mode = "coop" }), rule)).toBe(false)
@@ -351,11 +414,11 @@ return function(t: TestKit.TestKit)
 		end)
 
 		t.it("keeps cooldown and per-session limits", function()
-			local state = at(2)
+			local state = unlocked(3)
 			local session = {}
 			local rule: { Arg.Condition } = { { kind = "cooldown", seconds = 600 }, { kind = "perSession", max = 2 } }
-			t.expect(Arg.check(state, "board_remembers", ctx({ session = session }), rule)).toBe(false) -- chapter 3 egg
-			state = at(3)
+			t.expect(Arg.check(state, "board_remembers", ctx({ session = session }), rule)).toBe(false) -- no drawing yet
+			state = at(4)
 			t.expect(Arg.check(state, "board_remembers", ctx({ session = session }), rule)).toBe(true)
 			t.expect(Arg.check(state, "board_remembers", ctx({ session = session, now = NOW + 599 }), rule)).toBe(false)
 			t.expect(Arg.check(state, "board_remembers", ctx({ session = session, now = NOW + 600 }), rule)).toBe(true)
@@ -364,7 +427,7 @@ return function(t: TestKit.TestKit)
 		end)
 
 		t.it("waits after the chapter opens and counts runs in it", function()
-			local state = at(2)
+			local state = unlocked(2)
 			local rule: { Arg.Condition } =
 				{ { kind = "waitAfterChapter", seconds = 86400 }, { kind = "runs", min = 1 } }
 			t.expect(Arg.check(state, "giftcode", ctx({ now = NOW + 86400 }), rule)).toBe(false)
@@ -385,9 +448,12 @@ return function(t: TestKit.TestKit)
 	t.describe("Arg codes", function()
 		t.it("answers by chapter, and not before a code opens", function()
 			t.expect(Arg.codeAnswer(at(1), "HELLO")).toBe(nil)
-			t.expect(Arg.codeAnswer(at(2), "HELLO")).toBe("Is anyone out there?")
+			t.expect(Arg.codeAnswer(at(2), "HELLO")).toBe(nil) -- before the Lobby
+			t.expect(Arg.codeAnswer(unlocked(2), "HELLO")).toBe("Is anyone out there?")
 			t.expect(Arg.codeAnswer(at(6), "HELLO")).toBe("Hi. Thank you for remembering.")
-			t.expect(Arg.codeAnswer(at(2), "WHO")).toBe("I don't know.")
+			t.expect(Arg.codeAnswer(unlocked(2), "WHO")).toBe("I don't know.")
+			t.expect(Arg.codeAnswer(unlocked(3), "WHO")).toBe("I don't know.") -- Chapter 03's waits for the drawing
+			t.expect(Arg.codeAnswer(unlocked(3), "FRIEND")).toBe(nil)
 			t.expect(Arg.codeAnswer(at(4), "WHO")).toBe("I used to play with you.")
 			t.expect(Arg.codeAnswer(at(3), "RIVER")).toBe(nil)
 			t.expect(Arg.codeAnswer(at(4), "RIVER")).toBe("You know her name.")
@@ -398,7 +464,7 @@ return function(t: TestKit.TestKit)
 		end)
 
 		t.it("answers an open code every time, and finds giftcode only the first time", function()
-			local state = at(2)
+			local state = unlocked(2)
 			local line, found = Arg.enterCode(state, "HELLO", NOW)
 			t.expect(line).toBe("Is anyone out there?")
 			t.expect(#found).toBe(1)
@@ -417,7 +483,7 @@ return function(t: TestKit.TestKit)
 				local line, found = Arg.enterCode(state, code, NOW)
 				t.expect(line).toBe(nil)
 				t.expect(#found).toBe(0)
-				t.expect(next(state.found)).toBe(nil)
+				t.expect(state.found.giftcode).toBe(nil)
 			end
 			local line = Arg.enterCode(at(5), "NOPE", NOW)
 			t.expect(line).toBe(nil)
@@ -535,10 +601,47 @@ return function(t: TestKit.TestKit)
 
 			t.it("lets the Third Player happen only because of someone in Chapter 02 or later", function()
 				t.expect(Arg.thirdMay(at(1), ctx())).toBe(false)
-				t.expect(Arg.thirdMay(at(2), ctx())).toBe(true)
+				t.expect(Arg.thirdMay(at(2), ctx())).toBe(false) -- before the Lobby
+				t.expect(Arg.thirdMay(unlocked(2), ctx())).toBe(true)
 				t.expect(Arg.thirdMay(at(Arg.ENDED), ctx())).toBe(false)
 				local found = at(1)
 				t.expect(Arg.discover(found, "third_player", NOW)).toBe(true) -- but found in Chapter 01
+			end)
+
+			t.it("looks for ■■■ only from 7 to 10 in the morning, at 15 %, for sure on the 15th try", function()
+				-- NOW is 08:00 UTC: in the window at UTC+0, 06:00 at UTC-2, 10:00 at UTC+2.
+				local state = unlocked(2)
+				t.expect(Arg.check(at(2), "missing_player", ctx())).toBe(false) -- before the Lobby
+				t.expect(Arg.check(state, "missing_player", ctx({ offsetMinutes = -120 }))).toBe(false)
+				t.expect(Arg.check(state, "missing_player", ctx({ offsetMinutes = 120 }))).toBe(false)
+				t.expect(state.tries.missing_player).toBe(nil) -- outside the window nothing is rolled
+				t.expect(Arg.check(
+					state,
+					"missing_player",
+					ctx({
+						random = function()
+							return 0.14
+						end,
+					})
+				)).toBe(true)
+				for _ = 1, 14 do
+					t.expect(Arg.check(state, "missing_player", ctx())).toBe(false)
+				end
+				t.expect(Arg.check(state, "missing_player", ctx())).toBe(true)
+			end)
+
+			t.it("shows note #11 only after The Third Player, and #10 hints at it", function()
+				local function ids(state: Arg.State): { [number]: boolean }
+					local set = {}
+					for _, note in Arg.stateFor(state).notes do
+						set[note.id] = true
+					end
+					return set
+				end
+				t.expect(ids(at(3))[10]).toBe(true)
+				t.expect(ids(at(3))[11]).toBe(nil)
+				t.expect(ids(unlocked(3))[11]).toBe(true)
+				t.expect(ids(unlocked(2))[10]).toBe(nil) -- a Chapter 03 note
 			end)
 
 			t.it("plays The Forgotten piece by piece, then waits", function()
@@ -560,7 +663,8 @@ return function(t: TestKit.TestKit)
 
 			t.it("takes ■■■'s invitation only with its id, in time, while the key is still to find", function()
 				local invite = { id = 7, expiresAt = NOW + 30 }
-				local state = at(2)
+				t.expect(Arg.acceptInvite(at(2), invite, 7, NOW)).toBe(false) -- before the Lobby
+				local state = unlocked(2)
 				t.expect(Arg.acceptInvite(state, invite, 8, NOW)).toBe(false) -- another id
 				t.expect(Arg.acceptInvite(state, invite, "7", NOW)).toBe(false)
 				t.expect(Arg.acceptInvite(state, nil, 7, NOW)).toBe(false) -- none sent
