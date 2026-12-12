@@ -20,6 +20,7 @@ local DUCK = 0.5 -- the music's share under a Pause or Game Over panel
 local CUT = TweenInfo.new(0.08) -- the music stopping short (hushed)
 local RETURN = TweenInfo.new(1.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In) -- and coming back
 local HISTORY = 100 -- cues remembered for the Studio debug bridge (`sounds`)
+local SONG_VOLUME = 0.6 -- a song played once (Block Rain's ending); its id comes from the server, so not in Theme
 
 local Audio = {}
 
@@ -45,6 +46,9 @@ local ducked = false
 local hushed = false
 local ambientName: string? = nil
 local ambient: Sound? = nil
+local song: Sound? = nil
+local musicBox: { [string]: string }? = nil -- the Music Box Sfx set (cue -> id), sent by the server after the ending
+local musicBoxWorn = false
 
 local function assetOf(list: { [string]: Theme.SoundAsset }, name: string): Theme.SoundAsset?
 	local asset = list[name]
@@ -62,19 +66,24 @@ local function trackLevel(asset: Theme.SoundAsset): number
 	return if hushed then 0 else asset.volume * (if ducked then DUCK else 1)
 end
 
--- Plays a cue from Theme.Sounds once. `pitch` (1 = as recorded) raises or lowers it, e.g. for bigger combos.
-function Audio.play(cue: string, pitch: number?)
-	table.insert(history, if pitch and pitch ~= 1 then `{cue}@{string.format("%.2f", pitch)}` else cue)
+-- Plays a cue from Theme.Sounds once. `pitch` (1 = as recorded) raises or lowers it, e.g. for bigger combos. While the
+-- Music Box set is worn, its version of the cue plays instead; `fromMusicBox` plays that version even when it is not
+-- worn (the Keepsake Menu's blocks), and nothing before the set is known.
+function Audio.play(cue: string, pitch: number?, fromMusicBox: boolean?)
+	local asset = assetOf(Theme.Sounds, cue)
+	local swap = if musicBox and (musicBoxWorn or fromMusicBox) then musicBox[cue] else nil
+	local id = if swap and swap ~= "" then swap elseif fromMusicBox then nil else asset and asset.id
+	local label = if id and id == swap then `{cue}~musicbox` else cue
+	table.insert(history, if pitch and pitch ~= 1 then `{label}@{string.format("%.2f", pitch)}` else label)
 	if #history > HISTORY then
 		table.remove(history, 1)
 	end
-	local asset = assetOf(Theme.Sounds, cue)
-	if not asset or voices >= MAX_VOICES or groups.sfx.Volume <= 0 then
+	if not asset or not id or voices >= MAX_VOICES or groups.sfx.Volume <= 0 then
 		return
 	end
 	local sound = Instance.new("Sound")
 	sound.Name = cue
-	sound.SoundId = asset.id
+	sound.SoundId = id
 	sound.Volume = asset.volume
 	sound.PlaybackSpeed = pitch or 1
 	sound.SoundGroup = groups.sfx
@@ -173,6 +182,37 @@ function Audio.setAmbient(name: string?)
 		sound.Parent = SoundService
 		sound:Play()
 		ambient = sound
+	end
+end
+
+-- The Music Box Sfx set the server sends after the ending (cue -> id; "" keeps the usual cue), or nil.
+function Audio.setMusicBox(ids: { [string]: string }?)
+	musicBox = ids
+end
+
+-- Whether the Music Box set is worn (the Sfx cosmetic `musicbox`).
+function Audio.wearMusicBox(on: boolean)
+	musicBoxWorn = on
+end
+
+-- Plays asset `id` once on the Music channel, apart from the track (which may be hushed meanwhile); nil or "" stops it.
+function Audio.setSong(id: string?)
+	if song then
+		song:Destroy()
+		song = nil
+	end
+	if id and id ~= "" then
+		local sound = Instance.new("Sound")
+		sound.Name = "Song"
+		sound.SoundId = id
+		sound.Volume = SONG_VOLUME
+		sound.SoundGroup = groups.music
+		sound.Parent = SoundService
+		sound.Ended:Once(function()
+			sound:Destroy()
+		end)
+		sound:Play()
+		song = sound
 	end
 end
 

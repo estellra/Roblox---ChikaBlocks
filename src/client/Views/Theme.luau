@@ -397,7 +397,7 @@ local Theme: Theme = {
 		garbageHit = { id = "rbxassetid://114654372057475", volume = 0.8 },
 		win = { id = "rbxassetid://109885434835802", volume = 0.9 },
 		lose = { id = "rbxassetid://111074236354716", volume = 0.8 },
-		knock = { id = "", volume = 0.5 }, -- a soft knock as an odd line or faded block appears (PHASE10)
+		knock = { id = "rbxassetid://90968282073528", volume = 0.5 }, -- a soft knock as an odd line or faded block appears (PHASE10)
 	},
 	-- Looping lo-fi tracks. A track without an asset falls back to `play`, then to silence.
 	Music = {
@@ -405,10 +405,10 @@ local Theme: Theme = {
 		play = { id = "rbxassetid://71485689502747", volume = 0.5 },
 		pvp = { id = "rbxassetid://138290984247672", volume = 0.5 },
 	},
-	-- PHASE10 placeholders: nothing that gives the story away lives here (those ids come from the server).
+	-- PHASE10: nothing that gives the story away lives here (those ids come from the server).
 	Ambient = {
-		whisper = { id = "", volume = 0.35 }, -- faint, unclear whispering, 10-20 s loop
-		wind = { id = "", volume = 0.3 }, -- a light wind, ~30 s loop (the Liminal Lobby)
+		whisper = { id = "rbxassetid://126379555075540", volume = 0.35 }, -- a soft whispered line in Japanese, 16 s loop
+		wind = { id = "rbxassetid://85185751001332", volume = 0.3 }, -- a light wind, ~30 s loop (the Liminal Lobby)
 	},
 	MinTouchTarget = Vector2.new(44, 44),
 }

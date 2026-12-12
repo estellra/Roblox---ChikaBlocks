@@ -64,7 +64,7 @@ export type Start = {
 	wrong: string,
 	pause: string,
 }
-export type Ending = { first: string, lines: { string }, picture: { string } }
+export type Ending = { first: string, lines: { string }, picture: { string }, music: string? }
 
 type Falling = { id: string, shape: Pieces.Piece, button: TextButton, x: number, y: number, speed: number }
 
@@ -1166,6 +1166,7 @@ function BlockRainView.showEnding(self: BlockRainView, ending: Ending)
 		local fade = TweenInfo.new(if reduced then 0 else 1.5)
 		TweenService:Create(self.wash, fade, { BackgroundTransparency = 1 }):Play()
 		TweenService:Create(self.stains, fade, { GroupTransparency = 1 }):Play()
+		Audio.setSong(ending.music) -- the music box, under the hushed track
 		-- 64 tiles of the picture, left to right and top to bottom (its colours until its image is uploaded).
 		for index, hex in ending.picture do
 			local block = self.cells[index]
@@ -1239,6 +1240,7 @@ function BlockRainView.close(self: BlockRainView)
 	self.backdrop.Enabled = false
 	self.gui.Enabled = false
 	self.inviteGui.Enabled = false
+	Audio.setSong(nil)
 	Audio.setHushed(false)
 	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(self.gui) then
 		GuiService.SelectedObject = nil

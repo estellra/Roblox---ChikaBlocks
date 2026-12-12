@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Audio = require("../Util/Audio")
 local Block = require("../Views/Block")
 local BlockSkins = require("../Cosmetics/BlockSkins")
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
@@ -52,6 +53,7 @@ function CosmeticController.start(_self: any)
 			BlockSkins.equipped = skin
 			Block.repaint(playerGui) -- the menu's floating blocks, and a board left from the last run
 		end
+		Audio.wearMusicBox(Cosmetics.equipped(profile.cosmetics.equipped, "Sfx") == "musicbox")
 		wardrobe:setWardrobe(profile.cosmetics)
 	end
 	GameController.onProfileChanged(apply)

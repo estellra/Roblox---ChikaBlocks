@@ -137,6 +137,7 @@ function ArgService.endingEvent(player: Player)
 		first = ending.first,
 		lines = ending.lines,
 		picture = ArgPatterns.PICTURE,
+		music = ArgConfig.ENDING_MUSIC,
 	})
 end
 

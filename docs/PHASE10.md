@@ -496,17 +496,30 @@ Những thứ **không cần asset ảnh** (vẽ bằng code):
 
 ### Asset còn thiếu (2026-12-12)
 
-Chưa có file nào cho các asset dưới đây. Code chạy được khi id rỗng (im lặng, hoặc vẽ như món mặc định).
+Asset 1–5 đã có file trong `assets/audio/arg/` và đã upload (mục [Kết quả asset âm thanh](#kết-quả-asset-âm-thanh-2026-12-12)); 6, 7 chưa có. Code chạy được khi id rỗng (im lặng, hoặc vẽ như món mặc định).
 
 | # | Asset | Dùng ở | Quy cách | Id để ở |
 |---|---|---|---|---|
-| 1 | Tiếng gõ khẽ (`knock`) | Mọi câu Echo, khối mờ, câu Echo ở Enter code | Một tiếng dưới 1 giây, nhẹ | `Theme.Sounds.knock` |
-| 2 | Tiếng thì thầm (`whisper`) | Silence Secret | Vòng lặp 10–20 giây, không nghe rõ chữ, nhỏ | `Theme.Ambient.whisper` |
-| 3 | Tiếng gió (`wind`) | Liminal Lobby, lúc bấm khối cửa | Vòng lặp khoảng 30 giây, nhẹ | `Theme.Ambient.wind` |
-| 4 | Nhạc hộp ending | Lúc bức tranh 64 ô hiện ra | Bản music box của nhạc menu, 30–60 giây | Server (spoil) |
-| 5 | Bộ Sfx `Music Box` (7 tiếng) | Món Sfx tri ân: thay `pick`, `place`, `invalid`, `rotate`, `clear`, `combo`, `boardClear` | Mỗi tiếng dưới 1,5 giây, cùng âm sắc hộp nhạc; `clear`/`combo` đổi cao độ như bản thường. Một nốt của bộ này dùng lại cho cặp khối hồng–xanh ở Menu Kỷ Vật | Server, gửi sau ending |
+| 1 | Tiếng gõ khẽ (`knock`) | Mọi câu Echo, khối mờ, câu Echo ở Enter code | Một tiếng dưới 1 giây, nhẹ | `Theme.Sounds.knock` · file `knock.flac` |
+| 2 | Tiếng thì thầm (`whisper`) | Silence Secret | Vòng lặp 10–20 giây, nhỏ; giọng nữ ngọt, mềm thủ thỉ sát tai kiểu ASMR Nhật (bạn đổi lại 12/12) | `Theme.Ambient.whisper` · file `whisper.flac` |
+| 3 | Tiếng gió (`wind`) | Liminal Lobby, lúc bấm khối cửa | Vòng lặp khoảng 30 giây, nhẹ | `Theme.Ambient.wind` · file `wind.flac` |
+| 4 | Nhạc hộp ending | Lúc bức tranh 64 ô hiện ra | Bản music box của nhạc menu, 30–60 giây | Server (spoil): `ArgConfig.ENDING_MUSIC` · file `ending_musicbox.flac` |
+| 5 | Bộ Sfx `Music Box` (7 tiếng) | Món Sfx tri ân: thay `pick`, `place`, `invalid`, `rotate`, `clear`, `combo`, `boardClear` | Mỗi tiếng dưới 1,5 giây, cùng âm sắc hộp nhạc; `clear`/`combo` đổi cao độ như bản thường. Một nốt của bộ này dùng lại cho cặp khối hồng–xanh ở Menu Kỷ Vật | Server, gửi sau ending: `ArgConfig.MUSIC_BOX_SFX` · file `musicbox_<cue>.flac` |
 | 6 | Board `River's Sketchbook` | Món BoardTheme tri ân | Nền board PNG `1024×1024` (giấy vở vẽ kem, ô kẻ chì mờ, mép giấy hơi quăn) + 2 mảnh băng dính washi PNG nền trong khoảng `256×96` (hồng chấm bi, lavender sọc), xem `06-board-river-sketchbook.jpg` | Server, gửi sau ending |
 | 7 | 13 icon badge | Badge | PNG `512×512`, giữ hình trong vòng tròn giữa | `ArgConfig` |
+
+### Kết quả asset âm thanh (2026-12-12)
+
+- **Làm bằng ElevenLabs** (Sound Effects v3 cho 1–3 và 5, Music v2.5 cho 4), 2–3 take mỗi tiếng, giữ take tốt nhất theo số đo (một tiếng gõ duy nhất, gió đều không giật, peak/RMS, độ sáng gần nhau trong bộ Music Box). `assets/audio/arg/process.py` cắt đầu, fade, chuẩn hoá và xuất FLAC 44,1 kHz.
+- **File:** `knock` 0,60 s; `whisper` 16,00 s (giọng thư viện "Yuki – Japanese ASMR Whisper" thì thầm một câu liền mạch, để nghe chứ không cần hiểu: 静か… こうしていると、時間がゆっくり流れていくみたい。音を消してくれて、ありがとう。もう少しだけ、ここにいてもいいかな… またあとでね。 "Yên tĩnh quá… Cứ thế này, thời gian như trôi chậm lại. Cảm ơn vì đã tắt tiếng đi. Mình ở lại đây thêm chút nữa được không… Hẹn gặp lại nhé."; cắt ù dưới 90 Hz, ~3,5 s lặng sau câu chào để vòng lặp nghỉ, hai đầu đều lặng nên nối không vết); `wind` 30,00 s (vòng lặp liền của ElevenLabs, giữ nguyên từng mẫu, không fade); `ending_musicbox` 42,8 s, chỉ hộp nhạc, chậm dần ở cuối; `musicbox_{pick,place,invalid,rotate,clear,combo,boardClear}` 0,6–1,45 s, cùng độ to (RMS).
+- **Cùng âm sắc:** `place` và `invalid` dựng từ chính nốt của `pick` (hạ 5 cung; hạ 8 rồi gần 12 cung, hơi lệch, thành hai nốt rơi). `clear`/`combo`/`boardClear`/`rotate` là take riêng.
+- **Code:** `Audio.setMusicBox` (bộ id từ `ArgState.musicBox`, chỉ có sau ending) và `Audio.wearMusicBox` (CosmeticController, Sfx = `musicbox`): đang mặc thì 7 cue phát bản Music Box, vẫn đổi cao độ như cũ; id rỗng thì phát cue thường. Cặp khối ở Menu Kỷ Vật phát `place` của bộ (`Audio.play(cue, nil, true)`), kể cả khi không mặc. `ArgEvent("ending")` mang `music`; Block Rain gọi `Audio.setSong` lúc tranh hiện, dừng khi đóng. Debug `sounds` ghi `pick~musicbox` khi cue dùng bộ này.
+- **Test:** `MUSIC_BOX_SFX` chỉ gửi sau ending, đúng 7 cue, id dạng `rbxassetid://`. 625 pass.
+- **Chưa làm:** tiếng gió nhẹ trên Menu Kỷ Vật (Audio chỉ có một ambient; whisper của menu im lặng và gió Lobby đã dùng chỗ đó, cần chỗ biết lúc menu đang hiện).
+- **Duyệt (12/12):** bạn duyệt `knock`, `wind`, nhạc hộp ending và bộ Music Box. `whisper` làm lại ba lần theo hướng giọng ASMR; bạn duyệt lần ba (một câu nói liền, không còn ねぇ/しー lặp lại).
+- **Đã upload (12/12)** qua Open Cloud dưới tài khoản của bạn, đều đang chờ Roblox kiểm duyệt (Reviewing): `knock` 90968282073528, `whisper` 126379555075540, `wind` 85185751001332 (`Theme`); nhạc hộp ending 139852580478039 (`ArgConfig.ENDING_MUSIC`); Music Box pick 98777890200755, place 110534686670747, invalid 127441958134453, rotate 77157094861430, clear 109894141793967, combo 129559543012429, boardClear 115895940836192 (`ArgConfig.MUSIC_BOX_SFX`). Tên trên Roblox trung tính ("ChikaBlocks knock", "ChikaBlocks lullaby", "ChikaBlocks chime …").
+- **Thử trong Studio (12/12):** cả 11 id tải được, đúng độ dài. Echo phát `knock`; Music về 0 thì `whisper` lặp; ending phát nhạc hộp (nhóm Music, 42,84 s) khi tranh hiện; sau ending, Sfx `musicbox` được mặc và ván solo ghi `place~musicbox`, `clear~musicbox`. Tài khoản test đã về chương 1.
+- **Bản quyền:** tài khoản ElevenLabs đang ở gói free, theo điều khoản của ElevenLabs gói này không có quyền dùng thương mại. Cần xem lại điều khoản (hoặc lên gói trả phí) trước khi publish game có các tiếng này.
 
 Không cần asset riêng: combo `Paper Stars & Moonlight`, gió và đom đóm của Menu Kỷ Vật, ảnh đại diện mờ của `■■■`, ảnh xem trước trên thẻ Board/Combo FX/SFX (vẽ bằng code như preview).
 

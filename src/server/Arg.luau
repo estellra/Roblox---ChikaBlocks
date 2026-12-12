@@ -92,6 +92,7 @@ export type ClientState = {
 	memory: boolean, -- the Lobby offers the Pacifist game (Chapter 05)
 	lobbyText: typeof(ArgContent.LOBBY)?, -- the Lobby's words, once its door is open
 	picture: { string }?, -- after the ending: the picture (hex colours), for the menu's wallpaper
+	musicBox: typeof(ArgConfig.MUSIC_BOX_SFX)?, -- after the ending: the Music Box Sfx set
 	house: { ArgPatterns.PiecePlacement }?, -- after the ending: the little house on the menu
 }
 
@@ -376,6 +377,7 @@ function Arg.stateFor(state: State): ClientState
 		memory = chapter == EGGS.pacifist.chapter,
 		lobbyText = if chapter >= 2 then ArgContent.LOBBY else nil,
 		picture = if ended then ArgPatterns.PICTURE else nil,
+		musicBox = if ended then ArgConfig.MUSIC_BOX_SFX else nil,
 		house = if ended then ArgPatterns.PROMISE else nil,
 	}
 end

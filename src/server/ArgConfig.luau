@@ -42,6 +42,18 @@ local config = {
 	},
 
 	ENDING_REWARDS = { "memory", "promise" }, -- cosmetics granted with the ending (Cosmetics, source "secret")
+	-- They spoil the ending too (assets/audio/arg): the music box played as Block Rain's picture appears (sent with
+	-- ArgEvent "ending"), and the Music Box Sfx set, Theme.Sounds cue -> id (sent with ArgState after the ending).
+	ENDING_MUSIC = "rbxassetid://139852580478039",
+	MUSIC_BOX_SFX = {
+		pick = "rbxassetid://98777890200755",
+		place = "rbxassetid://110534686670747",
+		invalid = "rbxassetid://127441958134453",
+		rotate = "rbxassetid://77157094861430",
+		clear = "rbxassetid://109894141793967",
+		combo = "rbxassetid://129559543012429",
+		boardClear = "rbxassetid://115895940836192",
+	},
 	ENDING_MIN_SECONDS = 20, -- after Pacifist, the least time Block Rain can take; an earlier "ending" is refused
 	REPORTS = { count = 4, seconds = 10 }, -- ArgReport per player (beyond this they are dropped)
 	CLOCKS = { count = 3, seconds = 60 }, -- ArgClock per player

@@ -13,8 +13,10 @@
 -- floor goes, as a dashed outline); "missing_wrong" { text, cells } (a line and where the piece goes); "remembered"
 -- { text } (the match's quiet end: the line and Continue, back to the menu);
 -- "pacifist" { text, invite, wrong, pause, house, hints, noiseShare, hintSeconds } (Block Rain, after its invitation; a
--- finished house is reported as "ending"); "ending" { first, lines, picture } (the picture and the last words).
--- After the ending the menu keeps the little house, and the picture as wallpaper when it is worn.
+-- finished house is reported as "ending"); "ending" { first, lines, picture, music } (the picture and the last words,
+-- with the music box as the picture appears).
+-- After the ending the menu keeps the little house, and the picture as wallpaper when it is worn; state.musicBox is
+-- the Music Box Sfx set (Audio.setMusicBox).
 -- Once the Lobby is open, the menu also goes quiet whenever Music is at 0, with the Lobby's door.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -384,6 +386,7 @@ function ArgController.start(_self: any)
 	toast = CornerToast.new(Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui)
 	Net.ArgState.OnClientEvent:Connect(function(newState: any)
 		state = newState
+		Audio.setMusicBox(if typeof(newState.musicBox) == "table" then newState.musicBox else nil)
 		stateChanged:Fire(newState)
 		updateMenu()
 	end)

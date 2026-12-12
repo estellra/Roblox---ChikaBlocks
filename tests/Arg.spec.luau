@@ -127,6 +127,20 @@ return function(t: TestKit.TestKit)
 			t.expect(ended.house).toBe(ArgPatterns.PROMISE)
 		end)
 
+		t.it("sends the Music Box set only after the ending, one id per cue it replaces", function()
+			t.expect(Arg.stateFor(at(5)).musicBox).toBe(nil)
+			t.expect(Arg.stateFor(at(Arg.ENDED)).musicBox).toBe(ArgConfig.MUSIC_BOX_SFX)
+			local cues = {}
+			for cue, id in ArgConfig.MUSIC_BOX_SFX :: { [string]: string } do
+				table.insert(cues, cue)
+				t.expect(id == "" or string.match(id, "^rbxassetid://%d+$") ~= nil).toBe(true)
+			end
+			table.sort(cues)
+			t.expect(table.concat(cues, " ")).toBe("boardClear clear combo invalid pick place rotate")
+			local music = ArgConfig.ENDING_MUSIC
+			t.expect(music == "" or string.match(music, "^rbxassetid://%d+$") ~= nil).toBe(true)
+		end)
+
 		t.it("ends on seven lines, the last thanking the player by name, with no dedication screen", function()
 			local ending = ArgContent.ENDING :: any
 			t.expect(#ending.lines).toBe(7)
