@@ -178,6 +178,26 @@ Thứ tự M42 → M46 theo chương, nên mỗi mốc xong là chơi được t
 
 Sau M46: bạn tạo 13 badge và asset, điền id vào `ArgConfig` và `Theme`, rồi chơi lại toàn bộ để chỉnh thời gian và âm lượng.
 
+### M47–M50: thay giao diện tạm bằng mockup đã duyệt
+
+Mockup và đặc tả kỹ thuật đầy đủ (màu, bố cục, trạng thái, danh sách CẤM làm sai) nằm ở [MOCKUP_CH05.md](MOCKUP_CH05.md) cùng 4 file preview chuẩn trong `docs/mockups/ch05/previews/` (`ch01_04_arg_preview.html`, `ch05_revised_preview.html`, `ch05_gameplay_ending_preview.html`, `ch05_tribute_preview.html`). Khung hỗ trợ: PC, điện thoại dọc (`390×844` — không làm mobile ngang), tay cầm/TV.
+
+| Mốc | Nội dung | Kiểm |
+|---|---|---|
+| **M47** Echo và Chapter 01–04 | `EchoLine`: cùng kiểu với thoại ending (MOCKUP_CH05 mục 0.2): lớp tối `#1d1720` 28 %, chữ `#f4eef2` đậm căn giữa, PC 24 px / Mobile 18 px / TV 30 px, bóng đổ mềm (lớp chữ tối lệch 2 px), không hộp nền sau chữ; dùng cho mọi câu Echo. Ghi chú trong Lobby: 3 mẩu giấy `note-scrap-{a,b,c}-512.png`, Development Note (giấy kẻ ô tím nhạt, chữ monospace), Unsaved (góc mờ dần, con trỏ `_` chớp), #11 là tranh sáp màu Hướng B hoàn chỉnh không chữ. Silence Secret: câu trong Settings mờ (`opacity ≈ 0,34`); menu giữ 100 % bố cục & mascot gốc, mọi khối nền đứng yên trừ đúng một khối, không viền hay sáng khi hover (bỏ `MascotAside`). Enter code: giữ nguyên 100 % art `assets/redeem/`, khi là code ARG chỉ hạ tông tím sương nhẹ, viền tím mờ quanh ô nhập, bụi sáng, câu Echo bên dưới. Lời mời `■■■`: thẻ Duel thật làm cũ, hơi nhòe, glitch nhẹ. Trận với `■■■`: dùng đúng giao diện PVP thật (`07-match-playing`), ẩn rank đối thủ, khung nét đứt cho nền nhà, kết thúc là lớp tối lặng 44 %, dòng `"You remembered."` và nút Clay xám `Continue` (`[A]` trên Console) về menu (không bảng điểm, không `"You win!"`). Khối cửa của Silence Secret: viền chọn vàng chỉ khi được chọn bằng tay cầm. Khối mờ (Forgotten Move / Board Remembers): mỗi lần chỉ thoáng hiện 1 mảnh khoảng 4 ô của pattern. The Third Player: đặt từng khối mờ rời trên board Co-op (không vẽ outline nhà) + toast góc trên `"■■■ placed a block."` / `"■■■ is waiting for someone..."` (đổi `[ ]` thành `■■■` trong `ArgContent`) | Studio, PC và Device Simulator dọc: chữ Echo đọc được trên board kem và trên bầu trời; từng egg Ch01–04 bằng lệnh debug `arg`; Reduce Motion tắt chớp và bụi. Lune: các test đang có vẫn qua sau khi đổi chuỗi |
+| **M48** Liminal Lobby | Lobby dựng từ Main Menu gốc, cũ dần theo 5 giai đoạn (Chapter 01→05): nút Clay liền nét phai màu; mọi nút bấm được nhưng mất chức năng (`?` nói "I don't remember how this works anymore.", Cosmetic không phản hồi); góc trái trên là nút chữ `Wake up` (về menu thường); nút Play sáng dịu ở Chapter 05; trước đó và sau ending nút Play mờ, bấm không phản hồi (code hiện ẩn nút sau ending, phải đổi). Chi tiết: logo lệch và khuyết vài pixel, mascot thỉnh thoảng mất một frame, khối hồng và chữ `Waiting for ████` thoáng hiện cạnh mascot, con trỏ ảo thứ hai trôi chậm rồi tan, khối nền rơi và đôi khi glitch biến mất. Ghi chú vẫn bày trong phòng, ngoài cụm nút. Nút Wardrobe ở Main Menu đổi thành chữ `Cosmetic` | Studio với `arg chapter 1..6`: đúng giai đoạn, Play chỉ sáng và vào được ván ở Chapter 05, các chương khác (kể cả sau ending) là nút mờ không phản hồi; `Wake up` và Play tới được bằng tay cầm; Reduce Motion: không chớp, không trôi |
+| **M49** Ván cuối và ending | Lời mời 1A: một nút Play, thanh đếm 10 giây màu vàng bơ ở mép dưới thẻ. Block Rain dựng từ màn Solo: vệt ố loang trên board (ô vẫn bình thường), 2 thẻ khay cũ chỉ để trang trí, HUD `SCORE` cố định `1314` có glitch nhẹ, nút Pause nói "Won't you finish this last game with me?", không có đường thoát (Esc/B không làm gì). **Bỏ làm chậm** (nút Slow, Shift, X, hệ số 20 %). Bóng ngôi nhà mờ dần hiện sau vài câu gợi ý. Con trỏ ảo dùng PNG `cursor-3a2-idle/hold` (hotspot 35, 28; cỡ ~1 ô). Bức tranh Hướng A: 64 ô lấy từ `picture-ending-tiles-1024.png` (mỗi ô một `ImageLabel` với `ImageRectOffset` 128 px), lộ dần như hiện nay. Thoại 7 câu mới, câu 7 thay `[player_name]` bằng `DisplayName` của người chơi ngay trên client. Bỏ màn đen, dòng đề tặng (`ENDING.last`) và nút Back; nút `One more game?` về Main Menu | Lune: `BlockRain` không còn trạng thái chậm; `ArgContent.ENDING` có 7 câu và không có `last`. Studio: đi hết ván cuối bằng chuột và bàn phím; Esc trong mưa không thoát; ending tới `One more game?` rồi về menu; Reduce Motion: tranh hiện ngay |
+| **M50** Gói tri ân và Menu Kỷ Vật | `Cosmetics.Item` có thêm `description: string?`. Slot và tab: Wallpaper, Blocks, Board, Combo FX, SFX, mỗi slot một món mặc định miễn phí. Món secret: `memory` (atlas v2), hình nền `moonlit` ("Moonlit Keepsake", thay `promise`), board `sketchbook` ("River's Sketchbook"), combo `paperstars` ("Paper Stars & Moonlight"), sfx `musicbox` ("Music Box"); mô tả như bảng ở MOCKUP_CH05 mục B7. Thẻ secret có nhãn `✦ A gift from River?`, nền ánh trăng trắng–lavender; Equip thì sáng dịu và toast `✦ Equipped`. Server lúc ghi `ending`: cấp và **mặc luôn** cả 5 món. Danh hiệu `✦ Remembered` sau ending. Menu Kỷ Vật (khi mặc `moonlit`): bỏ mascot và tagline, ảnh nền PC/mobile, tiêu đề và nút theo bảng màu đêm, đom đóm và gió nhẹ, huy hiệu `Lv N · ✦ Remembered`, ngôi nhà pixel 2D đúng hình The Promise (20 ô, không cửa, như menu hiện nay) và đúng 2 khối hồng–xanh góc dưới trái; bấm ngôi nhà mở khung Polaroid với tranh sáp màu `✦ The Promise`. Menu Sky giữ như cũ, không có ngôi nhà | Lune: `canEquip` cho 3 slot mới; người đang có `promise` được đổi sang `moonlit` (sở hữu và đang mặc); `endingRewards` cấp và mặc đủ 5 món một lần; mọi món secret có `description`. Studio: sau `arg ending`, menu vào thẳng Menu Kỷ Vật, khởi động lại vẫn vậy; Wardrobe có 5 tab, đổi từng món; easter egg mở và đóng bằng chuột, chạm và tay cầm |
+
+Quyết định cho M47–M50:
+- **`promise` thành `moonlit`.** Hình nền 64 ô bị bỏ. Ai đã có `promise` (tài khoản thử, chưa ai ngoài đó) được đổi sang `moonlit` lúc nạp profile; `Cosmetics.equipped` vốn trả về mặc định khi id không còn trong catalog.
+- **Danh hiệu `✦ Remembered`** chỉ thay chữ danh hiệu trên menu và Wardrobe. Bảng xếp hạng vẫn lưu chỉ số danh hiệu theo milestone như cũ, để không đổi dữ liệu đã lưu.
+- **Tên người chơi trong câu 7:** server gửi câu với `[player_name]`, client tự thay bằng `DisplayName` của chính mình. Không gửi tên qua mạng, không cần lọc.
+- **Asset có tính spoil** (tranh sáp màu, bức tranh 64 ô, hình nền Moonlit, tiếng nhạc hộp) để id trên server, gửi kèm `ArgState` hoặc `ArgEvent` như Quyết định 13. Mẩu giấy và con trỏ không spoil, để trong `Theme`.
+- **Asset còn thiếu** cho M50: board `River's Sketchbook` và bộ Sfx `Music Box` (mục [Asset còn thiếu](#asset-còn-thiếu-2026-12-12)). Nếu chưa có, món vẫn mặc được nhưng trông và nghe như mặc định (`pending` như Memory Blocks ở M46).
+
+Thứ tự: M47 trước vì dòng Echo dùng ở mọi chương. M48, M49, M50 làm theo thứ tự nào cũng được.
+
 ## Kết quả M41
 
 Làm ngày 2026-12-11. Lune: 595 test pass (thêm `tests/Arg.spec.luau`); selene sạch.
@@ -315,31 +335,9 @@ Chưa kiểm tra được: tay cầm thật (đường phím dùng chung code v�
 
 - **Test thủ công** (sau khi publish): đi hết Block Rain bằng cảm ứng (Device Simulator và điện thoại thật: khối nằm trên ngón tay, nút Slow) và bằng tay cầm (R1 chọn khối, A cầm/thả, D-pad và cần trái, X làm chậm, B bỏ, A nhận lời mời và bấm Back); bật Reduce Motion của Roblox rồi xem phần ending; xoay điện thoại ở menu sau ending (bức tranh phải phủ kín cả hai chiều); thoát game giữa Block Rain rồi vào lại Lobby chơi lại.
 
-## Cần mockup UI
+## Mockup UI (Đã chốt & Xóa bản nháp cũ)
 
-Những chỗ của ARG đang dùng giao diện tạm, chờ bạn làm mockup (cập nhật mỗi mốc). Đặc tả đầy đủ cho các màn của Chapter 05 và ending (từ "Lời mời ván cuối" trở xuống, và nút Play của Lobby) nằm ở [MOCKUP_CH05.md](MOCKUP_CH05.md).
-
-| Chỗ | File | Hiện tại | Cần mockup cho |
-|---|---|---|---|
-| Liminal Lobby | `Views/LiminalView.luau` | Bầu trời menu phai màu, logo mờ trượt xuống, ghi chú là khung kem có số, lưới 5×4 lệch nhẹ, nút Home góc trái | Toàn bộ phòng: cách bày ghi chú, mẩu giấy (2–3 kiểu), viền sáng của ghi chú mới, những thứ "thiếu hoặc sai chỗ"; nút Play ở Chapter 05 (đang là nút Clay góc phải trên) |
-| Tờ giấy ghi chú | `Views/LiminalView.luau` | Thẻ kem xoay nhẹ trên nền tối: số, tiêu đề, chữ, nút X | Trang đọc ghi chú; kiểu "Development Note" và "Unsaved" có khác nhau không |
-| Bức vẽ ngôi nhà (#11) | `Views/LiminalView.luau` | 20 ô màu phẳng trên nền xanh; nền nhà xanh trên nền xanh nên khó thấy | Ảnh sáp màu (đã có trong mục [Asset](#asset)); nếu vẫn vẽ bằng code thì cần màu nền khác |
-| Menu im lặng và cửa vào | `Views/MenuView.luau` | Mascot buồn, khối cửa trôi 36 px | Ảnh mascot nhìn nghiêng (`Theme.Images.MascotAside`); khối cửa có cần dấu hiệu gì khi dùng tay cầm hay Reduce Motion không |
-| Câu mờ trong Settings | `Views/SettingsView.luau` | Chữ xám nhỏ dưới hai thanh trượt, hiện ~6 giây | Vị trí và kiểu chữ |
-| Dòng chữ của Echo | `Views/EchoLine.luau` | Nền tối nhẹ, một dòng chữ trắng giữa màn | Kiểu chữ, màu, có hiệu ứng gì (Rotate Secret, The Forgotten Move, các câu sau này) |
-| Câu Echo ở Enter code | `Views/RedeemView.luau` | Chữ nhạt dưới ô nhập; mascot của màn vẫn cười | Cách Echo trả lời khác thông báo thường; mascot phản ứng ra sao |
-| Khối mờ trên board | `Views/BoardView.luau` (`flashEcho`, `addEcho`) | Khối màu thường, trong suốt 60 %; dùng cho The Forgotten Move, The Board Remembers, viền nền nhà của `■■■` và khối của The Third Player | Có cần kiểu khác (viền, nhòe) không; viền nền nhà có nên là đường viền thay vì khối |
-| Lời mời của `■■■` | `Views/CoopInviteView.luau` (dùng lại) | Y hệt thẻ lời mời Duel, tên `■■■`, thanh đếm 30 giây | Giữ y hệt lời mời thật hay có gì lạ (chữ nhòe, avatar trống) |
-| Trận với `■■■` | `PvpRunController`, `OpponentBoardView` (không sửa) | Màn PVP thường; board đối thủ hiện nhà từng khối; kết thúc hiện bảng "You win!" thường dưới câu "You remembered." | Ảnh đại diện và tên của `■■■` trên màn VS; có ẩn điểm và bảng kết quả không; màn kết thúc riêng |
-| Khối lạ (The Wrong Piece) | `Views/StrayPiece.luau` | 6 ô xám tím không thẳng hàng, to lên khi nhặt, trôi chậm theo tay, mờ dần khi thả | Hình và màu "không thuộc skin nào"; hiệu ứng lúc biến mất |
-| The Third Player trong Co-op | `Controllers/ArgController.luau` | Khối mờ cộng dồn trên board, câu ở `EchoLine`, nhạc tắt | Thông báo "[ ] placed a block." có nên giống thông báo Co-op thật (góc màn) thay vì `EchoLine` không |
-| Lời mời ván cuối | `Views/BlockRainView.luau` | Thẻ trắng giữa màn: một dòng chữ và nút Play | Có giống lời mời Duel của `■■■` ở Chapter 02 không; thanh đếm 10 giây |
-| Block Rain | `Views/BlockRainView.luau` | Bầu trời phai màu, board 8×8 ở giữa (62 % chiều cao), khối rơi cỡ ô board, viền vàng cho khối được chọn bằng phím, nút Slow góc phải dưới | Toàn màn: board, cỡ và tốc độ khối rơi, trạng thái Slow trông ra sao (màu, mờ, tiếng), nút Slow trên điện thoại |
-| Con trỏ ảo | `Views/BlockRainView.luau` | Bàn tay tutorial (`Theme.Images.Hand`) màu trắng mờ, trượt cùng khối | Bàn tay khác hay giữ cái này |
-| Bức tranh | `Views/BlockRainView.luau` | Mỗi ô một khung màu phẳng bo góc đè lên ô board, hiện dần từ trên xuống | Ảnh vẽ tay thay cho 64 ô, hay giữ ô vuông; thứ tự và nhịp hiện |
-| Hội thoại và dòng cuối | `Views/EchoLine.luau`, `Views/BlockRainView.luau` | Thoại ở `EchoLine`; dòng cuối chữ trắng trên nền đen, nút Back xám | Kiểu chữ dòng cuối, có credit hay ảnh gì thêm không |
-| Wardrobe: tab Menu | `Views/WardrobeView.luau` | Thẻ "Sky" và "Picture" chỉ có tên và nút Use, không có ảnh xem trước | Ảnh xem trước hình nền; ảnh xem trước Memory Blocks (atlas chưa vẽ, đang giống classic) |
-| Menu sau ending | `Views/MenuView.luau` (`setEnding`) | Ngôi nhà 12 px/ô ở góc dưới trái, cặp khối hồng–xanh 26 px trôi cạnh nó; hình nền `promise` là 64 ô màu phẳng phóng to phủ màn, khá rối sau các nút | Vị trí ngôi nhà và cặp khối (cả dọc lẫn ngang); hình nền nên là ảnh vẽ, làm mờ hay thu nhỏ |
+**Toàn bộ UI ARG (Chapter 01–05 & Ending) đã được chốt 100% và tổng hợp duy nhất tại [MOCKUP_CH05.md](MOCKUP_CH05.md)** (kèm 4 file HTML preview tương tác trong `docs/mockups/ch05/previews/`). Bảng yêu cầu mockup nháp cũ trước đây đã bị xóa để tránh xung đột khi triển khai [M47–M50](#m47m50-thay-giao-diện-tạm-bằng-mockup-đã-duyệt).
 
 ## Điều kiện kích hoạt
 
@@ -384,20 +382,23 @@ Upload dưới cùng chủ sở hữu với experience (tài khoản hoặc Grou
 
 ### Hình
 
-| Asset | Dùng ở | Quy cách | Phong cách |
-|---|---|---|---|
-| Mẩu giấy (2–3 kiểu) | Ghi chú trong Lobby | PNG nền trong, khoảng 512×512 | Giấy note pastel, mép xé, hơi ngả vàng như ảnh cũ; chữ do code viết lên, không vẽ chữ vào ảnh |
-| Bức vẽ ngôi nhà | Ghi chú #11 | PNG 512×512 | Tranh sáp màu trẻ con của The Promise (mái lavender, tường hồng, nền xanh) trên giấy |
-| Mascot nhìn nghiêng | Cửa vào Lobby | Cùng kích thước và nét với `MascotSad` | Mascot buồn, quay mặt sang một bên |
-| Con trỏ ảo | Block Rain | PNG nền trong, khoảng 128×128 | Có thể dùng lại bàn tay gợi ý của tutorial (`Theme.Images.Hand`) nhuộm màu nhạt; không cần ảnh mới |
-| Skin Memory Blocks | Phần thưởng ending | Atlas 9 mặt, mỗi mặt 320 px, như các skin khác | Mình vẽ được bằng `assets/block_skins/blocky.py` như gem, plush, sketch: khối pastel phai màu kiểu ảnh polaroid cũ. Bạn duyệt rồi upload |
-| 13 icon badge | Badge | PNG 512×512; Roblox cắt tròn, nên giữ hình trong vòng tròn giữa | Ẩn ý như tên badge: một khối, một mẩu giấy, `■■■`, ngôi nhà... trên nền pastel phai |
+**Đã xuất đầy đủ (2026-12-12)** tại `docs/mockups/ch05/assets/`, sẵn sàng upload Roblox (`MascotAside` đã bỏ vì menu im lặng giữ 100% mascot gốc):
 
-Những thứ **không cần asset**, vì code vẽ bằng khối có sẵn:
-- Hình nền bức tranh.
-- Ngôi nhà nhỏ trên menu và cặp khối hồng–xanh.
-- Khối lạ (màu glitch).
-- Khối mờ và bóng mờ.
+| Asset | Dùng ở | File & Quy cách | Trạng thái |
+|---|---|---|---|
+| 3 mẫu giấy note xé rách | Ghi chú Ký ức trong Lobby | `note-scrap-{a,b,c}-512.png` (`512×512`, nền trong, 0 chữ) | ✅ Đã xuất |
+| Bức tranh Ending (Hướng A) | Mục 4 & 5 Ending | `picture-ending-tiles-1024.png` (`1024×1024`) | ✅ Đã xuất |
+| Tranh sáp màu (Hướng B) | Note #11 (0 chữ) & Easter Egg Menu Kỷ Vật | `picture-keepsake-crayon-1024.png` (`1024×1024`) | ✅ Đã xuất |
+| Con trỏ ảo `3A-2` | Block Rain (Idle & Hold) | `cursor-3a2-{idle,hold}-128.png` (`128×128`, hotspot `(35, 28)`) | ✅ Đã xuất |
+| Skin Memory Blocks v2 | Phần thưởng Ending | `memory-blocks-v2-atlas.png` (`992×992`, 3×3 `tile=320`, `gap=16`) + `manifest.json` | ✅ Đã xuất |
+| Wallpaper `Moonlit Keepsake` | Menu Kỷ Vật & thẻ Cosmetic | `wallpaper-moonlit-keepsake-{pc,mobile}.png`, `wallpaper-starlit-preview.png` | ✅ Đã xuất |
+| 13 icon badge | Badge | PNG `512×512` (giữ hình trong vòng tròn giữa) | ⏳ Chưa làm |
+
+Những thứ **không cần asset ảnh** (vẽ bằng code):
+- Ngôi nhà pixel 2D và cặp khối hồng–xanh trên Menu Kỷ Vật.
+- Khối lạ 6 ô (`#8b8196` + bóng lệch kênh màu).
+- Khối mờ từng mảnh (~4 ô) & bóng mờ.
+- Hiệu ứng Combo `Paper Stars & Moonlight`, gió đêm & đom đóm Live2D.
 
 ### Âm thanh
 
@@ -409,6 +410,22 @@ Những thứ **không cần asset**, vì code vẽ bằng khối có sẵn:
 | Nhạc hộp (tùy chọn) | Lúc bức tranh hiện ra trong ending | Phiên bản music box của nhạc menu, 30–60 giây |
 
 Âm thanh quen thuộc "bị biến đổi" ở Silence Secret dùng lại SFX sẵn có với cao độ thấp và chậm, không cần asset mới.
+
+### Asset còn thiếu (2026-12-12)
+
+Chưa có file nào cho các asset dưới đây. Code chạy được khi id rỗng (im lặng, hoặc vẽ như món mặc định).
+
+| # | Asset | Dùng ở | Quy cách | Id để ở |
+|---|---|---|---|---|
+| 1 | Tiếng gõ khẽ (`knock`) | Mọi câu Echo, khối mờ, câu Echo ở Enter code | Một tiếng dưới 1 giây, nhẹ | `Theme.Sounds.knock` |
+| 2 | Tiếng thì thầm (`whisper`) | Silence Secret | Vòng lặp 10–20 giây, không nghe rõ chữ, nhỏ | `Theme.Ambient.whisper` |
+| 3 | Tiếng gió (`wind`) | Liminal Lobby, lúc bấm khối cửa | Vòng lặp khoảng 30 giây, nhẹ | `Theme.Ambient.wind` |
+| 4 | Nhạc hộp ending | Lúc bức tranh 64 ô hiện ra | Bản music box của nhạc menu, 30–60 giây | Server (spoil) |
+| 5 | Bộ Sfx `Music Box` (7 tiếng) | Món Sfx tri ân: thay `pick`, `place`, `invalid`, `rotate`, `clear`, `combo`, `boardClear` | Mỗi tiếng dưới 1,5 giây, cùng âm sắc hộp nhạc; `clear`/`combo` đổi cao độ như bản thường. Một nốt của bộ này dùng lại cho cặp khối hồng–xanh ở Menu Kỷ Vật | Server, gửi sau ending |
+| 6 | Board `River's Sketchbook` | Món BoardTheme tri ân | Nền board PNG `1024×1024` (giấy vở vẽ kem, ô kẻ chì mờ, mép giấy hơi quăn) + 2 mảnh băng dính washi PNG nền trong khoảng `256×96` (hồng chấm bi, lavender sọc), xem `06-board-river-sketchbook.jpg` | Server, gửi sau ending |
+| 7 | 13 icon badge | Badge | PNG `512×512`, giữ hình trong vòng tròn giữa | `ArgConfig` |
+
+Không cần asset riêng: combo `Paper Stars & Moonlight`, gió và đom đóm của Menu Kỷ Vật, ảnh đại diện mờ của `■■■`, ảnh xem trước trên thẻ Board/Combo FX/SFX (vẽ bằng code như preview).
 
 ## Rủi ro
 
