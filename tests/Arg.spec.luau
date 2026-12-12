@@ -478,17 +478,21 @@ return function(t: TestKit.TestKit)
 				t.expect(#ArgPatterns.FLOOR.cells).toBe(4)
 			end)
 
-			t.it("flashes The Forgotten, sometimes upside down and missing a few cells", function()
-				local whole = Arg.rememberedCells(function()
-					return 0.1 -- upside down, nothing lost
+			t.it("flashes one piece of The Forgotten at a time, sometimes upside down", function()
+				local first = ArgPatterns.FORGOTTEN[1]
+				local flipped, id = Arg.rememberedCells(function()
+					return 0.1 -- upside down, and the first piece
 				end)
-				t.expect(#whole).toBe(#ArgPatterns.FORGOTTEN_CELLS)
-				t.expect(whole[1].y).toBe(ArgPatterns.SIZE - 1 - ArgPatterns.FORGOTTEN_CELLS[1].y)
-				local worn = Arg.rememberedCells(function()
-					return 0.9 -- as it was, three cells lost
+				t.expect(id).toBe(first.id)
+				t.expect(#flipped).toBe(#first.cells)
+				t.expect(flipped[1].y).toBe(ArgPatterns.SIZE - 1 - first.cells[1].y)
+				local last = ArgPatterns.FORGOTTEN[#ArgPatterns.FORGOTTEN]
+				local upright, lastId = Arg.rememberedCells(function()
+					return 0.99 -- as it was, and the last piece
 				end)
-				t.expect(#worn).toBe(#ArgPatterns.FORGOTTEN_CELLS - 3)
-				for _, cell in worn do
+				t.expect(lastId).toBe(last.id)
+				t.expect(#upright < #ArgPatterns.FORGOTTEN_CELLS).toBe(true) -- never the whole house
+				for _, cell in upright do
 					t.expect(cell.y <= 5).toBe(true) -- never below the house
 				end
 			end)

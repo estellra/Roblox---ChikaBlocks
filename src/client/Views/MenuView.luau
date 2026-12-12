@@ -43,9 +43,9 @@ local DECOR = {
 	{ id = "I2_V", x = 0.4, y = 0.9, tilt = 9 },
 	{ id = "L4_2", x = 0.33, y = 0.1, tilt = -12 },
 }
-local DOOR = 1 -- the block that keeps drifting when the menu goes quiet: the Liminal Lobby's door (PHASE10)
+local DOOR = 3 -- the lavender block that keeps drifting when the menu goes quiet: the Liminal Lobby's door (PHASE10)
 local DOOR_DRIFT = TweenInfo.new(7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-local DOOR_REACH = 36 -- pixels it drifts toward the mascot (further runs into the logo on a wide screen)
+local DOOR_REACH = Vector2.new(20, -11) -- pixels it drifts, back and forth, in place (MOCKUP_CH05 A2)
 local DOOR_PAD = 16 -- the door's touch target reaches this far past the block
 
 local MenuView = {}
@@ -184,6 +184,15 @@ function MenuView.new(
 		BackgroundTransparency = 1,
 		Text = "",
 		Visible = false,
+		-- No hover look; with a gamepad the usual yellow ring while it is selected (MOCKUP_CH05 A2).
+		SelectionImageObject = create("Frame", {
+			Name = "Ring",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+			create("UIStroke", { Color = Color3.fromHex("#ffd36e"), Thickness = 3.5 }),
+		}),
 		Parent = floaterFrames[DOOR],
 	})
 
@@ -752,18 +761,13 @@ function MenuView.playFloaters(self: MenuView)
 	end
 end
 
--- The Silence Secret's look: the mascot loses its smile and every floating block stops where it is. With `onDoor`
--- (the Liminal Lobby is open) the mascot turns toward one block that keeps drifting its way (Theme.Images.MascotAside;
--- until it exists the mascot is only sad: Rotation isn't drawn here), and pressing or selecting that block calls onDoor.
+-- The Silence Secret's look (MOCKUP_CH05 A2): the menu stays as it is, mascot and all, but every floating block stops
+-- where it is. With `onDoor` (the Liminal Lobby is open) one lavender block keeps drifting slowly, and pressing or
+-- selecting that block calls onDoor.
 function MenuView.setSilent(self: MenuView, on: boolean, onDoor: (() -> ())?)
 	local door = if on then onDoor else nil
 	self.silent = on
 	self.onDoor = door
-	local aside = Theme.Images.MascotAside
-	self.mascot.Image = if door and aside ~= ""
-		then aside
-		elseif on then Theme.Images.MascotSad
-		else Theme.Images.MascotHappy
 	local block = self.floaterFrames[DOOR]
 	if self.doorDrift then
 		self.doorDrift:Cancel()
@@ -775,9 +779,7 @@ function MenuView.setSilent(self: MenuView, on: boolean, onDoor: (() -> ())?)
 	self.doorButton.NextSelectionRight = self.playButton
 	if door then
 		local decor = DECOR[DOOR]
-		local from = block.AbsolutePosition + block.AbsoluteSize / 2
-		local to = self.mascot.AbsolutePosition + self.mascot.AbsoluteSize / 2
-		local reach = (to - from).Unit * DOOR_REACH
+		local reach = DOOR_REACH
 		self.doorDrift = TweenService:Create(block, DOOR_DRIFT, {
 			Position = UDim2.new(decor.x, reach.X, decor.y, reach.Y),
 		})

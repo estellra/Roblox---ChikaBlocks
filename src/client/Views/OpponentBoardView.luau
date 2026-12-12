@@ -379,6 +379,33 @@ function OpponentBoardView.setName(self: OpponentBoardView, name: string, userId
 	avatar.Image = Format.headshot(userId)
 end
 
+--- ■■■'s card (MOCKUP_CH05 A4): the paper gone old, a hazy pastel dot for a face; off for everyone else.
+function OpponentBoardView.setFaded(self: OpponentBoardView, on: boolean)
+	local paper = if on then Color3.fromHex("#faf4ea") else Theme.Colors.Panel
+	for _, name in { "Header", "Body" } do
+		local frame = self.card:FindFirstChild(name)
+		if frame and frame:IsA("Frame") then
+			frame.BackgroundColor3 = paper
+		end
+	end
+	self.card.BackgroundColor3 = paper
+	self.circle.BackgroundColor3 = if on then Color3.new(1, 1, 1) else Theme.Colors.ButtonSecondary
+	local haze = self.circle:FindFirstChild("Haze")
+	if on and not haze then
+		create("UIGradient", {
+			Name = "Haze",
+			Color = ColorSequence.new(Color3.fromHex("#c9b6f2"), Color3.fromHex("#f7b6cf")),
+			Rotation = 45,
+			Parent = self.circle,
+		})
+	elseif not on and haze then
+		haze:Destroy()
+	end
+	if on then
+		(self.circle:FindFirstChild("Avatar") :: ImageLabel).Image = ""
+	end
+end
+
 --- The block skin the opponent wears.
 function OpponentBoardView.setSkin(self: OpponentBoardView, skin: string)
 	self.skin = skin

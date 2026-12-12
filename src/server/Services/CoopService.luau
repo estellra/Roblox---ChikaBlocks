@@ -513,7 +513,7 @@ local function playThird(roomId: number, players: { any })
 		if not runs:isEchoing(roomId) then
 			return
 		end
-		ArgService.thirdEvent(players, { piece = step.piece, text = step.text })
+		ArgService.thirdEvent(players, { piece = step.piece, text = step.text, toast = step.toast })
 	end
 	task.wait(4) -- the last line fades
 	if runs:setEcho(roomId, false) then

@@ -7,9 +7,11 @@
 -- until the Music slider is raised again); "quiet" { text } (a faint line in Settings: the Lobby's hint);
 -- "forgotten_move" { text, pieces, shows } (faded pieces on the board, one after another, until the player touches
 -- anything); "wrong_piece" { slot, text } (a piece that doesn't belong covers that tray slot until picked up);
--- "board_remembers" { cells } (a shape flashes on the new board); "third_player" { piece?, text? } or { done }
+-- "board_remembers" { cells } (a shape flashes on the new board); "third_player" { piece?, text?, toast? } or { done }
 -- (Co-op: faded pieces that stay until a move, the music hushed); "invite" { id, name, seconds } (an invitation that
--- looks like a Duel's, answered with ArgAccept); "missing_wrong" { text, cells } (a line and where the piece goes);
+-- looks like a Duel's, worn and old, answered with ArgAccept); "missing_floor" { cells } (in that match, where the
+-- floor goes, as a dashed outline); "missing_wrong" { text, cells } (a line and where the piece goes); "remembered"
+-- { text } (the match's quiet end: the line and Continue, back to the menu);
 -- "pacifist" { text, invite, wrong, house, hints, noiseShare, hintSeconds } (Block Rain, after its invitation; a
 -- finished house is reported as "ending"); "ending" { first, lines, last, picture } (the picture and the last words).
 -- After the ending the menu keeps the little house, and the picture as wallpaper when it is worn.
@@ -22,6 +24,7 @@ local Audio = require("../Util/Audio")
 local BlockRainView = require("../Views/BlockRainView")
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local CoopInviteView = require("../Views/CoopInviteView")
+local CornerToast = require("../Views/CornerToast")
 local DragController = require("./DragController")
 local EchoLine = require("../Views/EchoLine")
 local GameController = require("./GameController")
@@ -30,18 +33,23 @@ local MenuController = require("./MenuController")
 local SettingsController = require("./SettingsController")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
+local PvpRunController = require("./PvpRunController")
+local RememberedView = require("../Views/RememberedView")
 
 local ECHO_SHOW_SECONDS = 2.5 -- a faded piece stays this long
 local ECHO_GAP_SECONDS = 2 -- between one faded piece and the next
 local LINE_AFTER_SHOWS = 2 -- the Forgotten Move's line comes with this faded piece
 local REMEMBER_SECONDS = 0.5 -- The Board Remembers' shape stays this long
 local HINT_SECONDS = 2.5 -- where ■■■'s floor goes stays this long
+local REMEMBERED_DELAY = 0.6 -- the last move shows before the match's quiet end
 local STRAY_HIDE_DELAY = 0.5 -- the real piece is hidden once it has popped into its slot
 
 local ArgController = {}
 
 local state: any = nil -- the latest ArgState
 local echo: EchoLine.EchoLine? = nil
+local rememberedView: RememberedView.RememberedView? = nil
+local toast: CornerToast.CornerToast? = nil -- the Third Player's notices
 local stateChanged = Instance.new("BindableEvent")
 local lastInput = os.clock()
 local idleReported = false -- The Forgotten Move was reported for this stretch without input
@@ -285,8 +293,19 @@ local function playThird(data: any)
 		board:addEcho(placed.cells, if piece then piece.color else 1)
 		Audio.play("knock")
 	end
-	if typeof(data.text) == "string" and echo then
-		echo:show(data.text)
+	if typeof(data.text) == "string" then
+		if data.toast and toast then
+			toast:show(data.text)
+		elseif echo then
+			echo:show(data.text)
+		end
+	end
+end
+
+local function setHint(cells: any)
+	local board = GameController.getBoardView()
+	if board then
+		board:setHint(if typeof(cells) == "table" then cells else nil)
 	end
 end
 
@@ -351,6 +370,8 @@ end
 
 function ArgController.start(_self: any)
 	echo = EchoLine.new(Players.LocalPlayer:WaitForChild("PlayerGui"))
+	rememberedView = RememberedView.new(Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui)
+	toast = CornerToast.new(Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui)
 	Net.ArgState.OnClientEvent:Connect(function(newState: any)
 		state = newState
 		stateChanged:Fire(newState)
@@ -393,14 +414,27 @@ function ArgController.start(_self: any)
 		elseif name == "wrong_piece" and text then
 			playWrongPiece(data)
 		elseif name == "board_remembers" then
-			flash(data.cells, "T4_4", REMEMBER_SECONDS)
+			flash(data.cells, if typeof(data.id) == "string" then data.id else "T4_4", REMEMBER_SECONDS)
 		elseif name == "third_player" and typeof(data) == "table" then
 			playThird(data)
+		elseif name == "missing_floor" then
+			setHint(data.cells)
 		elseif name == "missing_wrong" and text then
 			ArgController.showLine(text)
+			setHint(data.cells)
 			flash(data.cells, "I4_H", HINT_SECONDS)
+		elseif name == "remembered" and text then
+			setHint(nil)
+			Audio.play("knock")
+			task.delay(REMEMBERED_DELAY, function()
+				if rememberedView then
+					rememberedView:show(text, function()
+						PvpRunController.press("menu")
+					end)
+				end
+			end)
 		elseif name == "invite" and typeof(data.id) == "number" and invites then
-			invites:add(data.id, tostring(data.name), tonumber(data.seconds) or 30, true)
+			invites:add(data.id, tostring(data.name), tonumber(data.seconds) or 30, true, true)
 		elseif name == "pacifist" and text then
 			playPacifist(data)
 		elseif name == "ending" and typeof(data) == "table" and typeof(data.picture) == "table" and rain then
@@ -415,6 +449,7 @@ function ArgController.start(_self: any)
 	end)
 	DragController.setPickGuard(pickStray)
 	GameController.onSessionReplaced(function()
+		setHint(nil)
 		clearStray()
 		playThird({ done = true })
 	end)

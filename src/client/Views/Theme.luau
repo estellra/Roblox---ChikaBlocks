@@ -52,6 +52,8 @@ export type Theme = {
 		RankDown: Color3, -- a fall in rank points
 		Paper: Color3, -- a note in the Liminal Lobby (PHASE10)
 		Faded: Color3, -- the old-photo wash over the Liminal Lobby
+		HintFill: Color3, -- where the floor goes in the match against ■■■ (MOCKUP_CH05 A4)
+		HintEdge: Color3,
 	},
 	Transparency: {
 		Overlay: number,
@@ -61,7 +63,9 @@ export type Theme = {
 		PartnerAim: number, -- where the Co-op partner's held piece would land
 		Blocked: number, -- a piece held with keys over cells it can't land on
 		NoMoves: number, -- board dimmer at game over
-		Echo: number, -- the Echo's faded blocks on the board (PHASE10)
+		Echo: number, -- the Third Player's faded blocks on the board (PHASE10)
+		EchoGhost: number, -- the fill of a remembered piece's ghost (The Forgotten Move, The Board Remembers)
+		Hint: number, -- the fill of the floor's dashed outline in the match against ■■■
 		Faded: number, -- the Liminal Lobby's wash, before the ending
 	},
 	Motion: { -- durations in seconds
@@ -197,7 +201,9 @@ local Theme: Theme = {
 		ExpFill = Color3.fromHex("#74c690"),
 		Paper = Color3.fromHex("#fff4d6"),
 		Faded = Color3.fromHex("#efe4d2"),
-		Stray = Color3.fromHex("#857f93"), -- the Wrong Piece (PHASE10): a colour no skin has
+		HintFill = Color3.fromHex("#8ccfff"),
+		HintEdge = Color3.fromHex("#4c96cc"),
+		Stray = Color3.fromHex("#8b8196"), -- the Wrong Piece (PHASE10, MOCKUP_CH05 A5): a colour no skin has
 		Pieces = {
 			Color3.fromHex("#ffe08a"), -- 1 butter (Dot)
 			Color3.fromHex("#9fd8ff"), -- 2 sky (Bar)
@@ -239,7 +245,9 @@ local Theme: Theme = {
 		PartnerAim = 0.6,
 		Blocked = 0.6,
 		NoMoves = 0.45,
-		Echo = 0.6,
+		Echo = 0.45, -- 55 % (MOCKUP_CH05 A5)
+		EchoGhost = 0.65, -- 35 %
+		Hint = 0.78, -- 22 %
 		Faded = 0.45,
 	},
 	Motion = {
@@ -334,7 +342,10 @@ local Theme: Theme = {
 		MascotHappy = "rbxassetid://118309270467534",
 		MascotCheer = "rbxassetid://93948772498372",
 		MascotSad = "rbxassetid://112838677243386",
-		MascotAside = "", -- MascotSad turned to one side (PHASE10); "" falls back to MascotSad
+		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" until uploaded: plain paper.
+		NoteScrapA = "",
+		NoteScrapB = "",
+		NoteScrapC = "",
 		-- Enter code screen (assets/redeem/, cut from the mockup by cut_layers.py; RedeemView places them).
 		RedeemTitle = "rbxassetid://117765308589436",
 		RedeemMascot = "rbxassetid://103878828437042",

@@ -335,6 +335,35 @@ Chưa kiểm tra được: tay cầm thật (đường phím dùng chung code v�
 
 - **Test thủ công** (sau khi publish): đi hết Block Rain bằng cảm ứng (Device Simulator và điện thoại thật: khối nằm trên ngón tay, nút Slow) và bằng tay cầm (R1 chọn khối, A cầm/thả, D-pad và cần trái, X làm chậm, B bỏ, A nhận lời mời và bấm Back); bật Reduce Motion của Roblox rồi xem phần ending; xoay điện thoại ở menu sau ending (bức tranh phải phủ kín cả hai chiều); thoát game giữa Block Rain rồi vào lại Lobby chơi lại.
 
+## Kết quả M47
+
+Làm ngày 2026-12-12. Lune: 620 test pass (test Board Remembers viết lại). selene sạch ở mọi file đã sửa.
+
+- **Echo** (`EchoLine`): lớp tối `#1d1720` 28 %, chữ `#f4eef2` đậm căn giữa, rộng tối đa 672 px, cỡ 24 / 18 (màn hẹp hơn 600 px) / 30 px ExtraBold (tay cầm), bóng là lớp chữ `#120c18` lệch 2 px, trong suốt 0,3. `DisplayOrder` 25.
+- **Ghi chú trong Lobby** (`LiminalView`): ký ức là mẩu giấy xé (`Theme.Images.NoteScrapA/B/C`, chọn theo id; khi chưa upload thì giấy `#f8eed9` có băng dính màu), số note font mono `#8f7a6d`, chữ `#4e3d4a`, sau ending giấy `#fffbf0`. Development Note: giấy `#f3f0f8` kẻ ô 16 px, lề hồng, nhãn `#19 · DEVELOPMENT NOTE` trên nền `#e4ddf2`, chữ RobotoMono `#453c54`. Unsaved: giấy `#f6efec`, góc dưới phải mờ dần (`UIGradient`), `#33 · Unsaved_` có `_` chớp 0,55 giây (không chớp khi Reduce Motion), chữ nghiêng `#52434f`. #11: chỉ bức tranh 330 px (360 px với tay cầm) trong khung `#fffdf8` viền `#dfd3c3`, băng dính lavender, không chữ. Tay cầm: chữ note 24 px.
+- **Silence Secret:** câu trong Settings nghiêng `#756773`, trong suốt 0,66. Menu giữ mascot vui (bỏ `MascotSad`/`MascotAside`); khối cửa đổi sang khối lavender `T4_2`; không có hover; với tay cầm có viền chọn vàng `#ffd36e` 3,5 px (`SelectionImageObject`).
+- **Enter code** (`RedeemView`): code ARG phủ lớp `#221830` 22 % lên bầu trời, các lớp art (trừ Submit) nhuộm `#e2dbef`, viền ô nhập `#a795d4`, 7 hạt bụi pastel bay lên (không có khi Reduce Motion), câu trả lời trong hộp `#f4effa` viền `#c9b6f2` chữ `#52436b`, tiếng gõ.
+- **Lời mời `■■■`** (`CoopInviteView.add(..., worn)`): giấy `#f5ede0`, góc dưới phải ố và mờ, cứ 2–4,5 giây tiêu đề tách hồng/xanh 0,12 giây kèm một vết cắt ngang (không có khi Reduce Motion).
+- **Trận với `■■■`:** server gửi `memory = true` trong trạng thái trận (PvpService `wireState`) và `ArgEvent("missing_floor")` khi bot dựng xong nhà; client vẽ khung nét đứt `#4c96cc` trên nền `#8ccfff` 22 % ở chỗ đặt sàn (`BoardView.setHint`) cho tới khi trận kết thúc. VS hiện `---` thay rank; thẻ đối thủ giấy `#faf4ea`, chấm tròn gradient lavender–hồng thay avatar. Đặt đúng sàn: server gửi `ArgEvent("remembered")` thay vì `"line"`; client bỏ bảng kết quả, hiện `RememberedView` (tối 44 %, "You remembered.", nút `Continue` xám `#e6dfe3`, `Continue  [A]` với tay cầm, A/Enter cũng được) rồi về menu.
+- **Khối mờ:** The Forgotten Move vẫn hiện từng khối một; The Board Remembers giờ chỉ hiện **một khối** của The Forgotten (có khi lộn ngược), đúng màu khối đó (`Arg.rememberedCells` trả về ô và id). Ô mờ là nền pastel 35 % với viền nét đứt cùng màu (`BoardView.flashEcho`).
+- **Khối lạ:** `#8b8196`, viền `#5f556b`, bản hồng và xanh lệch ±2 px phía sau; viền cũng tan khi khối biến mất.
+- **The Third Player:** khối mờ 55 % (`Theme.Transparency.Echo` 0,45); `"■■■ placed a block."` và `"■■■ is waiting for someone..."` là toast góc trái trên (`CornerToast`: nền `#f7f1f8`, viền `#9f8fb0`, chấm lavender nhấp nháy), `"No one joined."` vẫn là Echo giữa màn. `ArgContent` đổi `[ ]` thành `■■■`; bước của Third Player có cờ `toast`.
+
+Khác plan:
+- Viền nét đứt vẽ bằng 3 gạch mỗi cạnh ô (Roblox không có `UIStroke` nét đứt).
+- Ảnh mẩu giấy và tranh sáp màu chưa upload: `Theme.Images.NoteScrap*` để `""` và note #11 vẫn vẽ ngôi nhà từ các khối cho tới khi server có id (Quyết định 13).
+- Góc mờ của Unsaved chỉ làm mờ nền giấy, không làm mờ chữ.
+
+Studio (12/12/2026, 960×520, qua Rojo, tài khoản test về lại chương 1 sau khi thử):
+- Đã thấy đúng: câu Echo trên menu và trên bảng; mảnh Board Remembers (một khối J hồng nét đứt); khối lạ ở khay 1 và câu "Not there." khi chọn bằng bàn phím (Q/E, Space); câu thì thầm trong Settings; menu im lặng (chỉ khối cửa lavender trôi, mascot vui, viền chọn vàng); Enter code với `HELLO` (sương, art nhuộm, ô nhập, hộp câu trả lời) và code sai quay về giao diện thường; giấy #01, #19 Development Note, #33 Unsaved (`_` chớp), tranh #11; thẻ mời cũ; trận với `■■■` (VS `---`, thẻ đối thủ ngả màu, sàn nét đứt, đặt sàn → "You remembered." → Enter → menu); Forgotten Move hiện từng khối; toast góc trái.
+- Sửa khi thử:
+  - `PvpService.startMemory` gán `memoryOpponent` **trước** `pairWithBot`: trạng thái trận đầu tiên được gửi ngay lúc ghép cặp nên trước đó client nhận `memory = nil` (không có `---`, thẻ không ngả màu).
+  - Giấy ghi chú: bỏ `AutomaticSize` của tờ giấy và đặt chiều cao theo phần chữ (lưới ô vuông, lớp mờ dùng Scale nên tờ #19 bị kéo dài hết màn hình); số note căn trái; chữ bắt đầu dưới nút đóng.
+  - Khối cửa trôi tại chỗ (`DOOR_REACH` 20, −11 px) thay vì bay về phía mascot rồi chạm nút Tutorial.
+  - Góc mờ của Unsaved dịu hơn; ô nhập của Enter code nhuộm cùng tông art; tranh sáp tạm (#11) căn giữa khung 330/360 px.
+- Ghi chú: toast góc trái chạm mép trên trái của bảng ở màn solo 960×520 (3,2 giây rồi tắt). Nếu thấy vướng trong Co-op thật thì dời xuống dưới HUD.
+- Thử tay sau khi publish: Third Player thật trong Co-op với người chơi khác (toast + khối mờ 55 %), thẻ mời và Remembered với tay cầm (`Continue  [A]`, viền chọn cửa), màn hẹp dưới 600 px (chữ Echo 18), Reduce Motion (không bụi, không chớp, không glitch).
+
 ## Mockup UI (Đã chốt & Xóa bản nháp cũ)
 
 **Toàn bộ UI ARG (Chapter 01–05 & Ending) đã được chốt 100% và tổng hợp duy nhất tại [MOCKUP_CH05.md](MOCKUP_CH05.md)** (kèm 4 file HTML preview tương tác trong `docs/mockups/ch05/previews/`). Bảng yêu cầu mockup nháp cũ trước đây đã bị xóa để tránh xung đột khi triển khai [M47–M50](#m47m50-thay-giao-diện-tạm-bằng-mockup-đã-duyệt).

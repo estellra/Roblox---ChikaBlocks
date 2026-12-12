@@ -37,14 +37,21 @@ function StrayPiece.new(layer: GuiObject, center: Vector2, cell: number): StrayP
 		Size = UDim2.fromOffset(WIDTH * cell, HEIGHT * cell),
 		BackgroundTransparency = 1,
 	})
-	for _, at in SHAPE do
-		create("Frame", {
-			Position = UDim2.fromScale(at[1] / WIDTH, at[2] / HEIGHT),
-			Size = UDim2.fromScale(0.92 / WIDTH, 0.92 / HEIGHT),
-			BackgroundColor3 = Theme.Colors.Stray,
-			BorderSizePixel = 0,
-			Parent = frame,
-		}, { create("UICorner", { CornerRadius = Theme.Radius.Cell }) })
+	-- Each cell over a faint pink and blue copy of itself, a little apart: colour that doesn't line up.
+	for _, split in { { "#eb8caf", -2 }, { "#82c3f0", 2 }, { nil, 0 } } do
+		for _, at in SHAPE do
+			create("Frame", {
+				Position = UDim2.new(at[1] / WIDTH, split[2], at[2] / HEIGHT, 0),
+				Size = UDim2.fromScale(0.92 / WIDTH, 0.92 / HEIGHT),
+				BackgroundColor3 = if split[1] then Color3.fromHex(split[1]) else Theme.Colors.Stray,
+				BackgroundTransparency = if split[1] then 0.6 else 0,
+				BorderSizePixel = 0,
+				Parent = frame,
+			}, {
+				create("UICorner", { CornerRadius = Theme.Radius.Cell }),
+				if split[1] then nil else create("UIStroke", { Color = Color3.fromHex("#5f556b"), Thickness = 2 }),
+			})
+		end
 	end
 	local scale = create("UIScale", { Parent = frame }) :: UIScale
 	frame.Parent = layer
@@ -118,6 +125,10 @@ function StrayPiece.vanish(self: StrayPiece)
 	for _, block in self.frame:GetChildren() do
 		if block:IsA("Frame") then
 			TweenService:Create(block, info, { BackgroundTransparency = 1 }):Play()
+			local edge = block:FindFirstChildOfClass("UIStroke")
+			if edge then
+				TweenService:Create(edge, info, { Transparency = 1 }):Play()
+			end
 		end
 	end
 	task.delay(0.8, function()

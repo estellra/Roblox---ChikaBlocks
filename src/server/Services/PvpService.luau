@@ -253,6 +253,7 @@ local function wireState(state: PvpMatches.MatchState, me: any): any
 		ended = if state.ended then wireEnd(state.ended) else nil,
 		userIds = userIds,
 		names = names,
+		memory = if memoryOpponent[me] ~= nil and memoryOpponent[me] == opponent then true else nil, -- against ■■■
 		ranked = if ranked
 			then {
 				rated = ranked.rated,
@@ -1267,6 +1268,7 @@ local function playMemory(bot: any, state: Bot, player: Player)
 			local theirs = matches:sessionOf(player)
 			if built == #house and theirs then
 				theirs.forced = Pieces.BY_ID[ArgService.memoryFloor().id]
+				ArgService.memoryFloorDealt(player)
 			end
 		end
 	end
@@ -1284,11 +1286,12 @@ function PvpService.startMemory(player: Player): boolean
 	RoomService.leave(player)
 	local bot, state = newBot(BOT_RATE)
 	bot.Name, bot.DisplayName = "MemoryBot", ArgService.memoryName()
+	memoryOpponent[player] = bot -- before pairing: the match's first state already says it is ■■■
 	if not RoomService.pairWithBot(player, bot, "pvp") then
 		bots[bot] = nil
+		memoryOpponent[player] = nil
 		return false
 	end
-	memoryOpponent[player] = bot
 	task.spawn(playMemory, bot, state, player)
 	return true
 end

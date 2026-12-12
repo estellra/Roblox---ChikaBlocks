@@ -46,6 +46,7 @@ type MatchInfo = {
 	names: { string }, -- by seat
 	userIds: { number },
 	ranked: { rated: boolean, ratings: { number }, tiers: { string } }?, -- a ranked match, by seat
+	memory: boolean, -- against the ARG's ■■■ (PHASE10): no rank shown, and a quiet end instead of the result panel
 }
 
 -- Where the PVP tutorial is: its lesson, whether the next board is on its way, and whether it is over (its result
@@ -221,6 +222,17 @@ local function showResult(ended: any)
 	local name = opponentName()
 	local results = ended.results
 	local mine = if results then results[me] else nil
+	if (info :: MatchInfo).memory and mine == "win" then
+		ui:hideVs()
+		ui:setCountdown(nil)
+		ui:setStuck(false)
+		ui:setTrayLock(nil)
+		local views = GameController.getViews()
+		if views then
+			views.hud:hidePause()
+		end
+		return -- ArgController shows "You remembered." and Continue
+	end
 	local title = if mine == "win"
 		then "You win!"
 		elseif mine == "loss" then `{name} wins`
@@ -367,8 +379,9 @@ local function tick()
 					name = name,
 					initial = string.upper(string.sub(name, 1, 1)),
 					userId = opponentId,
-					subtitle = if ranked
-						then rankLine(them)
+					subtitle = if match.memory
+						then "---"
+						elseif ranked then rankLine(them)
 						elseif run.kind == "bot" or run.kind == "tutorial" then "Practice bot"
 						elseif typeof(level) == "number" then `Level {level}`
 						else "",
@@ -555,6 +568,7 @@ local function enter(state: any)
 		names = state.names or {},
 		userIds = state.userIds or {},
 		ranked = if typeof(state.ranked) == "table" then state.ranked else nil,
+		memory = state.memory == true,
 	}
 	votes = { false, false }
 	boardVersion = nil
@@ -573,6 +587,7 @@ local function enter(state: any)
 	end
 	if opponentView then
 		opponentView:setName(opponentName(), (info :: MatchInfo).userIds[opponentSeat(run)])
+		opponentView:setFaded((info :: MatchInfo).memory)
 		local opponent = Players:GetPlayerByUserId((info :: MatchInfo).userIds[opponentSeat(run)] or 0)
 		local skin = if opponent then opponent:GetAttribute("BlockSkin") else nil
 		opponentView:setSkin(if typeof(skin) == "string" then skin else "classic") -- a bot has no attribute

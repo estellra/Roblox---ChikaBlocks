@@ -35,6 +35,13 @@ local MESSAGES: { [string]: string } = {
 	unavailable = "Still loading your save. Try again in a moment.",
 }
 local REWARD_NAMES: { [string]: string } = { exp = "EXP", rotations = "Rotations", revive = "Revives" }
+-- An ARG code's answer (MOCKUP_CH05 A3): a light violet mist, the art a little cooler, a smoky violet ring, dust rising.
+local ECHO_MIST = Color3.fromHex("#221830")
+local ECHO_MIST_TRANSPARENCY = 0.78
+local ECHO_TINT = Color3.fromHex("#e2dbef") -- the art's layers, a little less saturated
+local ECHO_RING = Color3.fromHex("#a795d4")
+local ECHO_DUST = { "#f7b6cf", "#c9b6f2", "#9fd8ff", "#fff1b8" }
+local DUST_COUNT = 7
 
 local RedeemView = {}
 RedeemView.__index = RedeemView
@@ -50,6 +57,8 @@ export type RedeemView = typeof(setmetatable(
 		ring: Frame,
 		ringStroke: UIStroke,
 		mascot: ImageLabel,
+		mist: Frame,
+		tinted: { ImageLabel }, -- the art's layers cooled by an ARG code (not Submit, which refreshSubmit tints)
 		note: TextLabel,
 		noteStroke: UIStroke,
 		noteLimit: UISizeConstraint,
@@ -105,7 +114,18 @@ function RedeemView.new(playerGui: PlayerGui, onClose: () -> (), onSubmit: (code
 		DisplayOrder = 12,
 		ResetOnSpawn = false,
 		Enabled = false,
-	}, { Clay.sky("Fill", true) })
+	}, {
+		Clay.sky("Fill", true),
+		create("Frame", {
+			Name = "Mist",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = ECHO_MIST,
+			BackgroundTransparency = ECHO_MIST_TRANSPARENCY,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+			Visible = false,
+		}),
+	})
 	backdrop.IgnoreGuiInset = true
 	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 
@@ -280,6 +300,8 @@ function RedeemView.new(playerGui: PlayerGui, onClose: () -> (), onSubmit: (code
 		ring = ring,
 		ringStroke = ringStroke,
 		mascot = mascot,
+		mist = backdrop:FindFirstChild("Mist") :: Frame,
+		tinted = {},
 		note = note,
 		noteStroke = noteStroke,
 		noteLimit = noteLimit,
@@ -296,6 +318,12 @@ function RedeemView.new(playerGui: PlayerGui, onClose: () -> (), onSubmit: (code
 		keyConnection = nil,
 		connections = {},
 	}, RedeemView)
+
+	for _, child in art:GetChildren() do
+		if child:IsA("ImageLabel") then
+			table.insert(self.tinted, child)
+		end
+	end
 
 	local function trySubmit()
 		if not self.busy and input.Text ~= "" then
@@ -365,16 +393,62 @@ function RedeemView.refreshSubmit(self: RedeemView)
 	self.submit.ImageColor3 = if off then Color3.fromRGB(200, 200, 200) else Color3.new(1, 1, 1)
 end
 
-local function setNote(self: RedeemView, message: string, isError: boolean, muted: boolean?)
+-- The ARG code's look on (an answer from someone else) or off.
+local function setEcho(self: RedeemView, on: boolean)
+	self.mist.Visible = on
+	for _, layer in self.tinted do
+		layer.ImageColor3 = if on then ECHO_TINT else Color3.new(1, 1, 1)
+	end
+	self.input.BackgroundColor3 = if on then ECHO_TINT else Color3.new(1, 1, 1)
+end
+
+local function setNote(self: RedeemView, message: string, isError: boolean, echo: boolean?)
+	setEcho(self, echo == true)
 	self.card.Visible = false
 	self.note.Visible = true
 	self.note.Text = message
 	self.note.TextColor3 = if isError
 		then Theme.Colors.RankDown
-		elseif muted then Theme.Colors.TextMuted
+		elseif echo then Color3.fromHex("#52436b")
 		else Theme.Colors.Text
-	self.note.BackgroundTransparency = if isError then 0 else 1
-	self.noteStroke.Enabled = isError
+	self.note.BackgroundColor3 = if echo then Color3.fromHex("#f4effa") else Theme.Colors.Panel
+	self.note.BackgroundTransparency = if isError or echo then 0 else 1
+	self.noteStroke.Enabled = isError or echo == true
+	self.noteStroke.Color = if echo then Color3.fromHex("#c9b6f2") else Theme.Colors.RankDown
+end
+
+-- A few specks of pastel dust drifting up from the field and fading.
+local function dust(self: RedeemView)
+	if GuiService.ReducedMotionEnabled then
+		return
+	end
+	for i = 1, DUST_COUNT do
+		local size = math.random(4, 8)
+		local x = 0.2 + 0.6 * (i - 0.5) / DUST_COUNT + (math.random() - 0.5) * 0.06
+		local speck = create("Frame", {
+			Name = "Dust",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(x, 0.6 + math.random() * 0.15),
+			Size = UDim2.fromOffset(size, size),
+			BackgroundColor3 = Color3.fromHex(ECHO_DUST[(i - 1) % #ECHO_DUST + 1]),
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			ZIndex = 6,
+			Parent = self.art,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		local seconds = 2.6 + math.random() * 1.4
+		local rise =
+			TweenService:Create(speck, TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+				Position = speck.Position - UDim2.fromScale((math.random() - 0.5) * 0.04, 0.35 + math.random() * 0.2),
+				BackgroundTransparency = 1,
+			})
+		rise.Completed:Once(function()
+			speck:Destroy()
+		end)
+		task.delay(i * 0.12, function()
+			rise:Play()
+		end)
+	end
 end
 
 local function setRing(self: RedeemView, color: Color3?)
@@ -426,11 +500,12 @@ function RedeemView.showError(self: RedeemView, message: string)
 	playMascot(self, false)
 end
 
--- Someone else's line instead of an answer (an ARG code, PHASE10): quiet, no ring, no reward, the mascot still.
--- Placeholder look until its mockup (PHASE10 "Cần mockup UI").
+-- Someone else's line instead of an answer (an ARG code, PHASE10): no shake, no reward, the mascot still; the screen
+-- goes a little misty and violet, and the line sits in a soft box under the bar (MOCKUP_CH05 A3).
 function RedeemView.showEcho(self: RedeemView, line: string)
-	setRing(self, nil)
+	setRing(self, ECHO_RING)
 	setNote(self, line, false, true)
+	dust(self)
 	Audio.play("knock")
 end
 
@@ -447,6 +522,7 @@ function RedeemView.showResult(self: RedeemView, result: RedeemCodes.Result)
 	end
 	local egg = result.egg
 	local colors = Theme.Colors
+	setEcho(self, false)
 	setRing(self, if egg then colors.Title else colors.ExpFill)
 	self.note.Visible = false
 	self.card.Visible = true

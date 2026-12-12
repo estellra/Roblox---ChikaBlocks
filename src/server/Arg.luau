@@ -403,18 +403,18 @@ function Arg.rotateLine(state: State): string
 	return ArgContent.ROTATE[math.clamp(state.rotateStage, 1, #ArgContent.ROTATE)]
 end
 
--- The Board Remembers (ARG_LORE 4.9): The Forgotten as it flashes on a reset board, sometimes upside down and missing a
--- few cells (`random() -> [0, 1)`).
-function Arg.rememberedCells(random: () -> number): { ArgPatterns.Cell }
+-- The Board Remembers (ARG_LORE 4.9): one piece of The Forgotten as it flashes on a reset board, sometimes upside
+-- down; only a fragment each time, never the whole house (MOCKUP_CH05 A5). Returns its cells and the piece's id
+-- (`random() -> [0, 1)`).
+function Arg.rememberedCells(random: () -> number): ({ ArgPatterns.Cell }, string)
 	local flip = random() < 0.5
+	local pieces = ArgPatterns.FORGOTTEN
+	local piece = pieces[1 + math.floor(random() * #pieces)]
 	local cells = {}
-	for _, cell in ArgPatterns.FORGOTTEN_CELLS do
+	for _, cell in piece.cells do
 		table.insert(cells, { x = cell.x, y = if flip then ArgPatterns.SIZE - 1 - cell.y else cell.y })
 	end
-	for _ = 1, math.floor(random() * 4) do -- 0 to 3 cells lost
-		table.remove(cells, 1 + math.floor(random() * #cells))
-	end
-	return cells
+	return cells, piece.id
 end
 
 -- The Third Player (ARG_LORE 4.5): whether this player is enough for it to happen now. Found in any chapter, but it
@@ -423,19 +423,22 @@ function Arg.thirdMay(state: State, ctx: Context): boolean
 	return state.chapter >= EGGS.third_player.chapter and Arg.check(state, "third_player", ctx)
 end
 
-export type ThirdStep = { at: number, piece: ArgPatterns.PiecePlacement?, text: string? }
+-- toast: the line is a notice in the corner (as from a Co-op player) rather than the Echo's line mid-screen.
+export type ThirdStep = { at: number, piece: ArgPatterns.PiecePlacement?, text: string?, toast: boolean? }
 
 -- The Third Player's play, seconds after it starts: The Forgotten piece by piece, then the waiting.
 function Arg.thirdSteps(): { ThirdStep }
 	local steps: { ThirdStep } = {}
 	for i, piece in ArgPatterns.FORGOTTEN do
-		table.insert(
-			steps,
-			{ at = (i - 1) * 3, piece = piece, text = if i == 1 then ArgContent.LINES.thirdPlaced else nil }
-		)
+		table.insert(steps, {
+			at = (i - 1) * 3,
+			piece = piece,
+			text = if i == 1 then ArgContent.LINES.thirdPlaced else nil,
+			toast = if i == 1 then true else nil,
+		})
 	end
 	local last = steps[#steps].at
-	table.insert(steps, { at = last + 4, text = ArgContent.LINES.thirdWaiting })
+	table.insert(steps, { at = last + 4, text = ArgContent.LINES.thirdWaiting, toast = true })
 	table.insert(steps, { at = last + 10, text = ArgContent.LINES.thirdNoOne })
 	return steps
 end

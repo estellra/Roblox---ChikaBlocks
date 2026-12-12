@@ -51,6 +51,7 @@ export type BoardView = typeof(setmetatable(
 		noMovesLabel: TextLabel,
 		echo: CanvasGroup, -- the Echo's faded blocks (PHASE10): pictures only, never cells of the board
 		echoToken: number,
+		hint: Frame, -- a dashed outline where a piece goes (the match against ■■■)
 	},
 	BoardView
 ))
@@ -79,6 +80,54 @@ local function cellWithBlock(name: string, x: number, y: number, blockProps: { [
 	return cell, block
 end
 
+local DASHES = 3 -- per side of a ghost cell
+local DASH_THICKNESS = 2
+
+-- A cell drawn as a ghost (MOCKUP_CH05 A4, A5): a see-through fill and a dashed edge.
+local function ghostCell(x: number, y: number, fill: Color3, fillTransparency: number, edge: Color3): Frame
+	local inset = Theme.Spacing.CellInset
+	local dashes: { Instance } = { create("UICorner", { CornerRadius = Theme.Radius.Cell }) }
+	local long = 0.6 / DASHES
+	for i = 0, DASHES - 1 do
+		local at = (i + 0.2) / DASHES
+		for _, side in
+			{
+				{ Vector2.zero, UDim2.fromScale(at, 0), UDim2.new(long, 0, 0, DASH_THICKNESS) },
+				{ Vector2.new(0, 1), UDim2.fromScale(at, 1), UDim2.new(long, 0, 0, DASH_THICKNESS) },
+				{ Vector2.zero, UDim2.fromScale(0, at), UDim2.new(0, DASH_THICKNESS, long, 0) },
+				{ Vector2.new(1, 0), UDim2.fromScale(1, at), UDim2.new(0, DASH_THICKNESS, long, 0) },
+			}
+		do
+			table.insert(
+				dashes,
+				create("Frame", {
+					AnchorPoint = side[1],
+					Position = side[2],
+					Size = side[3],
+					BackgroundColor3 = edge,
+					BorderSizePixel = 0,
+				})
+			)
+		end
+	end
+	return create("Frame", {
+		Name = "Ghost",
+		Position = UDim2.fromScale(x / SIZE, y / SIZE),
+		Size = UDim2.fromScale(1 / SIZE, 1 / SIZE),
+		BackgroundTransparency = 1,
+	}, {
+		create("Frame", {
+			Name = "Fill",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1 - inset, 1 - inset),
+			BackgroundColor3 = fill,
+			BackgroundTransparency = fillTransparency,
+			BorderSizePixel = 0,
+		}, dashes),
+	})
+end
+
 local function layer(name: string, zIndex: number): Frame
 	return create("Frame", {
 		Name = name,
@@ -101,6 +150,7 @@ function BoardView.new(parent: GuiObject): BoardView
 		GroupTransparency = 1,
 		ZIndex = 2,
 	})
+	local hint = layer("Hint", 2)
 
 	local blocks, scales = table.create(SIZE * SIZE), table.create(SIZE * SIZE)
 	for y = 0, SIZE - 1 do
@@ -195,6 +245,7 @@ function BoardView.new(parent: GuiObject): BoardView
 		aimLayer,
 		ghostLayer,
 		echo,
+		hint,
 		effects,
 		noMoves,
 	})
@@ -222,6 +273,7 @@ function BoardView.new(parent: GuiObject): BoardView
 		noMovesLabel = noMovesLabel,
 		echo = echo,
 		echoToken = 0,
+		hint = hint,
 	}, BoardView)
 end
 
@@ -420,18 +472,18 @@ function BoardView.accent(self: BoardView, result: GameSession.PlaceResult, colo
 end
 
 -- Darkens the board with "No moves left" (fading in), or removes that.
--- A faded piece of colour `color` over `cells` ({ x, y } board cells): fades in, stays `seconds`, fades out. Only a
--- picture: the board's cells don't change. A new one replaces the one showing; clearEcho() takes it away at once.
+-- A ghost of a piece of colour `color` over `cells` ({ x, y } board cells): a see-through pastel fill with a dashed
+-- edge of the same colour (MOCKUP_CH05 A5); fades in, stays `seconds`, fades out. Only a picture: the board's cells
+-- don't change. A new one replaces the one showing; clearEcho() takes it away at once.
 function BoardView.flashEcho(self: BoardView, cells: { { x: number, y: number } }, color: number, seconds: number)
 	self:clearEcho()
 	local token = self.echoToken
+	local tone = Theme.Colors.Pieces[color] or Theme.Colors.Pieces[1]
 	for _, cell in cells do
-		local frame, block = cellWithBlock("Echo", cell.x, cell.y, {})
-		Block.paint(block, color)
-		frame.Parent = self.echo
+		ghostCell(cell.x, cell.y, tone, Theme.Transparency.EchoGhost, tone).Parent = self.echo
 	end
 	local fade = TweenInfo.new(0.9, Enum.EasingStyle.Sine)
-	TweenService:Create(self.echo, fade, { GroupTransparency = Theme.Transparency.Echo }):Play()
+	TweenService:Create(self.echo, fade, { GroupTransparency = 0 }):Play()
 	task.delay(0.9 + seconds, function()
 		if self.echoToken == token then
 			TweenService:Create(self.echo, fade, { GroupTransparency = 1 }):Play()
@@ -461,6 +513,15 @@ function BoardView.fadeEcho(self: BoardView)
 		end
 	end)
 	fade:Play()
+end
+
+-- A dashed sky-blue outline over `cells` where a piece goes, until setHint(nil).
+function BoardView.setHint(self: BoardView, cells: { { x: number, y: number } }?)
+	self.hint:ClearAllChildren()
+	for _, cell in cells or {} do
+		ghostCell(cell.x, cell.y, Theme.Colors.HintFill, Theme.Transparency.Hint, Theme.Colors.HintEdge).Parent =
+			self.hint
+	end
 end
 
 function BoardView.clearEcho(self: BoardView)

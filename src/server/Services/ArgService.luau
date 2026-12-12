@@ -236,7 +236,8 @@ function ArgService.runShown(player: Player)
 		return
 	end
 	if Arg.check(data.arg, "board_remembers", ArgService.context(player, data, visit.mode)) then
-		ArgService.event(player, "board_remembers", { cells = Arg.rememberedCells(math.random) })
+		local cells, id = Arg.rememberedCells(math.random)
+		ArgService.event(player, "board_remembers", { cells = cells, id = id })
 		ArgService.discover(player, "board_remembers")
 	end
 	ArgService.dealt(player)
@@ -331,6 +332,11 @@ function ArgService.memoryHouse(): { ArgPatterns.PiecePlacement }
 	return ArgPatterns.FORGOTTEN
 end
 
+-- The floor is in every set from now on: its place shows as a dashed outline on the player's board.
+function ArgService.memoryFloorDealt(player: Player)
+	ArgService.event(player, "missing_floor", { cells = ArgPatterns.FLOOR.cells })
+end
+
 -- The player placed `pieceId` at (x, y) in the match against ■■■. The floor in its place finds the key and returns
 -- true (the match ends); elsewhere ■■■ says a line and the floor's outline shows where it goes.
 function ArgService.memoryPlaced(player: Player, pieceId: string, x: number, y: number): boolean
@@ -340,7 +346,7 @@ function ArgService.memoryPlaced(player: Player, pieceId: string, x: number, y: 
 	end
 	local verdict, text = Arg.floorPlaced(memory, pieceId, x, y)
 	if verdict == "remembered" then
-		ArgService.event(player, "line", { text = text })
+		ArgService.event(player, "remembered", { text = text }) -- the match's quiet end, instead of its result
 		ArgService.discover(player, "missing_player")
 		return true
 	elseif verdict == "wrong" then
@@ -429,7 +435,8 @@ function ArgService.debugShow(player: Player, id: string): boolean
 	elseif id == "wrong_piece" then
 		ArgService.event(player, id, { slot = 1, text = ArgContent.LINES.wrongPiece })
 	elseif id == "board_remembers" then
-		ArgService.event(player, id, { cells = Arg.rememberedCells(math.random) })
+		local cells, piece = Arg.rememberedCells(math.random)
+		ArgService.event(player, id, { cells = cells, id = piece })
 	elseif id == "invite" then
 		visitOf(player).invite = nil
 		ArgService.offerMemory(player)

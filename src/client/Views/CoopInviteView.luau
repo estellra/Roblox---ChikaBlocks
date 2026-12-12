@@ -4,6 +4,7 @@
 -- everything else, so an invitation shows up on the menu, on the Support screen and in the middle of a solo run
 -- alike, and it is placed over the score area (setAnchor) so it never covers the board or the tray.
 -- CoopController owns what is shown; this only draws.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -118,9 +119,78 @@ local function destroyToast(self: CoopInviteView, toast: Toast)
 	refresh(self)
 end
 
+local GLITCH_GAP = { 2, 4.5 } -- seconds between glitches
+local GLITCH_SECONDS = 0.12
+
+-- Ages an invitation card: paper yellowed, a stain and a haze at the bottom right, and every few seconds the title
+-- splits pink and blue for a moment with a thin cut across it (not with Reduce Motion).
+local function wear(frame: Frame, title: TextLabel, heading: Frame)
+	frame.BackgroundColor3 = Color3.fromHex("#f5ede0")
+	create("UIGradient", {
+		Name = "Wear",
+		Rotation = 35,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.75, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#e6d4b4")),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.8, 0),
+			NumberSequenceKeypoint.new(1, 0.3),
+		}),
+		Parent = frame,
+	})
+	local copies = {}
+	for _, split in { { "#eb8caf", -1.5 }, { "#82c3f0", 1.5 } } do
+		local copy = title:Clone()
+		copy.Name = "Split"
+		copy.TextColor3 = Color3.fromHex(split[1])
+		copy.Position = title.Position + UDim2.fromOffset(split[2], 0)
+		copy.TextTransparency = 1
+		copy.ZIndex = title.ZIndex - 1
+		copy.Parent = heading
+		table.insert(copies, copy)
+	end
+	local cut = create("Frame", {
+		Name = "Cut",
+		Position = UDim2.fromScale(0, 0.62),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = Color3.fromHex("#4e3d4a"),
+		BackgroundTransparency = 0.55,
+		BorderSizePixel = 0,
+		Visible = false,
+		Parent = heading,
+	})
+	task.spawn(function()
+		repeat -- the card is shown by the first glitch, and gone (no parent) once it is destroyed
+			task.wait(GLITCH_GAP[1] + math.random() * (GLITCH_GAP[2] - GLITCH_GAP[1]))
+			if frame.Parent and not GuiService.ReducedMotionEnabled then
+				for _, copy in copies do
+					copy.TextTransparency = 0.35
+				end
+				cut.Visible = true
+				task.wait(GLITCH_SECONDS)
+				for _, copy in copies do
+					copy.TextTransparency = 1
+				end
+				cut.Visible = false
+			end
+		until frame.Parent == nil
+	end)
+end
+
 -- Adds an invitation from `name` that runs out `seconds` from now. Another notice for the same id replaces it.
--- `duel` says it is an invitation to a Duel (a friendly PVP match) rather than to Co-op.
-function CoopInviteView.add(self: CoopInviteView, id: number, name: string, seconds: number, duel: boolean?)
+-- `duel` says it is an invitation to a Duel (a friendly PVP match) rather than to Co-op; `worn` makes the card old
+-- paper, hazy at one corner, with a slight glitch now and then (the ARG's ■■■, MOCKUP_CH05 A4).
+function CoopInviteView.add(
+	self: CoopInviteView,
+	id: number,
+	name: string,
+	seconds: number,
+	duel: boolean?,
+	worn: boolean?
+)
 	local known = false
 	for _, toast in self.toasts do
 		known = known or toast.id == id
@@ -227,6 +297,10 @@ function CoopInviteView.add(self: CoopInviteView, id: number, name: string, seco
 		track,
 		buttons,
 	})
+
+	if worn then
+		wear(frame, title, heading)
+	end
 
 	-- The bar starts at what is left of the invitation's whole length and runs down to nothing.
 	local total = Config.COOP.INVITE_SECONDS
