@@ -151,15 +151,19 @@ local function reportEnding()
 	end
 end
 
--- The menu after the ending: the Keepsake Menu while the Moonlit Keepsake is worn, the Sky menu otherwise.
+-- The menu after the ending: the Keepsake Menu while the Moonlit Keepsake is worn, the Sky menu otherwise. The
+-- board's paper while River's Sketchbook is worn (its image comes with the keepsake ones, after the ending).
 local function updateMenu()
 	local profile = GameController.getProfile()
-	local wallpaper = if profile then Cosmetics.equipped(profile.cosmetics.equipped, "Wallpaper") else "sky"
-	local worn = state ~= nil and state.keepsake ~= nil and wallpaper == "moonlit"
-	MenuController.setKeepsake(
-		if worn and state then state.keepsake else nil,
-		if worn and state then state.house else nil
-	)
+	local equipped = if profile then profile.cosmetics.equipped else {}
+	local keepsake = if state then state.keepsake else nil
+	local worn = keepsake ~= nil and Cosmetics.equipped(equipped, "Wallpaper") == "moonlit"
+	MenuController.setKeepsake(if worn then keepsake else nil, if worn and state then state.house else nil)
+	local board = GameController.getBoardView()
+	if board then
+		local sketchbook = keepsake ~= nil and Cosmetics.equipped(equipped, "BoardTheme") == "sketchbook"
+		board:setPaper(if sketchbook and keepsake then keepsake.board else "")
+	end
 end
 
 -- The menu's quiet look: after the Silence Secret, and whenever Music is at 0 once the Lobby is open (with its door).

@@ -24,6 +24,7 @@ local PLACE_START_SCALE = 0.72 -- a placed cell grows from this
 local LINE_START_SCALE = 0.86 -- a line lighting up grows from this
 local PUNCH_SCALE = 1.02 -- how far the board swells on a big clear
 local ACCENT_THICKNESS = 5 -- the outline of a piece that was just placed by the partner
+local PAPER_GRID = 856 / 1024 -- the grid's share of a board paper image (board-river-sketchbook-manifest.json)
 
 local BoardView = {}
 BoardView.__index = BoardView
@@ -545,6 +546,36 @@ function BoardView.setNoMoves(self: BoardView, visible: boolean)
 	local info = TweenInfo.new(Theme.Motion.NoMovesFade, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	TweenService:Create(frame, info, { BackgroundTransparency = Theme.Transparency.NoMoves }):Play()
 	TweenService:Create(label, info, { TextTransparency = 0 }):Play()
+end
+
+-- Board theme paper (River's Sketchbook): `image` behind see-through cells, in place of the board's fill and outline.
+-- The image's 8×8 grid spans GRID_RECT of its width, so it is sized to put that grid on the cells. "" is the default.
+function BoardView.setPaper(self: BoardView, image: string)
+	local paper = self.frame:FindFirstChild("Paper") :: ImageLabel?
+	if (if paper then paper.Image else "") == image then
+		return
+	end
+	if paper then
+		paper:Destroy()
+	end
+	if image ~= "" then
+		create("ImageLabel", {
+			Name = "Paper",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1 / PAPER_GRID, 1 / PAPER_GRID), -- of the padded area, which is the grid
+			BackgroundTransparency = 1,
+			Image = image,
+			ZIndex = 0,
+			Parent = self.frame,
+		})
+	end
+	self.frame.BackgroundTransparency = if image ~= "" then 1 else 0
+	(self.frame:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = image == ""
+	for _, block in self.blocks do
+		block:SetAttribute("Paper", if image ~= "" then true else nil)
+		Block.paint(block, block:GetAttribute("Color") :: number? or 0, block:GetAttribute("Skin") :: string?)
+	end
 end
 
 function BoardView.destroy(self: BoardView)

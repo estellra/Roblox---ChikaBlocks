@@ -39,7 +39,14 @@ local content = {
 			chapter = 3,
 			text = "We never cleared the board when we'd built something. She said the blocks would be sad.",
 		},
-		{ id = 11, chapter = 3, text = "Our house. She made the roof. I made the floor.", image = "", drawing = true },
+		-- picture-keepsake-crayon-1024.png, the same picture as the Keepsake Menu's Polaroid.
+		{
+			id = 11,
+			chapter = 3,
+			text = "Our house. She made the roof. I made the floor.",
+			image = "rbxassetid://77882723675717",
+			drawing = true,
+		},
 		{ id = 12, chapter = 3, text = "Sometimes I leave a space for her on the board. Then I remember." },
 		{ id = 13, chapter = 3, text = "I still remember her. So why can't I remember more?" },
 		{

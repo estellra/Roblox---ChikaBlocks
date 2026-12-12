@@ -222,6 +222,7 @@ Tất cả chạy trên đúng **giao diện Solo / Co-op gốc** (`docs/mockups
 - **Memory Blocks v2 Atlas (`992×992`, 3×3 `tile=320`, `gap=16`):** `memory-blocks-v2-atlas.png`, `memory-blocks-v2-manifest.json`
 - **3 Nền giấy Note xé rách (`512×512`, nền trong, 0 chữ):** `note-scrap-a-512.png`, `note-scrap-b-512.png`, `note-scrap-c-512.png`
 - **Bức tranh Ending & Easter Egg / Note #11 (`1024×1024`):** `picture-ending-tiles-1024.png` (Hướng A), `picture-keepsake-crayon-1024.png` (Hướng B)
+- **Board `River's Sketchbook` (`frameScale = 1.16`, khớp lưới `8×8` từng pixel):** `board-river-sketchbook-frame-1024.png` (gộp sẵn băng dính), `board-river-sketchbook-page-clean-1024.png` (nền giấy tách riêng), `board-river-sketchbook-preview-512.png` (`512×320`), `washi-tape-pink-256.png`, `washi-tape-lavender-256.png`, `board-river-sketchbook-manifest.json`
 - **Wallpaper Kỷ Vật:** `wallpaper-moonlit-keepsake-pc.png` (`1024×576`), `wallpaper-moonlit-keepsake-mobile.png` (`736×736`), `wallpaper-starlit-preview.png` (`1000×562`)
 
 ### 3. Ảnh tham chiếu tĩnh đã duyệt (`docs/mockups/ch05/`)

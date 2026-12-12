@@ -1,0 +1,43 @@
+{
+  "id": "sketchbook",
+  "name": "River's Sketchbook",
+  "frameImage": "board-river-sketchbook-frame-1024.png",
+  "cleanPageImage": "board-river-sketchbook-page-clean-1024.png",
+  "previewImage": "board-river-sketchbook-preview-512.png",
+  "accentTapes": [
+    "washi-tape-pink-256.png",
+    "washi-tape-lavender-256.png"
+  ],
+  "imageSize": [
+    1024,
+    1024
+  ],
+  "frameScale": 1.16,
+  "boardPadding": 0.015,
+  "gridRectPx": {
+    "x": 84,
+    "y": 84,
+    "width": 856,
+    "height": 856,
+    "cellPx": 107
+  },
+  "robloxSetup": {
+    "boardBackgroundTransparency": 1,
+    "boardStrokeEnabled": false,
+    "emptyCellColor": "#efe3cb",
+    "emptyCellTransparency": 0.72,
+    "imageAnchorPoint": [
+      0.5,
+      0.5
+    ],
+    "imagePositionScale": [
+      0.5,
+      0.5
+    ],
+    "imageSizeScale": [
+      1.16,
+      1.16
+    ],
+    "imageZIndex": 0
+  }
+}

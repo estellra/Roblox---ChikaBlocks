@@ -342,17 +342,17 @@ local Theme: Theme = {
 		MascotHappy = "rbxassetid://118309270467534",
 		MascotCheer = "rbxassetid://93948772498372",
 		MascotSad = "rbxassetid://112838677243386",
-		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" until uploaded: plain paper.
-		NoteScrapA = "",
-		NoteScrapB = "",
-		NoteScrapC = "",
+		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" is plain paper.
+		NoteScrapA = "rbxassetid://91381352468251",
+		NoteScrapB = "rbxassetid://119074266414993",
+		NoteScrapC = "rbxassetid://103973890696863",
 		-- The 3A-2 pointer (docs/mockups/ch05/assets/cursor-3a2-{idle,hold}-128.png, hotspot 35, 28): the Lobby's second
 		-- pointer and Block Rain's. "" until uploaded: the Lobby shows no second pointer.
-		CursorIdle = "",
-		CursorHold = "",
+		CursorIdle = "rbxassetid://119097485393961",
+		CursorHold = "rbxassetid://106893405095195",
 		-- The ending's picture (docs/mockups/ch05/assets/picture-ending-tiles-1024.png: 8×8 tiles of 128 px). "" until
 		-- uploaded: the tiles are drawn in ArgPatterns.PICTURE's colours.
-		EndingPicture = "",
+		EndingPicture = "rbxassetid://107743645568512",
 		-- Enter code screen (assets/redeem/, cut from the mockup by cut_layers.py; RedeemView places them).
 		RedeemTitle = "rbxassetid://117765308589436",
 		RedeemMascot = "rbxassetid://103878828437042",

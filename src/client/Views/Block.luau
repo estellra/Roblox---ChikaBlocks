@@ -12,6 +12,9 @@ local Theme = require("./Theme")
 local create = require("./Create")
 
 local SHINE_TRANSPARENCY = 0.4
+-- Empty cells on a board paper (BoardView.setPaper): a cream wash that lets the paper show (the Sketchbook manifest).
+local PAPER_EMPTY = Color3.fromHex("#efe3cb")
+local PAPER_EMPTY_TRANSPARENCY = 0.72
 local EDGE_THICKNESS = 2
 
 local Block = {}
@@ -54,7 +57,11 @@ end
 local function applyFade(block: Frame)
 	local transparency = (block:GetAttribute("Fade") :: number?) or 0
 	local edge, shine, face = parts(block)
-	block.BackgroundTransparency = if face.Visible then 1 else transparency
+	local paper = block:GetAttribute("Paper") and block:GetAttribute("Color") == 0
+	block.BackgroundTransparency = if face.Visible
+		then 1
+		elseif paper then math.max(transparency, PAPER_EMPTY_TRANSPARENCY)
+		else transparency
 	edge.Transparency = transparency
 	shine.BackgroundTransparency = math.max(SHINE_TRANSPARENCY, transparency)
 	face.ImageTransparency = transparency
@@ -108,7 +115,7 @@ function Block.paint(block: Frame, color: number, skin: string?)
 		face.ImageRectSize = Vector2.new(art.tile, art.tile)
 		face.Size = UDim2.fromScale(art.faceScale, art.faceScale)
 	elseif color == 0 then
-		block.BackgroundColor3 = Theme.Colors.CellEmpty
+		block.BackgroundColor3 = if block:GetAttribute("Paper") then PAPER_EMPTY else Theme.Colors.CellEmpty
 	else
 		block.BackgroundColor3 = Theme.Colors.Pieces[color]
 		edge.Color = Theme.Colors.PieceOutlines[color]

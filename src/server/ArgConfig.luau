@@ -51,8 +51,14 @@ local config = {
 	},
 	-- The Moonlit Keepsake menu's images (docs/mockups/ch05/assets: wallpaper-moonlit-keepsake-{pc,mobile}.png and
 	-- picture-keepsake-crayon-1024.png), sent only after the ending: they spoil it. "" until uploaded: the menu draws a
-	-- night sky, and the Polaroid the house in blocks.
-	KEEPSAKE_IMAGES = { pc = "", mobile = "", crayon = "" },
+	-- night sky, and the Polaroid the house in blocks. `board` is River's Sketchbook board theme
+	-- (board-river-sketchbook-frame-1024.png); "" draws the board as the default.
+	KEEPSAKE_IMAGES = {
+		pc = "rbxassetid://129642419979204",
+		mobile = "rbxassetid://96484128033013",
+		crayon = "rbxassetid://77882723675717",
+		board = "rbxassetid://110871350748543",
+	},
 	-- They spoil the ending too (assets/audio/arg): the music box played as Block Rain's picture appears (sent with
 	-- ArgEvent "ending"), and the Music Box Sfx set, Theme.Sounds cue -> id (sent with ArgState after the ending).
 	ENDING_MUSIC = "rbxassetid://139852580478039",

@@ -95,10 +95,38 @@ BlockSkins.images = {
 			"#9d95a3",
 		},
 	},
+	-- The ARG's Memory Blocks: docs/mockups/ch05/assets/memory-blocks-v2-atlas.png and its manifest.
+	memory = {
+		image = "rbxassetid://82398168124155",
+		tile = 320,
+		offsets = {
+			{ 0, 0 }, -- 1 butter
+			{ 336, 0 }, -- 2 sky
+			{ 672, 0 }, -- 3 peach
+			{ 0, 336 }, -- 4 mint
+			{ 336, 336 }, -- 5 pink
+			{ 672, 336 }, -- 6 lavender
+			{ 0, 672 }, -- 7 aqua
+			{ 336, 672 }, -- 8 coral
+			{ 672, 672 }, -- 9 garbage
+		},
+		faceScale = 1.0256,
+		outlines = {
+			"#cbb066",
+			"#719fbe",
+			"#c79372",
+			"#7cb08d",
+			"#c9869b",
+			"#9a89c7",
+			"#70aba6",
+			"#c67d7d",
+			"#978e9c",
+		},
+	},
 } :: { [string]: ImageSkin }
 
--- Catalog skins whose atlas isn't drawn yet: classic until it is (the ARG's Memory Blocks, PHASE10 "Asset").
-BlockSkins.pending = { memory = true } :: { [string]: boolean }
+-- Catalog skins whose atlas isn't drawn yet: classic until it is.
+BlockSkins.pending = {} :: { [string]: boolean }
 
 -- Image skins whose atlas failed to load this session; Block draws them classic.
 BlockSkins.broken = {} :: { [string]: boolean }

@@ -194,7 +194,7 @@ Quyết định cho M47–M50:
 - **Danh hiệu `✦ Remembered`** chỉ thay chữ danh hiệu trên menu và Wardrobe. Bảng xếp hạng vẫn lưu chỉ số danh hiệu theo milestone như cũ, để không đổi dữ liệu đã lưu.
 - **Tên người chơi trong câu 7:** server gửi câu với `[player_name]`, client tự thay bằng `DisplayName` của chính mình. Không gửi tên qua mạng, không cần lọc.
 - **Asset có tính spoil** (tranh sáp màu, bức tranh 64 ô, hình nền Moonlit, tiếng nhạc hộp) để id trên server, gửi kèm `ArgState` hoặc `ArgEvent` như Quyết định 13. Mẩu giấy và con trỏ không spoil, để trong `Theme`.
-- **Asset còn thiếu** cho M50: board `River's Sketchbook` và bộ Sfx `Music Box` (mục [Asset còn thiếu](#asset-còn-thiếu-2026-12-12)). Nếu chưa có, món vẫn mặc được nhưng trông và nghe như mặc định (`pending` như Memory Blocks ở M46).
+- **Asset còn thiếu** cho M50: **đã đủ toàn bộ asset** (âm thanh `Music Box` đã upload; board `River's Sketchbook` đã xuất tại `docs/mockups/ch05/assets/board-river-sketchbook-*`, chờ upload Roblox). Combo `Paper Stars & Moonlight` vẽ bằng code như preview.
 
 Thứ tự: M47 trước vì dòng Echo dùng ở mọi chương. M48, M49, M50 làm theo thứ tự nào cũng được.
 
@@ -416,7 +416,7 @@ Studio (12/12/2026, 960×520):
 - Server không nhận `ending` khi Block Rain được bật bằng `show pacifist`, vì Pacifist chưa thật sự được tìm (`after = "pacifist"`). Điều này đúng thiết kế.
 - Khi đẩy tài khoản test thẳng lên chương 5, lời mời ■■■ của chương 2 vẫn hiện trong lúc chơi Block Rain. Người chơi thật đã tìm egg đó rồi nên không gặp.
 - Thử tay sau khi publish: đi hết ván cuối bằng chuột, chạm (Device Simulator, màn dọc 390×844) và tay cầm (R1/L1, A, D-pad, B, Start); bấm Pause bằng chuột; Reduce Motion (tranh hiện ngay, không glitch, không bụi); `One more game?` bằng chuột.
-- Cần upload: `cursor-3a2-{idle,hold}-128.png` → `Theme.Images.CursorIdle`/`CursorHold`; `picture-ending-tiles-1024.png` → `Theme.Images.EndingPicture`.
+- Đã upload (12/12): `cursor-3a2-{idle,hold}-128.png` → `Theme.Images.CursorIdle`/`CursorHold`; `picture-ending-tiles-1024.png` → `Theme.Images.EndingPicture`.
 
 ## Kết quả M50
 
@@ -439,7 +439,7 @@ Studio (12/12/2026, 960×520):
   - Bấm ngôi nhà (hoặc Y trên tay cầm) mở Polaroid: nghiêng −1,2°, băng dính lavender, tranh sáp màu, hoặc ngôi nhà bằng khối khi chưa có ảnh, chữ `★ The Promise`. Đóng bằng X, bấm ra ngoài, Esc/Backspace/Enter hoặc B.
   - Menu Sky giữ như cũ, không có ngôi nhà.
 - **Combo FX `paperstars`:** `ComboPopup` thả 8 sao `★ ☆ ◆` pastel, hiện dần rồi rơi chậm và mờ đi, thay cho sparkle.
-- **Chưa có asset** nên vẫn trông và nghe như mặc định: `sketchbook`, `musicbox` (Asset còn thiếu 5, 6), `memory` (vẫn `pending`).
+- **Asset:** lúc làm M50 chưa có `sketchbook`, `musicbox`, `memory`; nay đã có đủ (mục [Kết quả upload ảnh](#kết-quả-upload-ảnh-2026-12-12)).
 - **Sửa thêm:** Enter đóng ending của Block Rain cũng lọt xuống menu vừa hiện và bấm Play. Nay menu bỏ qua phím trong 0,3 giây đầu sau khi hiện (`SHOW_KEY_GRACE`). Chưa thử lại trong Studio.
 - **Test:** `canEquip` cho 3 slot mới; mô tả của mọi món secret; `promise` thành `moonlit`; `endingRewards` cấp và mặc 5 món một lần, không ghi đè lựa chọn sau đó. 624 pass. Debug: `photo [open|close]`; `wardrobe equip <id>` mặc được mọi slot.
 
@@ -465,7 +465,7 @@ Studio (12/12/2026, 960×520):
   - Polaroid với tay cầm.
   - Menu Kỷ Vật ở màn dọc 390×844.
   - Reduce Motion: không có đom đóm động, không loé khi equip.
-- **Cần upload:** `wallpaper-moonlit-keepsake-{pc,mobile}.png` và `picture-keepsake-crayon-1024.png`, rồi điền id vào `ArgConfig.KEEPSAKE_IMAGES`.
+- **Ảnh nền Moonlit và tranh sáp màu** đã upload và điền vào `ArgConfig.KEEPSAKE_IMAGES` (mục [Kết quả upload ảnh](#kết-quả-upload-ảnh-2026-12-12)).
 
 ## Mockup UI (Đã chốt & Xóa bản nháp cũ)
 
@@ -523,6 +523,7 @@ Upload dưới cùng chủ sở hữu với experience (tài khoản hoặc Grou
 | Tranh sáp màu (Hướng B) | Note #11 (0 chữ) & Easter Egg Menu Kỷ Vật | `picture-keepsake-crayon-1024.png` (`1024×1024`) | ✅ Đã xuất |
 | Con trỏ ảo `3A-2` | Block Rain (Idle & Hold) | `cursor-3a2-{idle,hold}-128.png` (`128×128`, hotspot `(35, 28)`) | ✅ Đã xuất |
 | Skin Memory Blocks v2 | Phần thưởng Ending | `memory-blocks-v2-atlas.png` (`992×992`, 3×3 `tile=320`, `gap=16`) + `manifest.json` | ✅ Đã xuất |
+| Board `River's Sketchbook` | Phần thưởng Ending (BoardTheme) | `board-river-sketchbook-frame-1024.png` (có băng dính), `board-river-sketchbook-page-clean-1024.png` (nền giấy tách riêng), `board-river-sketchbook-preview-512.png`, `washi-tape-{pink,lavender}-256.png`, `board-river-sketchbook-manifest.json` | ✅ Đã xuất |
 | Wallpaper `Moonlit Keepsake` | Menu Kỷ Vật & thẻ Cosmetic | `wallpaper-moonlit-keepsake-{pc,mobile}.png`, `wallpaper-starlit-preview.png` | ✅ Đã xuất |
 | 13 icon badge | Badge | PNG `512×512` (giữ hình trong vòng tròn giữa) | ✅ Đã tạo 13 badge, id trong `ArgConfig.BADGES` |
 
@@ -545,7 +546,7 @@ Những thứ **không cần asset ảnh** (vẽ bằng code):
 
 ### Asset còn thiếu (2026-12-12)
 
-Asset 1–5 đã có file trong `assets/audio/arg/` và đã upload (mục [Kết quả asset âm thanh](#kết-quả-asset-âm-thanh-2026-12-12)); 6, 7 chưa có. Code chạy được khi id rỗng (im lặng, hoặc vẽ như món mặc định).
+Asset 1–5 đã có file trong `assets/audio/arg/` và đã upload (mục [Kết quả asset âm thanh](#kết-quả-asset-âm-thanh-2026-12-12)); mục 6 (`River's Sketchbook`) đã upload (mục [Kết quả upload ảnh](#kết-quả-upload-ảnh-2026-12-12)); mục 7 (13 badge) đã tạo id trong `ArgConfig.BADGES`. Code chạy được khi id rỗng (im lặng, hoặc vẽ như món mặc định).
 
 | # | Asset | Dùng ở | Quy cách | Id để ở |
 |---|---|---|---|---|
@@ -556,6 +557,26 @@ Asset 1–5 đã có file trong `assets/audio/arg/` và đã upload (mục [Kế
 | 5 | Bộ Sfx `Music Box` (7 tiếng) | Món Sfx tri ân: thay `pick`, `place`, `invalid`, `rotate`, `clear`, `combo`, `boardClear` | Mỗi tiếng dưới 1,5 giây, cùng âm sắc hộp nhạc; `clear`/`combo` đổi cao độ như bản thường. Một nốt của bộ này dùng lại cho cặp khối hồng–xanh ở Menu Kỷ Vật | Server, gửi sau ending: `ArgConfig.MUSIC_BOX_SFX` · file `musicbox_<cue>.flac` |
 | 6 | Board `River's Sketchbook` | Món BoardTheme tri ân | Nền board PNG `1024×1024` (giấy vở vẽ kem, ô kẻ chì mờ, mép giấy hơi quăn) + 2 mảnh băng dính washi PNG nền trong khoảng `256×96` (hồng chấm bi, lavender sọc), xem `06-board-river-sketchbook.jpg` | Server, gửi sau ending |
 | 7 | 13 icon badge | Badge | PNG `512×512`, giữ hình trong vòng tròn giữa | `ArgConfig` |
+
+### Kết quả upload ảnh (2026-12-12)
+
+11 ảnh trong `docs/mockups/ch05/assets/` đã upload qua Open Cloud dưới tài khoản sở hữu experience (user 11894223600), đều được duyệt:
+
+| Ảnh | Id ở |
+|---|---|
+| `wallpaper-moonlit-keepsake-{pc,mobile}.png`, `picture-keepsake-crayon-1024.png`, `board-river-sketchbook-frame-1024.png` | `ArgConfig.KEEPSAKE_IMAGES` (`pc`, `mobile`, `crayon`, `board`): gửi sau ending |
+| `picture-keepsake-crayon-1024.png` (cùng id) | Ghi chú #11 (`ArgContent`) |
+| `picture-ending-tiles-1024.png`, `cursor-3a2-{idle,hold}-128.png`, `note-scrap-{a,b,c}-512.png` | `Theme.Images` |
+| `memory-blocks-v2-atlas.png` | `BlockSkins.images.memory` (bỏ khỏi `pending`) |
+
+Không upload: `page-clean`, hai băng washi riêng, `preview-512`, `wallpaper-starlit-preview` (code không dùng).
+
+Board `River's Sketchbook`: `BoardView:setPaper(image)` đặt ảnh dưới các ô, cỡ `1024/856` vùng lưới để lưới 8×8 của ảnh trùng các ô; tắt nền và viền board; ô trống `#efe3cb` trong `0.72` (`Block`, thuộc tính `Paper`). `ArgController.updateMenu` bật khi đã qua ending và mặc `sketchbook`.
+
+Studio (12/12, 959×520): ending hiện bức tranh 64 ô từ ảnh; Menu Kỷ Vật có ảnh nền Moonlit; Polaroid có tranh sáp màu; board Sketchbook đo đúng từng pixel (lưới ảnh và lưới ô cùng ở `89.5, 15.9`, cạnh `430.2`); khối Memory Blocks hiện trong khay. Còn để ý:
+- Ảnh board lớn hơn board 1,16 lần nên ở màn này mép dưới bị cắt vài px.
+- Nút Play và các nút bên phải che hai nhân vật trong ảnh nền Moonlit; bố cục chừa trăng như preview vẫn chưa làm.
+- Chưa thử: con trỏ 3A-2 và mẩu giấy ở Lobby, ghi chú #11, màn dọc.
 
 ### Kết quả asset âm thanh (2026-12-12)
 

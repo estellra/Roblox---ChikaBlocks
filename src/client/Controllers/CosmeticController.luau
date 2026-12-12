@@ -56,7 +56,7 @@ function CosmeticController.start(_self: any)
 		end
 		ComboPopup.style = Cosmetics.equipped(profile.cosmetics.equipped, "ComboFx")
 		Audio.wearMusicBox(Cosmetics.equipped(profile.cosmetics.equipped, "Sfx") == "musicbox")
-		-- BoardTheme "sketchbook" waits for its assets (PHASE10 "Asset còn thiếu" 6): default.
+		-- BoardTheme "sketchbook": ArgController, which has its image (sent after the ending only).
 		wardrobe:setWardrobe(profile.cosmetics)
 	end
 	GameController.onProfileChanged(apply)
