@@ -13,6 +13,7 @@
 -- its picture (drawn from its pieces until the image exists).
 -- The notes and the Lobby's words come from the server (ArgState): this view only lays them out.
 -- Back (Wake up): its button, Escape or Backspace, the gamepad B button (closing an open line or note first).
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -302,6 +303,14 @@ local function spell(parent: Instance, line: number, word: string, color: Color3
 		table.insert(letters, { label = letter, line = line, index = index, chip = chip, stroke = stroke })
 	end
 	return letters
+end
+
+-- A scrap's paper is its image. Until the image has loaded the sheet keeps a plain paper colour, so the words never
+-- float on nothing.
+local function paperUp(self: LiminalView)
+	local paper = self.sheetPaper
+	local loaded = ContentProvider:GetAssetFetchStatus(paper.Image) == Enum.AssetFetchStatus.Success
+	self.sheet.BackgroundTransparency = if paper.Visible and loaded then 1 else 0
 end
 
 function LiminalView.new(
@@ -723,6 +732,11 @@ function LiminalView.new(
 	}, LiminalView)
 	me = self
 
+	for _, scrap in SCRAPS do -- ImageLabel.IsLoaded doesn't signal reliably
+		ContentProvider:GetAssetFetchStatusChangedSignal(Theme.Images[scrap]):Connect(function()
+			paperUp(self)
+		end)
+	end
 	close.Activated:Connect(function()
 		self:closeNote()
 	end)
@@ -814,7 +828,6 @@ local function dress(self: LiminalView, note: Note)
 	self.blinkToken += 1
 
 	sheet.Rotation = if kind == "dev" then 0.8 elseif kind == "unsaved" then -0.6 else -1.5
-	sheet.BackgroundTransparency = if scrapImage ~= "" then 1 else 0
 	sheet.BackgroundColor3 = Color3.fromHex(if kind == "dev"
 		then "#f3f0f8"
 		elseif kind == "unsaved" then "#f6efec"
@@ -829,6 +842,7 @@ local function dress(self: LiminalView, note: Note)
 	corner.CornerRadius = UDim.new(0, if kind == "scrap" then 4 else 14)
 	self.sheetPaper.Visible = scrapImage ~= ""
 	self.sheetPaper.Image = scrapImage
+	paperUp(self)
 	self.sheetGrid.Visible = kind == "dev"
 	self.sheetFade.Enabled = kind == "unsaved"
 	self.sheetTape.Visible = kind == "drawing" or (kind == "scrap" and scrapImage == "")
@@ -1347,6 +1361,17 @@ function LiminalView.open(self: LiminalView, lobby: Lobby, best: number, level: 
 	self.memory = lobby.memory == true
 	self.text = lobby.text
 	self.waiting.Text = if lobby.text then lobby.text.waiting else ""
+	-- Fetch the papers and pictures now: the first note opened would otherwise wait for its paper.
+	local images = {}
+	for _, scrap in SCRAPS do
+		table.insert(images, create("ImageLabel", { Image = Theme.Images[scrap] }))
+	end
+	for _, note in lobby.notes do
+		if note.image and note.image ~= "" then
+			table.insert(images, create("ImageLabel", { Image = note.image }))
+		end
+	end
+	task.spawn(ContentProvider.PreloadAsync, ContentProvider, images)
 	for index, note in lobby.notes do
 		local card = create("TextButton", {
 			Name = number(note.id),
