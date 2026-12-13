@@ -6,6 +6,7 @@
 -- Play works by click/tap, Enter or Space, and the gamepad A button (Play is selected for gamepads).
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -38,6 +39,7 @@ local LANDSCAPE_MIN_RATIO = 1.1 -- width / height of the safe area
 local DECOR_CELL = 26 -- pixels per cell of the floating blocks
 local OPEN_START_SCALE = 0.96 -- the menu grows from this as it opens
 local CORNER_ROW = 12 + 44 + Theme.Spacing.ButtonLip + 8 -- Support us, Settings and Tutorial along the top, and a gap
+local KEEPSAKE_MARGIN = 24 -- the Keepsake Menu's logo and buttons from the screen's sides
 local CODES_ROW_MIN_WIDTH = 12 + 124 + 10 + 124 + 10 + 44 + 10 + 124 + 12 -- Codes fits in the top row
 -- Floating blocks: piece, position (share of the screen), tilt in degrees. Kept near the edges, clear of the logo and
 -- the buttons, in every block colour.
@@ -492,6 +494,7 @@ function MenuView.new(
 		ending = {},
 		endingTweens = {},
 		endingResize = nil,
+		endingLoop = nil,
 		silent = false,
 		doorButton = doorButton,
 		doorDrift = nil,
@@ -607,7 +610,8 @@ function MenuView.layout(self: MenuView)
 	if landscape then
 		logoSize = math.clamp(size.Y * 0.17, 34, 96)
 		mascotSize = math.clamp(size.Y * 0.28, 72, 200)
-		actionsWidth = math.clamp(size.X * 0.34, 240, 380)
+		-- Narrower on the Keepsake Menu, so the moon and the two friends in the middle of its picture stay clear.
+		actionsWidth = math.clamp(size.X * (if self.house then 0.3 else 0.34), 240, if self.house then 330 else 380)
 		gap = size.X * 0.06
 	else
 		logoSize = math.clamp(size.X * 0.16, 34, 80)
@@ -641,7 +645,32 @@ function MenuView.layout(self: MenuView)
 	local layout = self.main:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	layout.FillDirection = if landscape then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	layout.Padding = UDim.new(0, math.floor(gap))
-	self:placeMain()
+	-- The Keepsake Menu (MOCKUP_CH05 B8) keeps the moon and the two friends clear: logo left and buttons right at the
+	-- top in landscape; upright, both at the bottom (above the little house), under the square picture.
+	local keepsake = self.house ~= nil
+	layout.HorizontalFlex = if keepsake and landscape
+		then Enum.UIFlexAlignment.SpaceBetween
+		else Enum.UIFlexAlignment.None
+	layout.VerticalAlignment = if not keepsake
+		then Enum.VerticalAlignment.Center
+		elseif landscape then Enum.VerticalAlignment.Top
+		else Enum.VerticalAlignment.Bottom
+	self.main.AutomaticSize = if keepsake then Enum.AutomaticSize.None else Enum.AutomaticSize.XY
+	if keepsake then
+		local house = self.sky:FindFirstChild("Keepsake") :: GuiObject?
+		local top = self:cornerRow()
+		local bottom = if landscape or not house then KEEPSAKE_MARGIN else house.AbsoluteSize.Y + KEEPSAKE_MARGIN * 2
+		self.main.Size = UDim2.new(1, -KEEPSAKE_MARGIN * 2, 1, -(top + bottom))
+		self.main.Position = UDim2.new(0.5, 0, 0.5, math.floor((top - bottom) / 2))
+	else
+		self.main.Size = UDim2.fromScale(0, 0)
+		self:placeMain()
+	end
+end
+
+-- The height the corner buttons take at the top: Codes adds a row under Support us.
+function MenuView.cornerRow(self: MenuView): number
+	return if self.codesStacked then CORNER_ROW * 2 - 12 else CORNER_ROW
 end
 
 -- Puts the main column under the corner buttons when the screen has the room for it, as low as it can otherwise
@@ -649,12 +678,11 @@ end
 function MenuView.placeMain(self: MenuView)
 	local height = self.content.AbsoluteSize.Y
 	local mainHeight = self.main.AbsoluteSize.Y / math.max(self.pop.Scale, 0.01) -- the opening pop scales it
-	if height <= 0 or mainHeight <= 0 then
+	if height <= 0 or mainHeight <= 0 or self.house then -- the Keepsake Menu fills the screen (layout)
 		return
 	end
 	local free = height - mainHeight
-	local cornerRow = if self.codesStacked then CORNER_ROW * 2 - 12 else CORNER_ROW -- Codes adds a row under Support us
-	local top = math.max(free / 2, math.min(cornerRow, free))
+	local top = math.max(free / 2, math.min(self:cornerRow(), free))
 	self.main.Position = UDim2.new(0.5, 0, 0, math.floor(top + mainHeight / 2))
 end
 
@@ -830,6 +858,8 @@ local NIGHT_SKY = ColorSequence.new({
 	ColorSequenceKeypoint.new(1, Color3.fromHex("#22324a")),
 })
 local NIGHT_OUTLINE = Color3.fromHex("#0b1e4d")
+local NIGHT_GROUND = Color3.fromHex("#0e231e") -- the mobile wallpaper's bottom edge, under it on a tall screen
+local GROUND_FADE = 0.12 -- the part of the square wallpaper that fades into the ground
 local NIGHT_LOGO = { Color3.fromHex("#fffbe6"), Color3.fromHex("#ffbe78") }
 local NIGHT_BUTTONS: { [string]: { string } } = { -- button name -> face, lip, text
 	Play = { "#f7ab7e", "#c4774c", "#1c1829" },
@@ -845,9 +875,50 @@ local NIGHT_PILLS = { -- pill name -> background, outline, text
 	Best = { "#0f2560", "#e2efcc", "#fffbe8" },
 	Level = { "#14306a", "#f5e296", "#fff2ba" },
 }
-local FIREFLIES = { { 0.12, 0.72 }, { 0.22, 0.82 }, { 0.38, 0.78 }, { 0.62, 0.76 }, { 0.78, 0.84 } }
-local FIREFLIES_HIGH = { { 0.88, 0.68 }, { 0.28, 0.28 }, { 0.7, 0.22 }, { 0.48, 0.66 }, { 0.84, 0.42 } }
-local FIREFLY_COLORS = { "#fff9d6", "#d8f09c", "#a8d5ff" }
+-- Fireflies from the preview (ch05_revised_preview.html): x and y as fractions of the picture, radius (px), color,
+-- phase and speed. Wide screens use the PC list over the whole screen; upright ones the mobile list over the square
+-- picture at the top, clear of the buttons below.
+type Firefly = { x: number, y: number, r: number, color: string, phase: number, speed: number }
+local PC_FIREFLIES: { Firefly } = {
+	{ x = 0.14, y = 0.72, r = 3.4, color = "#fff9d6", phase = 0.0, speed = 1.0 },
+	{ x = 0.28, y = 0.84, r = 2.8, color = "#d8f09c", phase = 1.2, speed = 0.85 },
+	{ x = 0.42, y = 0.78, r = 3.6, color = "#fff4bd", phase = 2.1, speed = 0.9 },
+	{ x = 0.57, y = 0.75, r = 3.0, color = "#a8e6ff", phase = 3.3, speed = 1.1 },
+	{ x = 0.72, y = 0.86, r = 2.6, color = "#fff9d6", phase = 4.1, speed = 0.8 },
+	{ x = 0.86, y = 0.76, r = 3.2, color = "#d8f09c", phase = 5.0, speed = 0.95 },
+	{ x = 0.36, y = 0.30, r = 2.4, color = "#eef9ff", phase = 1.8, speed = 0.7 },
+	{ x = 0.64, y = 0.24, r = 2.5, color = "#fff9d6", phase = 2.9, speed = 0.75 },
+	{ x = 0.49, y = 0.56, r = 2.8, color = "#ffe9a8", phase = 0.7, speed = 0.9 },
+}
+local MOBILE_FIREFLIES: { Firefly } = {
+	{ x = 0.16, y = 0.16, r = 2.8, color = "#fff9d6", phase = 0.2, speed = 0.85 },
+	{ x = 0.82, y = 0.22, r = 3.1, color = "#eef9ff", phase = 1.5, speed = 0.9 },
+	{ x = 0.22, y = 0.34, r = 2.6, color = "#a8e6ff", phase = 2.4, speed = 0.75 },
+	{ x = 0.76, y = 0.41, r = 3.4, color = "#fff4bd", phase = 0.9, speed = 1.0 },
+	{ x = 0.32, y = 0.47, r = 3.0, color = "#d8f09c", phase = 3.1, speed = 0.95 },
+	{ x = 0.64, y = 0.50, r = 2.8, color = "#fff9d6", phase = 4.2, speed = 0.8 },
+	{ x = 0.08, y = 0.62, r = 2.8, color = "#ffe9a8", phase = 1.9, speed = 0.9 },
+	{ x = 0.92, y = 0.68, r = 3.0, color = "#d8f09c", phase = 5.1, speed = 0.85 },
+	{ x = 0.48, y = 0.90, r = 3.4, color = "#fff9d6", phase = 0.5, speed = 1.0 },
+	{ x = 0.74, y = 0.88, r = 3.2, color = "#d8f09c", phase = 2.7, speed = 0.9 },
+	{ x = 0.86, y = 0.94, r = 2.6, color = "#fff4bd", phase = 3.8, speed = 0.8 },
+}
+-- The glow, as rings from the outside in (diameter as a fraction of the glow's, opacity), stacked so it fades out
+-- from the middle like the preview's radial gradient; a small white core on top.
+local FIREFLY_RINGS = { { 1, 0.06 }, { 0.82, 0.085 }, { 0.64, 0.14 }, { 0.48, 0.19 }, { 0.34, 0.27 }, { 0.22, 0.36 } }
+local FIREFLY_GLOW = 8.4 -- the glow's diameter, in radii
+local FIREFLY_CORE = 1.1 / FIREFLY_GLOW -- the white core's diameter, as a fraction of the glow's
+local FIREFLY_UNIT = 461 -- the preview's sizes and drift are in pixels of a picture this tall
+-- The night wind from the preview: faint wavy ribbons drifting left to right across the picture, one at a time-ish.
+-- y as a fraction of the picture; wave height, length and step in the preview's pixels; speed in pictures a second;
+-- phase; opacity at the ribbon's middle.
+local WIND_WISPS = {
+	{ y = 0.36, amp = 14, len = 110, speed = 0.032, phase = 0.0, opacity = 0.14 },
+	{ y = 0.54, amp = 10, len = 90, speed = 0.026, phase = 2.4, opacity = 0.12 },
+	{ y = 0.86, amp = 8, len = 120, speed = 0.038, phase = 4.1, opacity = 0.18 },
+}
+local WIND_STEP = 8 -- pixels between the ribbon's points
+local WIND_COLOR = Color3.fromRGB(238, 252, 232)
 
 export type Keepsake = { pc: string, mobile: string, crayon: string }
 
@@ -959,7 +1030,10 @@ function MenuView.setKeepsake(self: MenuView, keepsake: Keepsake?, house: { any 
 	if self.endingResize then
 		self.endingResize:Disconnect()
 	end
-	self.ending, self.endingTweens, self.endingResize = {}, {}, nil
+	if self.endingLoop then
+		self.endingLoop:Disconnect()
+	end
+	self.ending, self.endingTweens, self.endingResize, self.endingLoop = {}, {}, nil, nil
 	local on = keepsake ~= nil and house ~= nil
 	self.house = if on then house else nil
 	self.crayon = if keepsake then keepsake.crayon else ""
@@ -980,6 +1054,7 @@ function MenuView.setKeepsake(self: MenuView, keepsake: Keepsake?, house: { any 
 	-- The backdrop draws by global ZIndex: the night (0) shows only through a see-through sky (1).
 	self.sky.BackgroundTransparency = if on then 1 else 0
 	if not keepsake or not house then
+		self:layout()
 		return
 	end
 	local still = GuiService.ReducedMotionEnabled
@@ -1002,12 +1077,37 @@ function MenuView.setKeepsake(self: MenuView, keepsake: Keepsake?, house: { any 
 			ZIndex = 1,
 			Parent = night,
 		})
+		-- Upright, the square picture keeps its shape at the top (MOCKUP_CH05 B8) and fades into the grass below, so the
+		-- buttons at the bottom stay under the two friends instead of over them.
+		local ground = create("Frame", {
+			Name = "Ground",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			BackgroundColor3 = NIGHT_GROUND,
+			BorderSizePixel = 0,
+			ZIndex = 0,
+			Parent = night,
+		})
+		local fade = create("UIGradient", {
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(1 - GROUND_FADE, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = picture,
+		})
 		local function fit()
 			local size = self.sky.AbsoluteSize
 			local wide = size.X >= size.Y
 			picture.Image = if (wide and keepsake.pc ~= "") or keepsake.mobile == ""
 				then keepsake.pc
 				else keepsake.mobile
+			local square = not wide and keepsake.mobile ~= ""
+			picture.SizeConstraint = if square then Enum.SizeConstraint.RelativeXX else Enum.SizeConstraint.RelativeXY
+			fade.Enabled = square
+			ground.Visible = square
+			ground.Size = UDim2.new(1, 0, 1, -math.floor(size.X * (1 - GROUND_FADE)))
 		end
 		fit()
 		self.endingResize = self.sky:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -1048,35 +1148,116 @@ function MenuView.setKeepsake(self: MenuView, keepsake: Keepsake?, house: { any 
 		end
 	end
 
-	-- Fireflies, glowing on and off and drifting a little, each on its own rhythm.
-	for index, at in table.move(FIREFLIES_HIGH, 1, #FIREFLIES_HIGH, #FIREFLIES + 1, table.clone(FIREFLIES)) do
-		local color = Color3.fromHex(FIREFLY_COLORS[(index - 1) % #FIREFLY_COLORS + 1])
-		local side = if index % 2 == 1 then 6 else 4
-		local fly = dot(night, at[1], at[2], side, color, 0.1)
-		fly.ZIndex = 2
-		local halo = dot(fly, 0.5, 0.5, side * 3, color, 0.82)
-		halo.ZIndex = 1
-		if not still then
-			local glow = TweenInfo.new(
-				1.8 + (index % 4) * 0.4,
-				Enum.EasingStyle.Sine,
-				Enum.EasingDirection.InOut,
-				-1,
-				true,
-				index * 0.45
+	-- Fireflies (as in the preview): each drifts on its own slow loop and glows on and off, moved every frame while the
+	-- menu shows. Rebuilt when the screen turns, since wide and upright screens use different lists.
+	local flies: { { fly: Frame, firefly: Firefly, rings: { Frame } } } = {}
+	local upright: boolean? = nil
+	local function build()
+		local size = self.sky.AbsoluteSize
+		local nowUpright = size.X < size.Y
+		if nowUpright == upright then
+			return
+		end
+		upright = nowUpright
+		for _, entry in flies do
+			entry.fly:Destroy()
+		end
+		table.clear(flies)
+		for _, firefly in if nowUpright then MOBILE_FIREFLIES else PC_FIREFLIES do
+			local fly = create("Frame", {
+				Name = "Firefly",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				BackgroundTransparency = 1,
+				ZIndex = 2,
+				Parent = night,
+			})
+			local rings = {}
+			for _, ring in FIREFLY_RINGS do
+				local layer = dot(fly, 0.5, 0.5, 0, Color3.fromHex(firefly.color), 1)
+				layer.Size = UDim2.fromScale(ring[1], ring[1])
+				layer.ZIndex = 2 -- over the wallpaper (1); the backdrop draws by global ZIndex
+				table.insert(rings, layer)
+			end
+			local core = dot(fly, 0.5, 0.5, 0, Color3.new(1, 1, 1), 1)
+			core.Size = UDim2.fromScale(FIREFLY_CORE, FIREFLY_CORE)
+			core.ZIndex = 3
+			table.insert(rings, core)
+			table.insert(flies, { fly = fly, firefly = firefly, rings = rings })
+		end
+	end
+	-- Each ribbon is a chain of thin rounded bars between the points of its wave, brightest in the middle.
+	local wisps: { { segments: { Frame } } } = {}
+	for _, wisp in WIND_WISPS do
+		local segments = {}
+		for _ = 1, wisp.len // WIND_STEP do
+			table.insert(
+				segments,
+				create("Frame", {
+					Name = "Wind",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					BackgroundColor3 = WIND_COLOR,
+					BackgroundTransparency = 1,
+					BorderSizePixel = 0,
+					ZIndex = 2,
+					Parent = night,
+				}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
 			)
-			local drift = TweenInfo.new(5 + index % 3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
-			local x, y = (if index % 2 == 0 then 1 else -1) * (8 + index % 5), -(10 + index % 7)
-			for _, tween in
-				{
-					TweenService:Create(fly, glow, { BackgroundTransparency = 0.85 }),
-					TweenService:Create(fly, drift, { Position = UDim2.new(at[1], x, at[2], y) }),
-				}
-			do
-				table.insert(self.endingTweens, tween)
-				tween:Play()
+		end
+		table.insert(wisps, { segments = segments })
+	end
+	local function step(t: number)
+		local size = self.sky.AbsoluteSize
+		local area = if upright then Vector2.new(size.X, size.X) else size -- the square picture, upright
+		local unit = math.min(area.X, area.Y) / FIREFLY_UNIT
+		for index, wisp in WIND_WISPS do
+			local progress = (t * wisp.speed + wisp.phase) % 1.35 - 0.18
+			local fade = math.sin(math.clamp(progress, 0, 1) * math.pi)
+			local segments = wisps[index].segments
+			local function point(i: number): Vector2
+				local x = progress * area.X + i * WIND_STEP * unit
+				return Vector2.new(x, wisp.y * area.Y + math.sin(x / unit * 0.025 - t * 1.4) * wisp.amp * unit)
+			end
+			local from = point(0)
+			for i, segment in segments do
+				local to = point(i)
+				local along = (i - 0.5) / #segments
+				local delta = to - from
+				segment.Position = UDim2.fromOffset((from.X + to.X) / 2, (from.Y + to.Y) / 2)
+				segment.Size = UDim2.fromOffset(delta.Magnitude + 1, math.max(1, 2 * unit))
+				segment.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+				segment.BackgroundTransparency = 1 - wisp.opacity * fade * (1 - math.abs(2 * along - 1))
+				from = to
 			end
 		end
+		for _, entry in flies do
+			local f = entry.firefly
+			local x = f.x * area.X + (math.sin(t * f.speed + f.phase) * 14 + math.cos(t * 0.4 + f.phase) * 6) * unit
+			local y = f.y * area.Y + math.cos(t * f.speed * 0.8 + f.phase) * 11 * unit
+			local glowSize = f.r * FIREFLY_GLOW * unit
+			entry.fly.Position = UDim2.fromOffset(x, y)
+			entry.fly.Size = UDim2.fromOffset(glowSize, glowSize)
+			local glow = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t * 2.1 + f.phase * 2))
+			for index, ring in entry.rings do
+				local opacity = if index <= #FIREFLY_RINGS then FIREFLY_RINGS[index][2] else 1
+				ring.BackgroundTransparency = 1 - opacity * glow
+			end
+		end
+	end
+	build()
+	step(1.2)
+	if not still then
+		local started = os.clock()
+		self.endingLoop = RunService.RenderStepped:Connect(function()
+			if self.backdrop.Enabled then
+				build()
+				step(os.clock() - started)
+			end
+		end)
+	else
+		self.endingLoop = self.sky:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			build()
+			step(1.2)
+		end)
 	end
 
 	local keepsakeButton = create("TextButton", {
@@ -1124,6 +1305,7 @@ function MenuView.setKeepsake(self: MenuView, keepsake: Keepsake?, house: { any 
 		table.insert(self.endingTweens, float)
 		float:Play()
 	end
+	self:layout() -- after the house, whose height an upright screen keeps free
 end
 
 -- The Polaroid (MOCKUP_CH05 B8): River's crayon picture "★ The Promise", tilted, over a dim night. Closed by its X,

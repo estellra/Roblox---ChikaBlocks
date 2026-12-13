@@ -226,8 +226,8 @@ Làm ngày 2026-12-11. Lune: 597 test pass (thêm `Arg.turned` và các trườn
 - Debug: server `arg show <egg>` / `turn <n>` / `idle`; client `ChikaDebug("arg", "idle")`, `ChikaDebug("volume", "music" | "sfx", level)` (đi đúng đường thả thanh trượt).
 
 Khác plan:
-- Chưa có tiếng SFX trầm xuống ở Silence và chưa có hình The Promise loé một phần ở Rotate.
-- `Theme.Sounds.knock` và `Theme.Ambient.whisper` để id trống (im lặng, Studio cảnh báo một lần) cho tới khi có asset.
+- Chưa có tiếng SFX trầm xuống ở Silence và chưa có hình The Promise loé một phần ở Rotate (**optional**, mục [Việc optional](#việc-optional)).
+- `Theme.Sounds.knock` và `Theme.Ambient.whisper` lúc đó để id trống; nay đã có (mục [Kết quả asset âm thanh](#kết-quả-asset-âm-thanh-2026-12-12)).
 - Khối mờ hiện theo thứ tự của The Promise, bắt đầu từ một khối ngẫu nhiên (không xáo hẳn).
 - Trạng thái im lặng chỉ ở client: vào lại game với Music vẫn 0 thì menu không im lặng nữa (egg đã tìm được thì không gửi lại).
 
@@ -246,7 +246,7 @@ Làm ngày 2026-12-11. Lune: 599 test pass (thêm: chỉ ghi chú bức vẽ man
 Khác plan:
 - **Giao diện Lobby là placeholder**: bạn sẽ làm lại mockup UI cho Lobby sau (2026-12-11). Bố cục, tờ giấy và bức vẽ hiện tại chỉ để chạy được cơ chế.
 - Chưa có ảnh mascot nhìn nghiêng: `Theme.Images.MascotAside` để trống, mascot chỉ buồn. Đã thử cho mascot nghiêng bằng `Rotation` nhưng ở menu nó không được vẽ, nên bỏ.
-- Mẩu giấy là khung màu kem do code vẽ (chưa có ảnh giấy). Bức vẽ ngôi nhà dùng ảnh khi `ArgContent` có id, không thì vẽ bằng ô.
+- Mẩu giấy dùng ảnh `Theme.Images.NoteScrap*` (lúc đầu là khung màu kem do code vẽ). Bức vẽ ngôi nhà dùng ảnh tranh sáp màu trong `ArgContent`.
 - `seenChapter` là trường mới trong `arg` (Reconcile, không migration).
 - Ghi chú mới mở trong lúc đang ở Lobby (sau bức vẽ) chỉ hiện ở lần vào sau.
 
@@ -445,7 +445,7 @@ Studio (12/12/2026, 960×520):
 
 Khác plan:
 - **`★` thay cho `✦`** ở `★ Remembered`, `★ A gift from River?`, `★ Equipped`, `★ The Promise`. Đã thử 14 font Roblox trong Studio, không font nào vẽ được `✦ ✧ ⋆ ✎` (chỉ ra ô vuông). `★ ☆ ◆ ❖` thì vẽ được.
-- Bố cục Menu Kỷ Vật vẫn như menu thường (logo trái, nút phải); chưa tách hai bên để chừa trăng như preview. Nên làm lại khi đã có ảnh nền thật.
+- Bố cục Menu Kỷ Vật lúc đó vẫn như menu thường; đã tách hai bên ngày 2026-12-13 (mục [Bố cục Menu Kỷ Vật](#bố-cục-menu-kỷ-vật-2026-12-13)).
 - Chưa có tiếng gió nhẹ (cần asset `wind`) và tiếng hộp nhạc khi bấm cặp khối (cần bộ Music Box).
 
 Studio (12/12/2026, 960×520):
@@ -584,7 +584,7 @@ Board `River's Sketchbook`: `BoardView:setPaper(image)` đặt ảnh dưới cá
 
 Studio (12/12, 959×520): ending hiện bức tranh 64 ô từ ảnh; Menu Kỷ Vật có ảnh nền Moonlit; Polaroid có tranh sáp màu; board Sketchbook đo đúng từng pixel (lưới ảnh và lưới ô cùng ở `89.5, 15.9`, cạnh `430.2`); khối Memory Blocks hiện trong khay. Còn để ý:
 - Ảnh board lớn hơn board 1,16 lần nên ở màn này mép dưới bị cắt vài px.
-- Nút Play và các nút bên phải che hai nhân vật trong ảnh nền Moonlit; bố cục chừa trăng như preview vẫn chưa làm.
+- Nút Play và các nút bên phải che hai nhân vật trong ảnh nền Moonlit: đã sửa (mục [Bố cục Menu Kỷ Vật](#bố-cục-menu-kỷ-vật-2026-12-13)).
 - Chưa thử: con trỏ 3A-2 và mẩu giấy ở Lobby, ghi chú #11, màn dọc.
 
 ### Kết quả asset âm thanh (2026-12-12)
@@ -594,13 +594,30 @@ Studio (12/12, 959×520): ending hiện bức tranh 64 ô từ ảnh; Menu Kỷ 
 - **Cùng âm sắc:** `place` và `invalid` dựng từ chính nốt của `pick` (hạ 5 cung; hạ 8 rồi gần 12 cung, hơi lệch, thành hai nốt rơi). `clear`/`combo`/`boardClear`/`rotate` là take riêng.
 - **Code:** `Audio.setMusicBox` (bộ id từ `ArgState.musicBox`, chỉ có sau ending) và `Audio.wearMusicBox` (CosmeticController, Sfx = `musicbox`): đang mặc thì 7 cue phát bản Music Box, vẫn đổi cao độ như cũ; id rỗng thì phát cue thường. Cặp khối ở Menu Kỷ Vật phát `place` của bộ (`Audio.play(cue, nil, true)`), kể cả khi không mặc. `ArgEvent("ending")` mang `music`; Block Rain gọi `Audio.setSong` lúc tranh hiện, dừng khi đóng. Debug `sounds` ghi `pick~musicbox` khi cue dùng bộ này.
 - **Test:** `MUSIC_BOX_SFX` chỉ gửi sau ending, đúng 7 cue, id dạng `rbxassetid://`. 625 pass.
-- **Chưa làm:** tiếng gió nhẹ trên Menu Kỷ Vật (Audio chỉ có một ambient; whisper của menu im lặng và gió Lobby đã dùng chỗ đó, cần chỗ biết lúc menu đang hiện).
+- **Optional:** tiếng gió nhẹ trên Menu Kỷ Vật (mục [Việc optional](#việc-optional)).
 - **Duyệt (12/12):** bạn duyệt `knock`, `wind`, nhạc hộp ending và bộ Music Box. `whisper` làm lại ba lần theo hướng giọng ASMR; bạn duyệt lần ba (một câu nói liền, không còn ねぇ/しー lặp lại).
 - **Đã upload (12/12)** qua Open Cloud dưới tài khoản của bạn, đều đang chờ Roblox kiểm duyệt (Reviewing): `knock` 90968282073528, `whisper` 126379555075540, `wind` 85185751001332 (`Theme`); nhạc hộp ending 139852580478039 (`ArgConfig.ENDING_MUSIC`); Music Box pick 98777890200755, place 110534686670747, invalid 127441958134453, rotate 77157094861430, clear 109894141793967, combo 129559543012429, boardClear 115895940836192 (`ArgConfig.MUSIC_BOX_SFX`). Tên trên Roblox trung tính ("ChikaBlocks knock", "ChikaBlocks lullaby", "ChikaBlocks chime …").
 - **Thử trong Studio (12/12):** cả 11 id tải được, đúng độ dài. Echo phát `knock`; Music về 0 thì `whisper` lặp; ending phát nhạc hộp (nhóm Music, 42,84 s) khi tranh hiện; sau ending, Sfx `musicbox` được mặc và ván solo ghi `place~musicbox`, `clear~musicbox`. Tài khoản test đã về chương 1.
 - **Bản quyền:** tài khoản ElevenLabs đang ở gói free, theo điều khoản của ElevenLabs gói này không có quyền dùng thương mại. Cần xem lại điều khoản (hoặc lên gói trả phí) trước khi publish game có các tiếng này.
 
 Không cần asset riêng: combo `Paper Stars & Moonlight`, gió và đom đóm của Menu Kỷ Vật, ảnh đại diện mờ của `■■■`, ảnh xem trước trên thẻ Board/Combo FX/SFX (vẽ bằng code như preview).
+
+### Bố cục Menu Kỷ Vật (2026-12-13)
+
+Theo MOCKUP_CH05 B8, để ảnh nền Moonlit lộ trăng và hai nhân vật ở giữa:
+- **Màn ngang:** logo ở trái, cột nút ở phải, cùng canh trên dưới hàng nút góc. Cột nút hẹp hơn menu thường (30 % chiều ngang, tối đa 330 px thay vì 34 %, 380 px).
+- **Màn dọc:** ảnh mobile giữ tỉ lệ vuông, nằm sát mép trên (trăng và hai nhân vật), mép dưới mờ dần vào nền cỏ tối `#0e231e`; logo và cột nút dồn xuống dưới, ngay trên ngôi nhà và cặp khối. Nếu ảnh bị phóng cho đầy chiều cao (như preview) thì nút Play che hai nhân vật.
+- Màn rất rộng (hơn 2:1) vẫn bị cắt mất phần trên của trăng, vì ảnh PC được phóng cho đầy chiều ngang; 16:9 thì còn đủ trăng.
+- **Đom đóm** làm lại theo preview: cùng danh sách vị trí PC/mobile, bay theo sin/cos và nhấp nháy, cập nhật từng frame (`RenderStepped`, chỉ khi menu hiện; Reduced Motion thì đứng yên). Quầng sáng là 6 vòng tròn chồng nhau để mờ dần như radial gradient, kích thước co theo màn hình.
+- **Gió đêm** như preview: 3 dải cong mờ (độ đậm tối đa 12–18 %) lướt từ trái sang phải, mỗi dải là chuỗi thanh mảnh nối các điểm của sóng sin, đậm nhất ở giữa; chạy chung vòng cập nhật với đom đóm.
+- `MenuView.layout` dùng `HorizontalFlex`/`VerticalFlex = SpaceBetween` khi `self.house` có; Menu Sky giữ nguyên bố cục cũ.
+
+## Việc optional
+
+Không cần cho bản phát hành ARG; làm khi có thời gian hoặc asset:
+1. Tiếng SFX trầm xuống khi Silence Secret kích hoạt.
+2. Hình The Promise loé lên một phần khi Rotate Secret kích hoạt.
+3. Tiếng gió nhẹ trên Menu Kỷ Vật (Audio chỉ có một kênh ambient; cần chỗ biết lúc menu đang hiện).
 
 ## Rủi ro
 
