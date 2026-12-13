@@ -39,7 +39,7 @@ local function line(name: string, color: string, offset: number): TextLabel
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		FontFace = Theme.Fonts.Body,
-		TextSize = 24,
+		TextSize = 36,
 		TextWrapped = true,
 		LineHeight = 1.25,
 		TextColor3 = Color3.fromHex(color),
@@ -72,12 +72,12 @@ function EchoLine.new(parent: Instance): EchoLine
 	return setmetatable({ gui = gui, dim = dim, label = label, shadow = shadow, shown = 0 }, EchoLine)
 end
 
--- PC 24 px, phone 18 px, TV 30 px extra bold.
+-- PC 36 px, phone 18 px, TV 30 px extra bold.
 local function fit(self: EchoLine)
 	local tv = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	local camera = Workspace.CurrentCamera
 	local narrow = camera ~= nil and camera.ViewportSize.X < PORTRAIT_WIDTH
-	local size = if tv then 30 elseif narrow then 18 else 24
+	local size = if tv then 30 elseif narrow then 18 else 36
 	for _, label in { self.label, self.shadow } do
 		label.TextSize = size
 		label.FontFace = if tv then Theme.Fonts.Label else Theme.Fonts.Body

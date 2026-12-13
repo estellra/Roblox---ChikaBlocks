@@ -516,6 +516,7 @@ function GameService.revive(player: Player, runId: number): boolean
 		return false
 	end
 	telemetry:reviveStep(player, `{before.runId}.{before.revives}`, 4)
+	ArgService.moved(player, 0) -- the run goes on: The Forgotten Move's stillness counts from here
 	Net.GameState:FireClient(player, state, "revive")
 	return true
 end

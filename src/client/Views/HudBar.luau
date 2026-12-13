@@ -15,7 +15,7 @@ export type Mode = "Portrait" | "Landscape"
 
 local SCORE_MIN, SCORE_MAX = 22, 56
 local PILL_GAP = 6
-local PILL_MIN, PILL_MAX = 22, 32
+local PILL_MIN, PILL_MAX = 22, 48
 local PILL_ROW_MAX = 28 -- side by side in a short bar
 local PILL_ROW_MIN_WIDTH = 400 -- a short bar narrower than this has no room for two pills beside the score
 local SCORE_POP_SCALE = 1.1 -- the score swells to this as it goes up
@@ -130,7 +130,7 @@ function HudBar.new(hudArea: GuiObject, onPause: () -> ()): HudBar
 		TextScaled = true,
 		TextColor3 = colors.TextMuted,
 		Text = "SCORE",
-	}, { create("UITextSizeConstraint", { MinTextSize = 10, MaxTextSize = 16 }) })
+	}, { create("UITextSizeConstraint", { MinTextSize = 15, MaxTextSize = 24 }) })
 
 	local scoreCounter = create("NumberValue", {})
 	scoreCounter:GetPropertyChangedSignal("Value"):Connect(function()

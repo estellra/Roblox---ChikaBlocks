@@ -53,8 +53,8 @@ local echo: EchoLine.EchoLine? = nil
 local rememberedView: RememberedView.RememberedView? = nil
 local toast: CornerToast.CornerToast? = nil -- the Third Player's notices
 local stateChanged = Instance.new("BindableEvent")
-local lastInput = os.clock()
-local idleReported = false -- The Forgotten Move was reported for this stretch without input
+local lastMove = os.clock() -- the last piece placed (or start): The Forgotten Move counts from here
+local idleReported = false -- The Forgotten Move was reported for this stretch without a move
 local echoToken = 0 -- bumped by any input: faded pieces still to come never show
 local hushToken = 0
 local silenceHeard = false -- the Silence Secret happened and the music hasn't come back since
@@ -227,8 +227,6 @@ local function playingSolo(): boolean
 end
 
 local function onInput()
-	lastInput = os.clock()
-	idleReported = false
 	if not thirdPlaying then -- the Third Player's pieces stay until somebody places one
 		stopEcho()
 	end
@@ -338,7 +336,7 @@ end
 local function tick()
 	updateQuiet()
 	local move = state and state.eggs.forgotten_move
-	if move and not idleReported and os.clock() - lastInput >= move.idleSeconds and playingSolo() then
+	if move and not idleReported and os.clock() - lastMove >= move.idleSeconds + 1 and playingSolo() then
 		idleReported = true
 		ArgController.report("forgotten_move")
 	end
@@ -363,7 +361,7 @@ function ArgController.describe(): string
 		eggs,
 		","
 	)} offset={offsetMinutes()} echo={if echo and echo:isShowing() then echo.label.Text else "none"} silent={silent} door={door} hushed={hushed} ambient={ambient or "none"} idle={math.floor(
-		os.clock() - lastInput
+		os.clock() - lastMove
 	)} solo={playingSolo()}`
 end
 
@@ -383,7 +381,7 @@ end
 
 -- For the Studio debug bridge: as if the player had been still for a long time.
 function ArgController.debugIdle()
-	lastInput = -math.huge
+	lastMove = -math.huge
 	idleReported = false
 end
 
@@ -469,12 +467,19 @@ function ArgController.start(_self: any)
 	end)
 	DragController.setPickGuard(pickStray)
 	GameController.onSessionReplaced(function()
+		lastMove = os.clock() -- a new run or a revive starts the stillness over, as on the server
+		idleReported = false
 		setHint(nil)
 		clearStray()
 		playThird({ done = true })
 	end)
 	UserInputService.InputBegan:Connect(onInput)
-	GameController.onMovePlayed(onInput)
+	-- Only a placed piece ends the stillness: clicks, keys and touches alone don't (they still clear faded pieces).
+	GameController.onMovePlayed(function()
+		lastMove = os.clock()
+		idleReported = false
+		onInput()
+	end)
 	Net.ArgClock:FireServer(offsetMinutes()) -- answered with ArgState
 	while true do
 		task.wait(1)
