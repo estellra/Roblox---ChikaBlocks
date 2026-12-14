@@ -6,6 +6,7 @@ local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 
 local Clay = require("./Clay")
+local EndCard = require("./EndCard")
 local Theme = require("./Theme")
 local create = require("./Create")
 
@@ -31,48 +32,7 @@ export type TutorialPanel = {
 
 local colors, fonts = Theme.Colors, Theme.Fonts
 
-local function text(name: string, value: string, font: Font, size: number, color: Color3, order: number): TextLabel
-	return create("TextLabel", {
-		Name = name,
-		LayoutOrder = order,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-		FontFace = font,
-		TextSize = size,
-		TextColor3 = color,
-		TextWrapped = true,
-		Text = value,
-	})
-end
-
-local function corner(radius: UDim): UICorner
-	return create("UICorner", { CornerRadius = radius })
-end
-
-local function list(padding: number, direction: Enum.FillDirection?): UIListLayout
-	return create("UIListLayout", {
-		FillDirection = direction or Enum.FillDirection.Vertical,
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-		Padding = UDim.new(0, padding),
-	})
-end
-
-local function column(name: string, order: number, padding: number, children: { Instance }): Frame
-	local frame = create("Frame", {
-		Name = name,
-		LayoutOrder = order,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-	}, { list(padding) })
-	for _, child in children do
-		child.Parent = frame
-	end
-	return frame
-end
+local corner, list, text, column = EndCard.corner, EndCard.list, EndCard.text, EndCard.column
 
 -- A line of text with a sparkle either side; only as wide as it needs.
 local function sparkled(name: string, value: string, size: number, color: Color3, order: number): Frame
@@ -253,29 +213,7 @@ function TutorialPanel.new(tipParent: ScreenGui): TutorialPanel
 		levelUpLabel,
 	})
 	local expLabel = text("Exp", "", fonts.Body, 15, colors.TextMuted, 2)
-	local expFill = create("Frame", {
-		Name = "Fill",
-		Size = UDim2.fromScale(0, 1),
-		BackgroundColor3 = colors.HintFill,
-		BorderSizePixel = 0,
-	}, { corner(UDim.new(0.5, 0)) })
-	local expBar = create("Frame", {
-		Name = "ExpBar",
-		LayoutOrder = 3,
-		Size = UDim2.new(1, -4, 0, 16),
-		BackgroundColor3 = colors.ExpTrack,
-		BorderSizePixel = 0,
-	}, {
-		corner(UDim.new(0.5, 0)),
-		create("UIStroke", { Color = colors.ButtonDisabledShadow, Thickness = 2 }),
-		create("UIPadding", {
-			PaddingTop = UDim.new(0, 3),
-			PaddingBottom = UDim.new(0, 3),
-			PaddingLeft = UDim.new(0, 3),
-			PaddingRight = UDim.new(0, 3),
-		}),
-		expFill,
-	})
+	local expBar, expFill = EndCard.expBar(3)
 	local titlesLabel = text("Titles", "", fonts.Title, 16, colors.Title, 4)
 
 	local rotationTile = tile(
@@ -316,10 +254,7 @@ function TutorialPanel.new(tipParent: ScreenGui): TutorialPanel
 	local choices = column("Choices", 2, 10, { items, menuRoot })
 	local card = column("Card", 2, 10, { info, choices })
 	local cardLayout = card:FindFirstChildOfClass("UIListLayout") :: UIListLayout
-	card.BackgroundTransparency = 0
-	card.BackgroundColor3 = colors.Panel
-	corner(Theme.Radius.Panel).Parent = card
-	create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel }).Parent = card
+	EndCard.style(card)
 	create("UIPadding", {
 		PaddingTop = UDim.new(0, 44), -- room under the header's ribbon
 		PaddingBottom = UDim.new(0, 18),

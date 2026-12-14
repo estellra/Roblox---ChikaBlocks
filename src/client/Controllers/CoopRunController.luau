@@ -123,7 +123,7 @@ local function refreshPlayAgain()
 	if votes[run.seat] then
 		views.hud:setPlayAgain(false, `Waiting for {name}…`)
 	elseif votes[run:partnerSeat()] then
-		views.hud:setPlayAgain(true, `{name} wants to play again`)
+		views.hud:setPlayAgain(true, `{name} wants to play again!`)
 	else
 		views.hud:setPlayAgain(true, nil)
 	end

@@ -255,15 +255,7 @@ local function applyReviveOffer()
 	end
 	-- Either Co-op player can pay, and it revives the run for both.
 	local clears = if source then "Clears the center 4×4 for both of you" else "Clears the center 4×4"
-	local text, hint
-	if offer.tokens > 0 then
-		text = "Revive · Free"
-		hint = `You have {offer.tokens} · {clears}`
-	else
-		text = if offer.price then `Revive · R$ {offer.price}` else "Revive"
-		hint = clears
-	end
-	views.hud:setRevive({ text = text, hint = hint })
+	views.hud:setRevive({ count = offer.tokens, price = offer.price, hint = clears })
 end
 
 local function presentGameOver(delaySeconds: number)

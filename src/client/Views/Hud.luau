@@ -14,6 +14,7 @@ local Progression = require(ReplicatedStorage.Shared.Progression)
 local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local ComboPopup = require("./ComboPopup")
+local EndCard = require("./EndCard")
 local Format = require("./Format")
 local HudBar = require("./HudBar")
 local Theme = require("./Theme")
@@ -84,16 +85,17 @@ export type Hud = typeof(setmetatable(
 		dimToken: number, -- bumped when the dimmer changes direction, so a finished fade-out can tell it is stale
 		gameOverPanel: Frame,
 		pausePanel: Frame,
-		mascot: ImageLabel,
+		endCard: EndCard.EndCard, -- what the game over panel is made of
 		titleLabel: TextLabel,
 		finalScoreLabel: TextLabel,
 		finalCounter: NumberValue, -- the final score on show, counting up
 		finalTween: Tween?,
 		finalBestPill: Frame,
-		sharesLabel: TextLabel, -- Co-op: what each player scored, in place of the Best pill
-		playAgainNote: TextLabel, -- Co-op: who is waiting for whom under Play again
+		sharesPill: Frame, -- Co-op: what each player scored, in place of the Best pill
 		reviveRoot: Frame,
 		reviveButton: TextButton,
+		reviveLabel: TextLabel,
+		reviveTag: Frame, -- on the button's right: the items held, or the Robux price
 		reviveHint: TextLabel,
 		layoutPanels: () -> (), -- one column or two, depending on the screen's height
 		rewards: Frame, -- hidden until the run's rewards arrive
@@ -239,98 +241,115 @@ function Hud.new(
 	})
 
 	-- Game over
-	local mascot = create("ImageLabel", {
-		Name = "Mascot",
-		LayoutOrder = 1,
-		Size = UDim2.fromOffset(96, 96),
-		BackgroundTransparency = 1,
-		Image = Theme.Images.MascotSad,
-	})
-	local titleLabel = label("Title", "No more moves!", fonts.Title, sizes.Title, colors.Text, 2)
-	local scoreCaption = label("Caption", "SCORE", fonts.Label, 15, colors.TextMuted, 3)
-	local finalScoreLabel = label("FinalScore", "0", fonts.Title, 52, colors.Text, 4)
+	local titleLabel = EndCard.text("Title", "No more moves!", fonts.Title, 32, colors.Text, 1)
+	local scoreCaption = EndCard.text("Caption", "SCORE", fonts.Label, 14, colors.TextMuted, 1)
+	local finalScoreLabel = EndCard.text("FinalScore", "0", fonts.Title, 52, colors.Text, 2)
 	local finalCounter = create("NumberValue", {})
 	finalCounter:GetPropertyChangedSignal("Value"):Connect(function()
 		finalScoreLabel.Text = Format.withCommas(math.round(finalCounter.Value))
 	end)
-	local finalBestPill = Clay.pill({ name = "Best", text = "Best 0", icon = Theme.Images.Crown, order = 5 })
-	local sharesLabel = label("Shares", "", fonts.Label, 18, colors.Text, 5)
-	sharesLabel.Visible = false
-	local coopNote = label("CoopNote", "", fonts.Body, 14, colors.TextMuted, 7)
-	coopNote.TextWrapped = true
-	coopNote.Visible = false
-	local expLabel = label("Exp", "", fonts.Body, sizes.Label, colors.TextMuted, 1)
-	local expFill = create("Frame", {
-		Name = "Fill",
-		Size = UDim2.fromScale(0, 1),
-		BackgroundColor3 = colors.ExpFill,
-		BorderSizePixel = 0,
-	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-	local levelUpLabel = label("LevelUp", "", fonts.Title, sizes.Label + 2, colors.Combo, 3)
-	local titlesLabel = label("Titles", "", fonts.Title, sizes.Label, colors.Title, 4)
-	titlesLabel.TextWrapped = true
-	local rewards = create("Frame", {
-		Name = "Rewards",
-		LayoutOrder = 6,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
+	local scoreCard = EndCard.column("ScoreCard", 0, 0, { scoreCaption, finalScoreLabel })
+	scoreCard.AutomaticSize = Enum.AutomaticSize.None
+	scoreCard.BackgroundTransparency = 0
+	scoreCard.BackgroundColor3 = colors.ScoreCard
+	EndCard.corner(Theme.Radius.Button).Parent = scoreCard
+	create("UIStroke", { Color = colors.ScoreCardEdge, Thickness = 2, Parent = scoreCard })
+	-- Best, or each Co-op player's share, straddles the score card's bottom edge.
+	local finalBestPill = Clay.pill({ name = "Best", text = "Best 0", icon = Theme.Images.Crown })
+	local sharesPill = Clay.pill({ name = "Shares", text = "" })
+	sharesPill.Visible = false
+	for _, pill in { finalBestPill, sharesPill } do
+		pill.AnchorPoint = Vector2.new(0.5, 0.5)
+		pill.ZIndex = 2
+		(pill:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = colors.ScoreCardEdge
+	end
+	local scoreBox = create("Frame", {
+		Name = "ScoreBox",
+		LayoutOrder = 2,
 		BackgroundTransparency = 1,
-		Visible = false,
-	}, {
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 6),
-		}),
-		expLabel,
-		create("Frame", {
-			Name = "ExpBar",
-			LayoutOrder = 2,
-			Size = UDim2.new(0.8, 0, 0, 10),
-			BackgroundColor3 = colors.ExpTrack,
-			BorderSizePixel = 0,
-			ClipsDescendants = true,
-		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }), expFill }),
-		levelUpLabel,
-		titlesLabel,
-	})
+	}, { scoreCard, finalBestPill, sharesPill })
+
+	local expLabel = EndCard.text("Exp", "", fonts.Body, 16, colors.Text, 1)
+	local expBar, expFill = EndCard.expBar(2)
+	local levelUpLabel = EndCard.text("LevelUp", "", fonts.Title, sizes.Label, colors.Combo, 3)
+	local titlesLabel = EndCard.text("Titles", "", fonts.Title, 16, colors.Title, 4)
+	local rewards = EndCard.column("Rewards", 3, 6, { expLabel, expBar, levelUpLabel, titlesLabel })
+	rewards.Visible = false
+	local coopNote = EndCard.text("CoopNote", "", fonts.Body, 14, colors.TextMuted, 4)
+	coopNote.Visible = false
+
 	local lip = Theme.Spacing.ButtonLip
 	local buttonSize = UDim2.new(0.8, 0, 0, 52 + lip) -- the pause panel's buttons
-	local wideButton = UDim2.new(1, 0, 0, 56 + lip)
-	local reviveRoot = Clay.button({ name = "Revive", text = "Revive", style = "reward", order = 1, size = wideButton })
+	local reviveRoot = Clay.button({
+		name = "Revive",
+		text = "", -- the icon, the word and the tag below
+		style = "reward",
+		order = 1,
+		size = UDim2.new(1, 0, 0, 54 + lip),
+	})
 	reviveRoot.Visible = false -- until M8 offers a revive (see setRevive)
-	local reviveHint = label("ReviveHint", "", fonts.Body, 13, colors.TextMuted, 2)
-	reviveHint.Visible = false
-	local restartRoot =
-		Clay.button({ name = "PlayAgain", text = "Play again", style = "primary", order = 3, size = wideButton })
-	local playAgainNote = label("PlayAgainNote", "", fonts.Body, 15, colors.Title, 4)
-	playAgainNote.Visible = false
-	local menuRoot = Clay.button({ name = "Menu", text = "Menu", style = "secondary", order = 5, size = wideButton })
-	local function column(name: string, order: number): Frame
-		return create("Frame", {
-			Name = name,
-			LayoutOrder = order,
-			Size = UDim2.fromScale(1, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
+	local reviveLabel = create("TextLabel", {
+		Name = "Label",
+		LayoutOrder = 2,
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		FontFace = fonts.Title,
+		TextSize = sizes.Button,
+		TextColor3 = colors.RewardText,
+		Text = "Revive",
+	})
+	local reviveWords = create("Frame", {
+		Name = "Words",
+		Size = UDim2.new(1, -36, 1, 0), -- off center, leaving the tag its side
+		BackgroundTransparency = 1,
+	}, {
+		EndCard.list(8, Enum.FillDirection.Horizontal),
+		create("ImageLabel", {
+			Name = "Icon",
+			LayoutOrder = 1,
+			Size = UDim2.fromOffset(46, 30),
 			BackgroundTransparency = 1,
-		}, {
-			create("UIListLayout", {
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 8),
-			}),
-		}) :: Frame
-	end
-	local info = column("Info", 1)
-	local choices = column("Choices", 2)
-	for _, child in { mascot, titleLabel, scoreCaption, finalScoreLabel, finalBestPill, sharesLabel, rewards, coopNote } do
-		child.Parent = info
-	end
-	for _, child in { reviveRoot, reviveHint, restartRoot, playAgainNote, menuRoot } do
-		child.Parent = choices
-	end
-	local gameOverPanel, fitGameOver = newPanel("GameOverPanel", overlay, { info, choices })
+			Image = Theme.Images.Revive,
+			ImageRectOffset = Vector2.new(0, 92), -- without the image's empty bands
+			ImageRectSize = Vector2.new(512, 328),
+		}),
+		reviveLabel,
+	})
+	local reviveTag = create("Frame", {
+		Name = "Tag",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BorderSizePixel = 0,
+	}, {
+		EndCard.corner(UDim.new(0.5, 0)),
+		create("UIStroke", { Thickness = 2 }),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
+		create("TextLabel", {
+			Name = "Text",
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			FontFace = fonts.Title,
+			TextSize = 16,
+			TextColor3 = colors.Text,
+		}),
+	})
+	reviveWords.Parent = Clay.face(reviveRoot)
+	reviveTag.Parent = Clay.face(reviveRoot)
+	local reviveHint = EndCard.text("ReviveHint", "", fonts.Body, 14, colors.TextMuted, 2)
+	reviveHint.Visible = false
+	local restartRoot = Clay.button({ name = "PlayAgain", text = "Play again", style = "primary" })
+	local menuRoot = Clay.button({ name = "Menu", text = "Menu", style = "secondary" })
+	local endCard = EndCard.new(
+		{ titleLabel, scoreBox, rewards, coopNote },
+		{ reviveRoot, reviveHint },
+		restartRoot,
+		menuRoot
+	)
+	local gameOverPanel, fitGameOver = newPanel("GameOverPanel", overlay, { endCard.header, endCard.card }, true)
 
 	-- The solo tutorial's own panel: the header overlaps the card under it, so the column's padding is negative.
 	local tutorial = TutorialPanel.new(overlay)
@@ -343,19 +362,17 @@ function Hud.new(
 
 	-- What happened beside what to do next on short screens (phones held sideways); stacked otherwise.
 	local panelLayout = gameOverPanel:FindFirstChildOfClass("UIListLayout") :: UIListLayout
-	local panelLimit = gameOverPanel:FindFirstChildOfClass("UISizeConstraint") :: UISizeConstraint
 	local function layoutGameOver()
 		local size = overlay.AbsoluteSize
 		local compact = size.Y > 0 and size.X > size.Y and size.Y < COMPACT_HEIGHT
-		panelLayout.FillDirection = if compact then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
-		panelLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-		panelLayout.Padding = UDim.new(0, if compact then 20 else 12)
-		panelLimit.MaxSize = Vector2.new(if compact then 720 else 420, math.huge)
-		gameOverPanel.Size = UDim2.fromScale(if compact then 0.92 else 0.8, 0)
-		local share = if compact then UDim2.new(0.5, -10, 0, 0) else UDim2.fromScale(1, 0)
-		info.Size, choices.Size = share, share
-		local mascotSize = if compact then 56 else 96
-		mascot.Size = UDim2.fromOffset(mascotSize, mascotSize)
+		panelLayout.Padding = UDim.new(0, -endCard.arrange(compact))
+		gameOverPanel.Size = UDim2.fromOffset(if compact then EndCard.WIDE_WIDTH else EndCard.WIDTH, 0)
+		local cardHeight = if compact then 84 else 104
+		scoreCard.Size = UDim2.new(1, 0, 0, cardHeight)
+		scoreBox.Size = UDim2.new(1, 0, 0, cardHeight + 16) -- the pill's lower half
+		finalBestPill.Position = UDim2.new(0.5, 0, 0, cardHeight)
+		sharesPill.Position = finalBestPill.Position
+		finalScoreLabel.TextSize = if compact then 40 else 52
 		tutorial.arrange(compact)
 		tutorialPanel.Size = UDim2.fromOffset(if compact then 600 else 340, 0)
 	end
@@ -433,14 +450,13 @@ function Hud.new(
 		dimToken = 0,
 		gameOverPanel = gameOverPanel,
 		pausePanel = pausePanel,
-		mascot = mascot,
+		endCard = endCard,
 		titleLabel = titleLabel,
 		finalScoreLabel = finalScoreLabel,
 		finalCounter = finalCounter,
 		finalTween = nil,
 		finalBestPill = finalBestPill,
-		sharesLabel = sharesLabel,
-		playAgainNote = playAgainNote,
+		sharesPill = sharesPill,
 		scoreCaption = scoreCaption,
 		coopNote = coopNote,
 		restartRoot = restartRoot,
@@ -449,6 +465,8 @@ function Hud.new(
 		takeOverButton = Clay.face(takeOverRoot),
 		reviveRoot = reviveRoot,
 		reviveButton = Clay.face(reviveRoot),
+		reviveLabel = reviveLabel,
+		reviveTag = reviveTag,
 		reviveHint = reviveHint,
 		layoutPanels = function()
 			layoutGameOver()
@@ -641,13 +659,13 @@ function Hud.showGameOver(self: Hud, score: number, best: number, isNewBest: boo
 	self.scoreCaption.Text = "SCORE"
 	self.coopNote.Visible = false
 	self.finalBestPill.Visible = true
-	self.sharesLabel.Visible = false
-	self.playAgainNote.Visible = false
+	self.sharesPill.Visible = false
+	self.endCard.setNote(nil)
 	self.restartRoot.Visible = true
 	self.restartButton.Text = "Play again"
 	Clay.setEnabled(self.restartRoot, true)
 	self.titleLabel.Text = if isNewBest then "New best!" else "No more moves!"
-	self.mascot.Image = if isNewBest then Theme.Images.MascotCheer else Theme.Images.MascotSad
+	self.endCard.setCheer(isNewBest)
 	self.layoutPanels()
 	openOverlay(self, self.gameOverPanel)
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
@@ -670,13 +688,13 @@ function Hud.showCoopGameOver(self: Hud, info: CoopGameOver)
 	tween:Play()
 	self.scoreCaption.Text = "TEAM SCORE"
 	self.finalBestPill.Visible = false
-	self.sharesLabel.Text = info.shares
-	self.sharesLabel.Visible = true
-	self.playAgainNote.Visible = false
+	Clay.pillLabel(self.sharesPill).Text = info.shares
+	self.sharesPill.Visible = true
+	self.endCard.setNote(nil)
 	self.coopNote.Text = info.note or ""
 	self.coopNote.Visible = info.note ~= nil
 	self.titleLabel.Text = "No more moves!"
-	self.mascot.Image = Theme.Images.MascotSad
+	self.endCard.setCheer(false)
 	self.restartRoot.Visible = info.canPlayAgain
 	self.restartButton.Text = "Play again"
 	Clay.setEnabled(self.restartRoot, true)
@@ -713,7 +731,7 @@ end
 function Hud.showCoopTutorialComplete(self: Hud, score: number, note: string)
 	self:showGameOver(score, 0, false)
 	self.titleLabel.Text = "Tutorial complete!"
-	self.mascot.Image = Theme.Images.MascotCheer
+	self.endCard.setCheer(true)
 	self.finalBestPill.Visible = false
 	self.scoreCaption.Text = "TEAM SCORE"
 	self.coopNote.Text = note
@@ -722,13 +740,12 @@ function Hud.showCoopTutorialComplete(self: Hud, score: number, note: string)
 	self.layoutPanels()
 end
 
--- Says what pressing Play again did: the button waits (pale) once the player has pressed it, and the line under it
--- says "Waiting for Alex…" or "Alex wants to play again"; nil leaves the line out.
+-- Says what pressing Play again did: the button waits (pale) once the player has pressed it, and the bubble over it
+-- says "Waiting for Alex…" or "Alex wants to play again"; nil leaves the bubble out.
 function Hud.setPlayAgain(self: Hud, enabled: boolean, note: string?)
 	self.restartButton.Text = "Play again"
 	Clay.setEnabled(self.restartRoot, enabled)
-	self.playAgainNote.Text = note or ""
-	self.playAgainNote.Visible = note ~= nil
+	self.endCard.setNote(note)
 end
 
 -- The match clock in the bar (see HudBar.setTimer); nil outside a PVP match.
@@ -861,16 +878,24 @@ function Hud.isPauseOpen(self: Hud): boolean
 	return self.overlay.Enabled and self.pausePanel.Visible
 end
 
--- Offers a revive on the game over panel, e.g. { text = "Revive · R$ 25", hint = "Clears the center 4×4 · 1 of 2 left" }, or
--- takes the offer away (nil).
-function Hud.setRevive(self: Hud, offer: { text: string, hint: string }?)
+-- Offers a revive on the game over panel, or takes the offer away (nil). The button's tag shows the revive items the
+-- player holds (`count`), or the Robux `price` once they have none.
+function Hud.setRevive(self: Hud, offer: { count: number, price: number?, hint: string }?)
 	self.reviveRoot.Visible = offer ~= nil
 	self.reviveHint.Visible = offer ~= nil
 	self.reviveButton.Active = true
-	if offer then
-		self.reviveButton.Text = offer.text
-		self.reviveHint.Text = offer.hint
+	self.reviveLabel.Text = "Revive"
+	if not offer then
+		return
 	end
+	self.reviveHint.Text = offer.hint
+	local tag, held = self.reviveTag, offer.count > 0
+	tag.Visible = held or offer.price ~= nil
+	tag.BackgroundColor3 = if held then Theme.Colors.CountTag else Theme.Colors.PriceTag
+	local edge = tag:FindFirstChildOfClass("UIStroke") :: UIStroke
+	edge.Color = if held then Theme.Colors.CountTagEdge else Theme.Colors.PriceTagEdge
+	local text = tag:FindFirstChild("Text") :: TextLabel
+	text.Text = if held then `x{offer.count}` elseif offer.price then `R$ {offer.price}` else ""
 end
 
 -- While the purchase prompt is open (or the revive is being worked out) the button waits; setRevive() brings it
@@ -878,7 +903,8 @@ end
 function Hud.setReviveBusy(self: Hud, busy: boolean)
 	self.reviveButton.Active = not busy
 	if busy then
-		self.reviveButton.Text = "Please wait…"
+		self.reviveLabel.Text = "Please wait…"
+		self.reviveTag.Visible = false
 	end
 end
 

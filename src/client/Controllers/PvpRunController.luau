@@ -206,7 +206,7 @@ local function renderRematch()
 	elseif votes[run.seat] then
 		ui:setRematch(true, false, `Waiting for {name}…`)
 	elseif votes[opponentSeat(run)] then
-		ui:setRematch(true, true, `{name} wants a rematch`)
+		ui:setRematch(true, true, `{name} wants a rematch!`)
 	else
 		ui:setRematch(true, true, nil)
 	end
