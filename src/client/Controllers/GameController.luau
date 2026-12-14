@@ -592,15 +592,19 @@ function GameController.startRun(mode: RunMode)
 	requestStart(mode)
 end
 
--- "Play again": a normal run, also after the tutorial. In the middle of the tutorial (the Skip button, and the
--- pause panel's choice) it skips it: the server counts it as done, without the reward.
+-- "Play again": a normal run. In the middle of the tutorial (the Skip button, and the pause panel's choice) it
+-- skips it: the server counts it as done, without the reward. A completed tutorial goes back to the main menu.
 function GameController.restart()
 	if source then
 		source.playAgain()
 		return
 	end
 	local state = tutorial
-	if inTutorial() and state and not state.done then
+	if inTutorial() and state then
+		if state.done then
+			GameController.requestMenu()
+			return
+		end
 		Net.SkipTutorial:FireServer()
 	end
 	GameController.startRun("normal")

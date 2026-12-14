@@ -47,6 +47,7 @@ Cả 7 bài nằm trong **một lần chơi liền mạch** (một run `"tutoria
 - **Điểm tutorial không tính**: không vào best, leaderboard, số ván đã chơi, không cho EXP theo điểm (bài dựng sẵn quá dễ).
 - **Quà hoàn tất lần đầu:** `TUTORIAL.REWARD_EXP` (100 EXP, vừa đủ lên level 2) cho lần **hoàn tất** đầu tiên, ghi cờ `tutorialRewarded` riêng. Cờ riêng vì Skip cũng đặt `tutorialDone`: người đã Skip sau này vào "How to play" và chơi hết vẫn nhận quà một lần. Panel hoàn tất hiện "+100 EXP" và thanh EXP.
 - Người chơi cũ đã có `tutorialDone = true` không bị bắt chơi lại; "How to play" vẫn mở được bản mới.
+- **Đổi 2026-12-14:** người mới (`tutorialDone = false`) vào game là vào thẳng tutorial, không phải bấm Play. Quà hoàn tất lần đầu thêm `TUTORIAL.REWARD_ROTATIONS` (3 lượt xoay) và `REWARD_REVIVES` (1 lần hồi sinh, bậc cao nhất). Panel "Tutorial complete!" chỉ còn nút **Menu** (Enter/Space/A cũng về màn hình chính). Skip giữ nguyên: vào ván thường, không có quà. Quà hiện ở khối "You got:" với hai ô icon: xoay (`assets/rotate.png`) và hồi sinh (`assets/revive.png`, `Theme.Images.Revive`). Panel solo dựng theo mockup riêng (`Views/TutorialPanel.luau`): linh vật (`assets/tutorial_mascot.png`, cắt từ mockup) đè lên mép trên, ô điểm, "Level up", thanh EXP, "You got:" có sao (`assets/sparkle_white.png`) và Menu; một cột, riêng màn thấp (điện thoại ngang) chia hai cột để chữ và nút không bị thu còn một nửa. Panel Co-op giữ nguyên dạng cũ. Hai ô quà có tooltip nói vật phẩm dùng làm gì: rê chuột, giữ ngón tay, hoặc chọn bằng gamepad.
 
 ### Analytics
 

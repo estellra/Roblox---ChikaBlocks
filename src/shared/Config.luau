@@ -129,6 +129,9 @@ local Config = {
 		TARGET_SCORE = 1000,
 		-- EXP for completing the tutorial, once per player (100 is just enough for level 2).
 		REWARD_EXP = 100,
+		-- Given with the EXP, also once per player.
+		REWARD_ROTATIONS = 3,
+		REWARD_REVIVES = 1,
 		-- Replaces numbers in GENERATOR for free play's pieces: more mercy than a real run.
 		GENERATOR = table.freeze({
 			MERCY_SMALL_MULTIPLIER = 4,

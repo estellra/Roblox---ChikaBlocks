@@ -1,5 +1,6 @@
 --!strict
 -- Main menu flow: shown when the game loads and whenever the player picks Menu on the game over panel.
+-- A player who hasn't had the tutorial is taken from it straight into the tutorial.
 -- Play starts the tutorial run until the player has finished it once, then normal runs; the Tutorial button
 -- always starts the tutorial run.
 local Players = game:GetService("Players")
@@ -232,9 +233,23 @@ function MenuController.start(_self: any)
 	refreshModes()
 	QueueController.onAvailabilityChanged(refreshModes)
 	menu = view
+	-- A player who hasn't had the tutorial goes straight into it, once, when their first Profile says so.
+	local routed = false
+	local function routeNewPlayer()
+		local profile = GameController.getProfile()
+		if routed or not profile then
+			return
+		end
+		routed = true
+		if not profile.tutorialDone then
+			MenuController.leaveForGame() -- whatever they opened while the profile was loading
+			MenuController.play("tutorial")
+		end
+	end
 	GameController.onProfileChanged(function()
 		refresh(view)
 		view:setRankedLock(QueueController.lockReason())
+		routeNewPlayer()
 	end)
 	GameController.onMenuRequested(MenuController.show)
 	refresh(view) -- the profile may have arrived before this controller started
@@ -249,6 +264,7 @@ function MenuController.start(_self: any)
 		MenuController.show()
 	end
 	Net.ClientReady:FireServer()
+	routeNewPlayer() -- after ClientReady, so the onboarding funnel logs the menu before the run
 end
 
 return MenuController

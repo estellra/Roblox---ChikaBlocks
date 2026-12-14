@@ -72,6 +72,8 @@ export type RunRewards = {
 	level: number,
 	exp: number,
 	titles: { string }, -- unlocked during the run, in rank order
+	rotations: number?, -- given for completing the tutorial the first time, with `revives`
+	revives: number?,
 }
 
 -- Progress during the player's current run.
@@ -209,15 +211,24 @@ end
 local function completeTutorial(player: Player, data: PlayerData.PlayerData, runId: number)
 	local progress: RunProgress = { expGranted = 0, levelBefore = data.level, expBefore = data.exp, titles = {} }
 	PlayerData.markTutorialDone(data)
-	if PlayerData.claimTutorialReward(data) then
+	local first = PlayerData.claimTutorialReward(data)
+	if first then
 		-- Level EXP only: it isn't score, so the weekly boards don't count it.
 		progress.expGranted = Config.TUTORIAL.REWARD_EXP
 		Progression.addExp(data, progress.expGranted)
+		PlayerData.addRotations(data, Config.TUTORIAL.REWARD_ROTATIONS)
+		for _ = 1, Config.TUTORIAL.REWARD_REVIVES do
+			PlayerData.addReviveToken(data, #data.reviveTokens) -- the top tier, which pays for any revive
+		end
 	end
 	for _, milestone in RewardService.sync(player, data) do
 		table.insert(progress.titles, milestone.title)
 	end
-	Net.RunRewards:FireClient(player, runId, rewardsOf(progress, data))
+	local rewards = rewardsOf(progress, data)
+	if first then
+		rewards.rotations, rewards.revives = Config.TUTORIAL.REWARD_ROTATIONS, Config.TUTORIAL.REWARD_REVIVES
+	end
+	Net.RunRewards:FireClient(player, runId, rewards)
 	Net.Profile:FireClient(player, profileOf(player, data))
 	notifyTutorialDone(player) -- also when it was skipped before: the level may have gone up
 end
