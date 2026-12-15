@@ -1,9 +1,12 @@
 --!strict
--- Co-op screen over the menu, in the same style as the Support and leaderboard screens: a cream card on the sky
--- with the other players in the server, an Invite button each (and a Duel button beside it once PVP is playable, for
--- a friendly match), the room the player is in, and "How Co-op works" (the tutorial). It only draws
--- what CoopController hands it (setState) and reports presses; the server decides everything. The card is as tall
--- as what it holds (up to the screen), like the mockups.
+-- Co-op screen over the menu, after its landscape mockup: a cream card on the sky with "Co-op" and a "?" (How Co-op
+-- works, the tutorial) at the top. On a wide screen held sideways it has two columns: on the left a picture over
+-- Co-op and Duel with Blocky (the bot); on the right the other players in the server under an "In this server (N)"
+-- pill, each with their avatar, level, Duel (once PVP is playable, for a friendly match) and Invite, over Invite
+-- friends. On a narrow screen it is one column: a shorter picture, the players, then the bot buttons. While something
+-- is going on (the player is in a room, waits on an answer, or can't invite yet) a card saying so takes the picture's
+-- place. It only draws what CoopController hands it (setState) and reports presses; the server decides everything.
+-- The card is as tall as what it holds (up to the screen).
 -- Closing works by the X button, Escape or Backspace, and the gamepad B button.
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
@@ -15,16 +18,25 @@ local create = require("./Create")
 local BUTTON_HEIGHT = 52 + Theme.Spacing.ButtonLip -- the face is above the minimum touch size; the lip comes on top
 local ROW_HEIGHT = BUTTON_HEIGHT + 20
 local BUTTON_WIDTH = 140
-local PAIR_BUTTON_WIDTH = 100 -- each of Duel and Invite, side by side
+local PAIR_BUTTON_WIDTH = 104 -- each of Duel and Invite, side by side
+local AVATAR_SIZE = 52
+local STACKED_ROW_HEIGHT = AVATAR_SIZE + 6 + BUTTON_HEIGHT + 20
 local NARROW_CARD = 420 -- below this card width Duel and Invite go under the name, which would have no room beside them
-local NAME_LINE = 24
-local STACKED_ROW_HEIGHT = NAME_LINE + 6 + BUTTON_HEIGHT + 20
-local CLOSE_SIZE = 44
-local HEADER_HEIGHT = 44
-local BODY_PADDING = 12 -- above and below what the card holds
-local BODY_GAP = 8 -- between the header and the list
+local WIDE_SCREEN = 680 -- a screen held sideways at least this wide gets the two columns
+local WIDE_MAX = 960 -- the card's widest, with two columns and with one
+local NARROW_MAX = 520
+local LEFT_SHARE = 0.42 -- of the width, for the picture and the bot buttons
+local COLUMN_GAP = 20
+local ART_HEIGHT_WIDE = 230
+local ART_HEIGHT_NARROW = 130
+local PILL_HEIGHT = 36
+local ICON_SIZE = 22
+local ICON_GAP = 6
+local CLOSE_SIZE = 48
+local HEADER_HEIGHT = 48
+local BODY_PADDING = 14 -- above and below what the card holds
+local BODY_GAP = 8 -- between the header and the rest
 local CARD_MARGIN = 16 -- left free above and below the card
-local MASCOT_SIZE = 120
 local OPEN_START_SCALE = 0.94 -- the card grows from this as the screen opens
 local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Escape] = true,
@@ -68,9 +80,10 @@ type Callbacks = {
 type Row = {
 	frame: Frame,
 	layout: UIListLayout,
-	who: Frame, -- the name and level
+	who: Frame, -- the avatar, name and level
 	whoFlex: UIFlexItem,
 	buttons: Frame,
+	avatar: ImageLabel,
 	name: TextLabel,
 	level: TextLabel,
 	button: Frame,
@@ -89,21 +102,28 @@ export type CoopView = typeof(setmetatable(
 		backdrop: ScreenGui,
 		gui: ScreenGui,
 		card: Frame,
+		cardLimit: UISizeConstraint,
 		content: ScrollingFrame,
+		columns: UIListLayout,
+		leftColumn: Frame,
+		rightColumn: Frame,
+		art: Frame,
+		notice: Frame,
 		list: Frame,
+		count: TextLabel,
 		rows: { Row },
-		roomCard: Frame,
 		roomText: TextLabel,
 		note: TextLabel,
 		status: TextLabel,
 		empty: Frame,
 		friendsButton: Frame,
 		leaveButton: Frame,
-		tutorialButton: Frame,
+		helpButton: TextButton,
 		practiceButton: Frame,
 		practiceDuelButton: Frame,
 		closeButton: TextButton,
 		pop: UIScale,
+		wide: boolean, -- drawn last with two columns
 		narrow: boolean, -- the rows were last drawn for a narrow card
 		state: State,
 		callbacks: Callbacks,
@@ -136,7 +156,7 @@ local function text(
 	return label
 end
 
--- A paragraph that wraps and grows with its text.
+-- A centered paragraph that wraps and grows with its text.
 local function paragraph(name: string, order: number, font: Font, size: number, color: Color3): TextLabel
 	return text(name, "", font, size, color, {
 		LayoutOrder = order,
@@ -144,22 +164,113 @@ local function paragraph(name: string, order: number, font: Font, size: number, 
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextWrapped = true,
 		TextTruncate = Enum.TextTruncate.None,
-		TextXAlignment = Enum.TextXAlignment.Left,
 	})
+end
+
+local function list(direction: Enum.FillDirection, padding: number, props: { [string]: any }?): UIListLayout
+	local layout = create("UIListLayout", {
+		FillDirection = direction,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, padding),
+	})
+	for key, prop in props or {} do
+		(layout :: any)[key] = prop
+	end
+	return layout
+end
+
+-- A frame as wide as `width` that is as tall as what it holds.
+local function column(name: string, order: number, width: UDim2, children: { Instance }): Frame
+	return create("Frame", {
+		Name = name,
+		LayoutOrder = order,
+		Size = width,
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, children)
+end
+
+-- An icon before a Clay button's text, as in the mockup. "" (not uploaded yet) leaves the text alone.
+local function addIcon(button: Frame, image: string)
+	if image == "" then
+		return
+	end
+	local face = Clay.face(button)
+	create("UIPadding", { PaddingLeft = UDim.new(0, ICON_SIZE + ICON_GAP), Parent = face })
+	local icon = create("ImageLabel", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(ICON_SIZE, ICON_SIZE),
+		BackgroundTransparency = 1,
+		Image = image,
+		ZIndex = face.ZIndex,
+		Parent = face,
+	})
+	-- The face's text is centered in what the padding leaves: the icon goes just left of it.
+	local function place()
+		icon.Position = UDim2.new(0.5, -face.TextBounds.X / 2 - ICON_SIZE - ICON_GAP, 0.5, 0)
+	end
+	face:GetPropertyChangedSignal("TextBounds"):Connect(place)
+	place()
+	button:GetAttributeChangedSignal("Disabled"):Connect(function()
+		icon.ImageTransparency = if button:GetAttribute("Disabled") == true then 0.5 else 0
+	end)
+end
+
+-- Shows or hides the icon addIcon gave a button, and the room it takes before the text.
+local function showIcon(button: Frame, shown: boolean)
+	local face = Clay.face(button)
+	local icon = face:FindFirstChild("Icon") :: ImageLabel?
+	local padding = face:FindFirstChildOfClass("UIPadding")
+	if icon and padding then
+		icon.Visible = shown
+		padding.PaddingLeft = UDim.new(0, if shown then ICON_SIZE + ICON_GAP else 0)
+	end
 end
 
 local function newRow(index: number): Row
 	local colors, fonts = Theme.Colors, Theme.Fonts
-	local name = text("Name", "", fonts.Label, 17, colors.Text, {
+	local name = text("Name", "", fonts.Title, 19, colors.Text, {
 		LayoutOrder = 1,
-		Size = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 24),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	})
-	local level = text("Level", "", fonts.Label, 15, colors.TextMuted, {
+	local level = text("Level", "", fonts.Body, 15, colors.TextMuted, {
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+	local names = create("Frame", {
+		Name = "Names",
 		LayoutOrder = 2,
 		Size = UDim2.fromScale(0, 1),
-		AutomaticSize = Enum.AutomaticSize.X,
-		TextTruncate = Enum.TextTruncate.None,
+		BackgroundTransparency = 1,
+	}, {
+		list(Enum.FillDirection.Vertical, 0, { VerticalAlignment = Enum.VerticalAlignment.Center }),
+		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
+		name,
+		level,
+	})
+	-- Their Roblox head shot in a circle, with a green dot: they are in this server.
+	local avatar = create("ImageLabel", {
+		Name = "Avatar",
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(AVATAR_SIZE, AVATAR_SIZE),
+		BackgroundColor3 = colors.CellEmpty,
+		Image = "",
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = colors.RowBorder, Thickness = 2 }),
+		create("Frame", {
+			Name = "Online",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, 1, 1, 1),
+			Size = UDim2.fromOffset(14, 14),
+			BackgroundColor3 = colors.Online,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke", { Color = colors.TraySlot, Thickness = 2 }),
+		}),
 	})
 	local button = Clay.button({
 		name = "Action",
@@ -169,6 +280,7 @@ local function newRow(index: number): Row
 		size = UDim2.fromOffset(BUTTON_WIDTH, BUTTON_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
+	addIcon(button, Theme.Images.IconInvite)
 	local duelButton = Clay.button({
 		name = "Duel",
 		text = "Duel",
@@ -177,21 +289,17 @@ local function newRow(index: number): Row
 		size = UDim2.fromOffset(PAIR_BUTTON_WIDTH, BUTTON_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
+	addIcon(duelButton, Theme.Images.IconDuel)
 	duelButton.Visible = false
 	local function line(): UIListLayout
-		return create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 12),
-		})
+		return list(Enum.FillDirection.Horizontal, 10, { VerticalAlignment = Enum.VerticalAlignment.Center })
 	end
 	local who = create("Frame", {
 		Name = "Who",
 		LayoutOrder = 1,
 		Size = UDim2.fromScale(0, 1),
 		BackgroundTransparency = 1,
-	}, { line(), name, level })
+	}, { line(), avatar, names })
 	local buttons = create("Frame", {
 		Name = "Buttons",
 		LayoutOrder = 2,
@@ -200,7 +308,7 @@ local function newRow(index: number): Row
 		BackgroundTransparency = 1,
 	}, { line(), duelButton, button })
 	local layout = line()
-	-- A white card with a thin edge, like the mockups' rows.
+	-- A white card with a thin edge, like the mockup's rows.
 	local frame = create("Frame", {
 		Name = `Person{index}`,
 		LayoutOrder = index,
@@ -211,13 +319,12 @@ local function newRow(index: number): Row
 	}, {
 		create("UICorner", { CornerRadius = Theme.Radius.Button }),
 		create("UIStroke", { Color = colors.RowBorder, Thickness = 2 }),
-		create("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 10) }),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }),
 		layout,
 		who,
 		buttons,
 	})
-	-- The name takes whatever width the level and buttons leave.
-	create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = name })
+	-- The avatar and name take whatever width the buttons leave.
 	local whoFlex = create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill, Parent = who })
 	return {
 		frame = frame,
@@ -225,6 +332,7 @@ local function newRow(index: number): Row
 		who = who,
 		whoFlex = whoFlex,
 		buttons = buttons,
+		avatar = avatar,
 		name = name,
 		level = level,
 		button = button,
@@ -236,7 +344,7 @@ local function newRow(index: number): Row
 end
 
 function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
-	local colors, fonts = Theme.Colors, Theme.Fonts
+	local colors, fonts, images = Theme.Colors, Theme.Fonts, Theme.Images
 
 	-- Opaque full-screen sky over the menu; the card sits in the safe area above it.
 	local backdrop = create("ScreenGui", {
@@ -248,47 +356,66 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	backdrop.IgnoreGuiInset = true
 	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 
+	-- "Co-op" and the "?" beside it: How Co-op works, the tutorial.
+	local helpButton = Clay.iconButton({ name = "Help", text = "?", order = 2 })
+	helpButton.Size = UDim2.fromOffset(40, 40)
+	helpButton.BackgroundColor3 = colors.Reward
 	local header = create("Frame", {
 		Name = "Header",
 		LayoutOrder = 1,
-		Size = UDim2.new(1, 0, 0, HEADER_HEIGHT),
+		Size = UDim2.new(1, -CLOSE_SIZE, 0, HEADER_HEIGHT),
 		BackgroundTransparency = 1,
 	}, {
-		text("Heading", "Co-op", fonts.Title, Theme.TextSize.Title, colors.Text, {
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromScale(0, 0.5),
-			Size = UDim2.new(1, -60, 1, 0),
-			TextXAlignment = Enum.TextXAlignment.Left,
+		list(Enum.FillDirection.Horizontal, 12, { VerticalAlignment = Enum.VerticalAlignment.Center }),
+		text("Heading", "Co-op", fonts.Title, 40, colors.Text, {
+			LayoutOrder = 1,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			TextTruncate = Enum.TextTruncate.None,
 		}),
+		helpButton,
 	})
 
-	local intro = paragraph("Intro", 1, fonts.Body, 15, colors.TextMuted)
-	intro.Text = "Team up on one board. Invite someone who is in this server."
-	local note = paragraph("Note", 3, fonts.Body, 15, colors.Title)
-	local status = paragraph("Status", 4, fonts.Title, 18, colors.Title)
-	local tutorialRoot = Clay.button({
-		name = "HowCoopWorks",
-		text = "How Co-op works",
-		style = "secondary",
-		order = 2,
-		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
+	-- The picture: a pink card with the two friends at one board and a ribbon over its bottom edge.
+	local ribbon = Clay.pill({ name = "Ribbon", text = "Team up on one board!" })
+	ribbon.AnchorPoint = Vector2.new(0.5, 1)
+	ribbon.Position = UDim2.new(0.5, 0, 1, -10)
+	ribbon.ZIndex = 2
+	Clay.setPillHeight(ribbon, 36)
+	local art = create("Frame", {
+		Name = "Art",
+		Size = UDim2.new(1, 0, 0, ART_HEIGHT_WIDE),
+		BackgroundColor3 = colors.CoopArt,
+		BorderSizePixel = 0,
+	}, {
+		create("UICorner", { CornerRadius = Theme.Radius.Button }),
+		create("UIStroke", { Color = colors.CoopArtEdge, Thickness = 4 }),
+		create("ImageLabel", {
+			Name = "Picture",
+			Position = UDim2.fromOffset(0, 8),
+			Size = UDim2.new(1, 0, 1, -36),
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			Image = if images.CoopArt ~= "" then images.CoopArt else images.MascotCheer,
+		}),
+		ribbon,
 	})
 
-	-- The room the player is in: a soft purple card with who they are with and the way out.
+	-- In the picture's place while something is going on: the room the player is in with who they are with and the
+	-- way out, the invitation they wait on or how the last one ended, and why they can't invite yet.
 	local roomText = paragraph("RoomText", 1, fonts.Title, 18, colors.Text)
-	roomText.TextXAlignment = Enum.TextXAlignment.Center
+	local note = paragraph("Note", 2, fonts.Body, 16, colors.Title)
+	local status = paragraph("Status", 3, fonts.Title, 18, colors.Title)
 	local leaveRoot = Clay.button({
 		name = "Leave",
 		text = "Leave room",
 		style = "secondary",
-		order = 2,
-		size = UDim2.new(0.7, 0, 0, BUTTON_HEIGHT),
+		order = 4,
+		size = UDim2.new(0.8, 0, 0, BUTTON_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
-	local roomCard = create("Frame", {
-		Name = "Room",
-		LayoutOrder = 5,
+	local notice = create("Frame", {
+		Name = "Notice",
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundColor3 = colors.Lavender,
@@ -298,84 +425,132 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		create("UICorner", { CornerRadius = Theme.Radius.Button }),
 		create("UIStroke", { Color = colors.Title, Thickness = 2 }),
 		create("UIPadding", {
-			PaddingTop = UDim.new(0, 16),
-			PaddingBottom = UDim.new(0, 14),
+			PaddingTop = UDim.new(0, 18),
+			PaddingBottom = UDim.new(0, 16),
 			PaddingLeft = UDim.new(0, 12),
 			PaddingRight = UDim.new(0, 12),
 		}),
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
+		list(Enum.FillDirection.Vertical, 10, {
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 10),
+			VerticalAlignment = Enum.VerticalAlignment.Center,
 		}),
 		roomText,
+		note,
+		status,
 		leaveRoot,
 	})
+	local hero = column("Hero", 1, UDim2.fromScale(1, 0), { art, notice })
 
-	local list = create("Frame", {
-		Name = "People",
-		LayoutOrder = 6,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundTransparency = 1,
-	}, {
-		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
-	})
-
-	-- Invite friends: under the list (blue) when there are people to invite, in the middle of the empty screen (pink)
-	-- when there are none. render() moves it.
-	local friendsRoot = Clay.button({
-		name = "InviteFriends",
-		text = "Invite friends",
-		style = "secondary",
-		order = 8,
-		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
-	})
-	friendsRoot.Visible = false
-	-- Blocky, the bot, for when nobody else can play: always under everything else.
+	-- Blocky, the bot, for when nobody else can play.
 	local practiceRoot = Clay.button({
 		name = "PracticeCoop",
 		text = "Co-op with Blocky (bot)",
-		style = "secondary",
-		order = 9,
+		style = "reward",
+		order = 2,
 		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
+	addIcon(practiceRoot, images.IconBot)
 	local practiceDuelRoot = Clay.button({
 		name = "PracticeDuel",
-		text = "Duel Blocky (bot)",
+		text = "Duel with Blocky (bot)",
 		style = "secondary",
-		order = 10,
+		order = 3,
 		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
 		textSize = Theme.TextSize.Label,
 	})
+	addIcon(practiceDuelRoot, images.IconDuel)
+
+	-- The people in this server: a peach panel with the "In this server (N)" pill over its top edge.
+	local pill = Clay.pill({
+		name = "InThisServer",
+		text = "In this server",
+		icon = if images.IconPeople ~= "" then images.IconPeople else nil,
+		order = 1,
+	})
+	Clay.setPillHeight(pill, PILL_HEIGHT)
+	pill.ZIndex = 2
+	pill.BackgroundColor3 = colors.ScoreCard
+	local pillEdge = pill:FindFirstChildOfClass("UIStroke") :: UIStroke
+	pillEdge.Color = colors.ScoreCardEdge
+	pillEdge.Thickness = 2
 	local empty = create("Frame", {
 		Name = "Empty",
-		LayoutOrder = 7,
+		LayoutOrder = 1000, -- after every row
 		Size = UDim2.fromScale(1, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
 		Visible = false,
 	}, {
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 12),
-		}),
-		create("UIPadding", { PaddingTop = UDim.new(0, 24), PaddingBottom = UDim.new(0, 12) }),
+		list(Enum.FillDirection.Vertical, 8, { HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+		create("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }),
 		create("ImageLabel", {
 			Name = "Mascot",
 			LayoutOrder = 1,
-			Size = UDim2.fromOffset(MASCOT_SIZE, MASCOT_SIZE),
+			Size = UDim2.fromOffset(88, 88),
 			BackgroundTransparency = 1,
-			Image = Theme.Images.MascotHappy,
+			Image = images.MascotHappy,
 		}),
 		text("Message", "No one else is here yet.", fonts.Title, 18, colors.Text, {
 			LayoutOrder = 2,
-			Size = UDim2.new(1, 0, 0, 28),
-			TextXAlignment = Enum.TextXAlignment.Center,
+			Size = UDim2.new(1, 0, 0, 26),
 		}),
+	})
+	local people = create("Frame", {
+		Name = "People",
+		LayoutOrder = 2,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = colors.ScoreCard,
+		BorderSizePixel = 0,
+	}, {
+		create("UICorner", { CornerRadius = Theme.Radius.Button }),
+		create("UIStroke", { Color = colors.ScoreCardEdge, Thickness = 2 }),
+		create("UIPadding", {
+			PaddingTop = UDim.new(0, PILL_HEIGHT / 2 + 12),
+			PaddingBottom = UDim.new(0, 12),
+			PaddingLeft = UDim.new(0, 12),
+			PaddingRight = UDim.new(0, 12),
+		}),
+		list(Enum.FillDirection.Vertical, 10),
+		empty,
+	})
+	-- The negative gap pulls the panel up under the lower half of the pill.
+	local server = column("Server", 1, UDim2.fromScale(1, 0), {
+		list(Enum.FillDirection.Vertical, -PILL_HEIGHT / 2, { HorizontalAlignment = Enum.HorizontalAlignment.Center }),
+		pill,
+		people,
+	})
+
+	local friendsRoot = Clay.button({
+		name = "InviteFriends",
+		text = "Invite friends",
+		style = "secondary",
+		order = 2,
+		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
+		textSize = Theme.TextSize.Label,
+	})
+	Clay.setColors(friendsRoot, {
+		face = colors.FriendsButton,
+		lip = colors.FriendsButtonShadow,
+		text = colors.Text,
+		outline = colors.Outline,
+	})
+	addIcon(friendsRoot, images.IconTicket)
+	friendsRoot.Visible = false
+
+	-- render() lays the two columns side by side or one over the other, and moves the bot buttons between them.
+	local columns = list(Enum.FillDirection.Horizontal, COLUMN_GAP)
+	local leftColumn = column("Left", 1, UDim2.fromScale(1, 0), {
+		list(Enum.FillDirection.Vertical, 14),
+		hero,
+		practiceRoot,
+		practiceDuelRoot,
+	})
+	local rightColumn = column("Right", 2, UDim2.fromScale(1, 0), {
+		list(Enum.FillDirection.Vertical, 14),
+		server,
+		friendsRoot,
 	})
 
 	local content = create("ScrollingFrame", {
@@ -392,27 +567,24 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		Selectable = true, -- the gamepad's stick scrolls it once selected
 	}, {
 		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
-		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
-		-- The right side clears the scroll bar; the left keeps the outlines of what fills the width from being cut.
-		create("UIPadding", { PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 10) }),
-		intro,
-		tutorialRoot,
-		note,
-		status,
-		roomCard,
-		list,
-		empty,
-		practiceRoot,
-		practiceDuelRoot,
+		columns,
+		-- The right side clears the scroll bar; the rest keeps the outlines of what fills the width from being cut.
+		create("UIPadding", {
+			PaddingTop = UDim.new(0, 3),
+			PaddingBottom = UDim.new(0, 3),
+			PaddingLeft = UDim.new(0, 3),
+			PaddingRight = UDim.new(0, 10),
+		}),
+		leftColumn,
+		rightColumn,
 	})
 
-	local closeButton = Clay.iconButton({ name = "Close", image = Theme.Images.Close })
-	closeButton.AnchorPoint = Vector2.new(1, 0)
-	closeButton.Position = UDim2.new(1, -10, 0, 10)
+	local closeButton = Clay.iconButton({ name = "Close", image = images.Close })
 	closeButton.Size = UDim2.fromOffset(CLOSE_SIZE, CLOSE_SIZE)
 	closeButton.ZIndex = 5
 
 	local pop = create("UIScale", { Name = "Pop" })
+	local cardLimit = create("UISizeConstraint", { MaxSize = Vector2.new(NARROW_MAX, math.huge) })
 	local card = create("Frame", {
 		Name = "Card",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -424,7 +596,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
 		create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel }),
 		pop,
-		create("UISizeConstraint", { MaxSize = Vector2.new(520, math.huge) }),
+		cardLimit,
 		create("Frame", {
 			Name = "Body",
 			Size = UDim2.fromScale(1, 1),
@@ -433,14 +605,10 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 			create("UIPadding", {
 				PaddingTop = UDim.new(0, BODY_PADDING),
 				PaddingBottom = UDim.new(0, BODY_PADDING),
-				PaddingLeft = UDim.new(0, 16),
-				PaddingRight = UDim.new(0, 16),
+				PaddingLeft = UDim.new(0, 18),
+				PaddingRight = UDim.new(0, 18),
 			}),
-			create("UIListLayout", {
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				Padding = UDim.new(0, BODY_GAP),
-			}),
+			list(Enum.FillDirection.Vertical, BODY_GAP),
 			header,
 			content,
 		}),
@@ -460,21 +628,28 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		backdrop = backdrop,
 		gui = gui,
 		card = card,
+		cardLimit = cardLimit,
 		content = content,
-		list = list,
+		columns = columns,
+		leftColumn = leftColumn,
+		rightColumn = rightColumn,
+		art = art,
+		notice = notice,
+		list = people,
+		count = Clay.pillLabel(pill),
 		rows = {},
-		roomCard = roomCard,
 		roomText = roomText,
 		note = note,
 		status = status,
 		empty = empty,
 		friendsButton = friendsRoot,
 		leaveButton = leaveRoot,
-		tutorialButton = tutorialRoot,
+		helpButton = helpButton,
 		practiceButton = practiceRoot,
 		practiceDuelButton = practiceDuelRoot,
 		closeButton = closeButton,
 		pop = pop,
+		wide = false,
 		narrow = false,
 		state = {
 			people = {},
@@ -493,9 +668,9 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	}, CoopView)
 
 	table.insert(self.connections, closeButton.Activated:Connect(callbacks.onClose))
+	table.insert(self.connections, helpButton.Activated:Connect(callbacks.onTutorial))
 	table.insert(self.connections, Clay.face(leaveRoot).Activated:Connect(callbacks.onLeave))
 	table.insert(self.connections, Clay.face(friendsRoot).Activated:Connect(callbacks.onInviteFriends))
-	table.insert(self.connections, Clay.face(tutorialRoot).Activated:Connect(callbacks.onTutorial))
 	table.insert(self.connections, Clay.face(practiceRoot).Activated:Connect(callbacks.onPractice))
 	table.insert(self.connections, Clay.face(practiceDuelRoot).Activated:Connect(callbacks.onPracticeDuel))
 	-- The card follows what it holds, and the screen it has to fit on. Fitting resizes the card, which these signals
@@ -510,17 +685,13 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 			end)
 		end
 	end
-	table.insert(
-		self.connections,
-		(content:FindFirstChildOfClass("UIListLayout") :: UIListLayout)
-			:GetPropertyChangedSignal("AbsoluteContentSize")
-			:Connect(queueFit)
-	)
+	table.insert(self.connections, columns:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(queueFit))
 	table.insert(
 		self.connections,
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			if (gui.AbsoluteSize.X * 0.94 < NARROW_CARD) ~= self.narrow then
-				self:render() -- the rows' buttons move under the names, or back beside them (render fits the card)
+			local wide, narrow = self:shape()
+			if wide ~= self.wide or narrow ~= self.narrow then
+				self:render() -- one column or two, rows stacked or not (render fits the card)
 			else
 				queueFit()
 			end
@@ -535,18 +706,26 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	return self
 end
 
+-- Whether the screen gets two columns, and whether the rows' buttons go under the names (a narrow single column).
+function CoopView.shape(self: CoopView): (boolean, boolean)
+	local size = self.gui.AbsoluteSize
+	local wide = size.X >= WIDE_SCREEN and size.X > size.Y
+	local narrow = not wide and size.X * 0.94 < NARROW_CARD -- the card's width, before the opening pop
+	return wide, narrow
+end
+
 -- Makes the card as tall as the header and what is under it, but never taller than the screen. Once the card is laid
 -- out, the part of it that isn't the list is measured rather than added up, so the list gets exactly the room its
 -- content needs: a few pixels short would clip the last button's lip and show a scroll bar for nothing.
 function CoopView.fitCard(self: CoopView)
-	local layout = self.content:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	local scale = self.pop.Scale -- the opening pop scales every absolute size alike
 	local window = self.content.AbsoluteWindowSize.Y
 	local chrome = HEADER_HEIGHT + BODY_GAP + 2 * BODY_PADDING
 	if window > 0 and scale > 0 then
 		chrome = (self.card.AbsoluteSize.Y - window) / scale
 	end
-	local wanted = chrome + layout.AbsoluteContentSize.Y / math.max(scale, 0.01)
+	local padding = 6 -- the content's top and bottom padding
+	local wanted = chrome + padding + self.columns.AbsoluteContentSize.Y / math.max(scale, 0.01)
 	local room = self.gui.AbsoluteSize.Y - CARD_MARGIN
 	if room <= 0 then
 		return -- not laid out yet
@@ -595,12 +774,12 @@ local function setAction(row: Row, person: Person, state: State, narrow: boolean
 	row.duelButton.Visible = pair
 	-- On a narrow card the pair takes a line of its own under the name, each button half of it.
 	local stacked = pair and narrow
-	local half = UDim2.new(0.5, -6, 0, BUTTON_HEIGHT)
+	local half = UDim2.new(0.5, -5, 0, BUTTON_HEIGHT)
 	row.frame.Size = UDim2.new(1, 0, 0, if stacked then STACKED_ROW_HEIGHT else ROW_HEIGHT)
 	row.layout.FillDirection = if stacked then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
-	row.layout.Padding = UDim.new(0, if stacked then 6 else 12)
+	row.layout.Padding = UDim.new(0, if stacked then 6 else 10)
 	row.whoFlex.FlexMode = if stacked then Enum.UIFlexMode.None else Enum.UIFlexMode.Fill
-	row.who.Size = if stacked then UDim2.new(1, 0, 0, NAME_LINE) else UDim2.fromScale(0, 1)
+	row.who.Size = if stacked then UDim2.new(1, 0, 0, AVATAR_SIZE) else UDim2.fromScale(0, 1)
 	row.buttons.AutomaticSize = if stacked then Enum.AutomaticSize.None else Enum.AutomaticSize.X
 	row.buttons.Size = if stacked then UDim2.new(1, 0, 0, BUTTON_HEIGHT) else UDim2.fromOffset(0, BUTTON_HEIGHT)
 	row.duelButton.Size = if stacked then half else UDim2.fromOffset(PAIR_BUTTON_WIDTH, BUTTON_HEIGHT)
@@ -615,42 +794,62 @@ local function setAction(row: Row, person: Person, state: State, narrow: boolean
 		row.face.Text = "Cancel"
 		Clay.setStyle(row.button, "secondary")
 		Clay.setEnabled(row.button, true)
-		return
-	end
-	Clay.setStyle(row.button, "primary")
-	if person.busy ~= nil then
-		row.action = nil
-		row.face.Text = BUSY_TEXT[person.busy] or "Busy"
-		Clay.setEnabled(row.button, false)
-	elseif state.inRoom or state.myBusy ~= nil or state.invitingUserId ~= nil then
-		row.action = nil -- the player can't invite anyone right now
-		row.face.Text = "Invite"
-		Clay.setEnabled(row.button, false)
 	else
-		row.action = "invite"
-		row.face.Text = "Invite"
-		Clay.setEnabled(row.button, true)
+		Clay.setStyle(row.button, "primary")
+		if person.busy ~= nil then
+			row.action = nil
+			row.face.Text = BUSY_TEXT[person.busy] or "Busy"
+			Clay.setEnabled(row.button, false)
+		elseif state.inRoom or state.myBusy ~= nil or state.invitingUserId ~= nil then
+			row.action = nil -- the player can't invite anyone right now
+			row.face.Text = "Invite"
+			Clay.setEnabled(row.button, false)
+		else
+			row.action = "invite"
+			row.face.Text = "Invite"
+			Clay.setEnabled(row.button, true)
+		end
 	end
+	showIcon(row.button, row.face.Text == "Invite") -- the envelope goes with Invite only
 end
 
 -- Draws the whole screen from the last state.
 function CoopView.render(self: CoopView)
 	local state = self.state
 
-	self.roomCard.Visible = state.inRoom
-	if state.inRoom then
-		self.roomText.Text = if state.partnerLeft
-			then "Your partner left the room."
-			else `In a room with {state.partnerName or "your partner"}.`
-	end
+	-- Two columns side by side, or one column: the picture, the people, then the bot buttons.
+	local wide, narrow = self:shape()
+	self.wide, self.narrow = wide, narrow
+	local half = UDim2.new(LEFT_SHARE, -COLUMN_GAP / 2, 0, 0)
+	self.columns.FillDirection = if wide then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+	self.leftColumn.Size = if wide then half else UDim2.fromScale(1, 0)
+	self.rightColumn.Size = if wide then UDim2.new(1 - LEFT_SHARE, -COLUMN_GAP / 2, 0, 0) else UDim2.fromScale(1, 0)
+	local bots = if wide then self.leftColumn else self.rightColumn
+	self.practiceButton.Parent = bots
+	self.practiceDuelButton.Parent = bots
+	self.practiceButton.LayoutOrder = if wide then 2 else 3
+	self.practiceDuelButton.LayoutOrder = if wide then 3 else 4
+	local artHeight = if wide then ART_HEIGHT_WIDE else ART_HEIGHT_NARROW
+	self.art.Size = UDim2.new(1, 0, 0, artHeight)
+	self.notice.Size = UDim2.new(1, 0, 0, artHeight) -- at least as tall as the picture, so nothing under it jumps
+	self.cardLimit.MaxSize = Vector2.new(if wide then WIDE_MAX else NARROW_MAX, math.huge)
+	-- The X sits on the card's corner when there is room around the card, inside it otherwise.
+	self.closeButton.AnchorPoint = if wide then Vector2.new(0.5, 0.5) else Vector2.new(1, 0)
+	self.closeButton.Position = if wide then UDim2.new(1, -6, 0, 6) else UDim2.new(1, -10, 0, 10)
 
-	local note = if state.inRoom
+	self.roomText.Text = if not state.inRoom
+		then ""
+		elseif state.partnerLeft then "Your partner left the room."
+		else `In a room with {state.partnerName or "your partner"}.`
+	self.roomText.Visible = state.inRoom
+	self.leaveButton.Visible = state.inRoom
+
+	self.note.Text = if state.inRoom
 		then ""
 		elseif state.myBusy == "tutorial" then "Finish the tutorial to play Co-op."
 		elseif state.myBusy == "loading" then "Loading your data…"
 		else ""
-	self.note.Text = note
-	self.note.Visible = note ~= ""
+	self.note.Visible = self.note.Text ~= ""
 
 	-- While an invitation is out, the line says who it waits for; afterwards, how the last one ended.
 	local waitingFor: string? = nil
@@ -662,10 +861,16 @@ function CoopView.render(self: CoopView)
 	self.status.Text = if waitingFor then `Waiting for {waitingFor} to answer…` else state.status or ""
 	self.status.Visible = self.status.Text ~= ""
 
-	local narrow = self.gui.AbsoluteSize.X * 0.94 < NARROW_CARD -- the card's width, before the opening pop
-	self.narrow = narrow
+	local busy = state.inRoom or self.note.Visible or self.status.Visible
+	self.notice.Visible = busy
+	self.art.Visible = not busy
+
+	self.count.Text = `In this server ({#state.people})`
 	for index, person in state.people do
 		local row = rowAt(self, index)
+		if row.userId ~= person.userId then
+			row.avatar.Image = `rbxthumb://type=AvatarHeadShot&id={person.userId}&w=150&h=150`
+		end
 		row.userId = person.userId
 		row.name.Text = person.name
 		row.level.Text = if person.level then `Lv {person.level}` else ""
@@ -676,23 +881,14 @@ function CoopView.render(self: CoopView)
 		self.rows[index].frame.Visible = false
 		self.rows[index].action = nil
 	end
-
 	self.empty.Visible = #state.people == 0
-	local friends = self.friendsButton
-	if #state.people == 0 then
-		Clay.setStyle(friends, "primary")
-		friends.Size = UDim2.new(0.64, 0, 0, BUTTON_HEIGHT)
-		friends.LayoutOrder = 3
-		friends.Parent = self.empty
-	else
-		Clay.setStyle(friends, "secondary")
-		friends.Size = UDim2.new(1, 0, 0, BUTTON_HEIGHT)
-		friends.LayoutOrder = 8
-		friends.Parent = self.content
-	end
-	friends.Visible = state.canInviteFriends
+
+	self.friendsButton.Visible = state.canInviteFriends
 	local free = not state.inRoom and state.myBusy == nil
-	Clay.setEnabled(self.tutorialButton, free)
+	self.helpButton.Interactable = free
+	self.helpButton.Selectable = free
+	local helpIcon = self.helpButton:FindFirstChild("Icon") :: TextLabel
+	helpIcon.TextTransparency = if free then 0 else 0.6
 	Clay.setEnabled(self.practiceButton, free and state.invitingUserId == nil)
 	self.practiceDuelButton.Visible = state.canDuel
 	Clay.setEnabled(self.practiceDuelButton, free and state.invitingUserId == nil)
@@ -745,9 +941,9 @@ end
 
 -- For the Studio debug bridge: the notes, the room and each person with what their button says.
 function CoopView.describe(self: CoopView): string
-	local room = if self.roomCard.Visible then `"{self.roomText.Text}"` else "none"
+	local room = if self.roomText.Visible then `"{self.roomText.Text}"` else "none"
 	local lines = {
-		`status="{self.status.Text}" note="{self.note.Text}" room={room} friendsButton={self.friendsButton.Visible} empty={self.empty.Visible} card={self.card.AbsoluteSize.X // 1}x{self.card.AbsoluteSize.Y // 1}`,
+		`status="{self.status.Text}" note="{self.note.Text}" room={room} friendsButton={self.friendsButton.Visible} empty={self.empty.Visible} wide={self.wide} card={self.card.AbsoluteSize.X // 1}x{self.card.AbsoluteSize.Y // 1}`,
 	}
 	for _, row in self.rows do
 		if row.frame.Visible then

@@ -32,6 +32,11 @@ export type Theme = {
 		ButtonDisabledOutline: Color3,
 		RowBorder: Color3, -- the thin edge of a white list row
 		Lavender: Color3, -- soft purple card (the Co-op room), edged with Title
+		CoopArt: Color3, -- the Co-op screen's picture: pink, with a soft pink edge
+		CoopArtEdge: Color3,
+		FriendsButton: Color3, -- the Co-op screen's Invite friends: lavender face and lip
+		FriendsButtonShadow: Color3,
+		Online: Color3, -- the dot on an avatar of somebody in this server
 		PartnerCard: Color3, -- the Co-op partner's side of the tray
 		Reward: Color3, -- gold: revive, combo
 		RewardShadow: Color3,
@@ -186,6 +191,11 @@ local Theme: Theme = {
 		ButtonDisabledOutline = Color3.fromHex("#a9a6b0"),
 		RowBorder = Color3.fromHex("#ece2e8"),
 		Lavender = Color3.fromHex("#f1ebfd"),
+		CoopArt = Color3.fromHex("#fbdbe1"),
+		CoopArtEdge = Color3.fromHex("#f3c9d1"),
+		FriendsButton = Color3.fromHex("#c6c8fb"),
+		FriendsButtonShadow = Color3.fromHex("#8f92e0"),
+		Online = Color3.fromHex("#5cc46e"),
 		PartnerCard = Color3.fromHex("#faf8ff"),
 		Reward = Color3.fromHex("#ffd36e"),
 		RewardShadow = Color3.fromHex("#e0a93a"),
@@ -359,6 +369,14 @@ local Theme: Theme = {
 		Sparkle = "rbxassetid://133617760185793",
 		MascotHappy = "rbxassetid://118309270467534",
 		MascotCheer = "rbxassetid://93948772498372",
+		-- The Co-op screen (its landscape mockup). "" until uploaded: the picture falls back to MascotCheer, and the
+		-- buttons and the "In this server" pill show their text alone.
+		CoopArt = "", -- two buns building on one board, without the ribbon (its text is drawn in code)
+		IconDuel = "", -- crossed swords: Duel, Duel with Blocky
+		IconInvite = "", -- an envelope: Invite
+		IconBot = "", -- a robot face: Co-op with Blocky
+		IconTicket = "", -- a ticket with a plus: Invite friends
+		IconPeople = "", -- three people: In this server
 		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" is plain paper.
 		NoteScrapA = "rbxassetid://91381352468251",
 		NoteScrapB = "rbxassetid://119074266414993",
