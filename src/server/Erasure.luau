@@ -8,7 +8,8 @@
 -- - one entry "<id>" in each leaderboard OrderedDataStore. An OrderedDataStore entry cannot carry user ids, so
 --   Roblox cannot link these itself; the weekly boards have a store per week, and this lists every week since
 --   the first publish, and the Rank board a store per season (month) since ranked began, plus "Rank_all"
---   (used with seasons off).
+--   (used with seasons off). Each of these boards also has its older store without the "_v2" ending (see
+--   Leaderboards.STORE_VERSION).
 -- The ranked queue's pair counts ("PvpPairs" in MemoryStore, keyed by the pair) expire on their own within 24 hours,
 -- so nothing is erased there.
 -- - the Co-op board is the exception: its rows are pairs "<id>_<id>" in the "Coop" store, so a row can't be found by
@@ -56,11 +57,19 @@ end
 function Erasure.orderedStoreNames(now: number): { string }
 	local names: { string } = {}
 	local seen: { [string]: boolean } = {}
-	local function add(name: string)
+	local function addOne(name: string)
 		if not seen[name] then
 			seen[name] = true
 			table.insert(names, name)
 		end
+	end
+	-- A store named with Leaderboards.STORE_VERSION also had an older one without it, which still holds entries.
+	local function add(name: string)
+		local version = Leaderboards.STORE_VERSION
+		if string.sub(name, -#version) == version then
+			addOne(string.sub(name, 1, -#version - 1))
+		end
+		addOne(name)
 	end
 	for _, board in Leaderboards.BOARDS do
 		add(Leaderboards.storeName(`{board}_all`, now, false))
@@ -78,10 +87,10 @@ function Erasure.orderedStoreNames(now: number): { string }
 		add(Leaderboards.storeName(`{board}_week`, now, false))
 	end
 	-- Rank stores come last, so the lists above keep their order.
-	add("Rank_all") -- the Rank board with seasons off
+	add(`Rank_all{Leaderboards.STORE_VERSION}`) -- the Rank board with seasons off
 	local season, last = Seasons.id(Erasure.FIRST_SEASON_TIME), Seasons.id(now)
 	while season <= last do
-		add(`Rank_{season}`)
+		add(`Rank_{season}{Leaderboards.STORE_VERSION}`)
 		season = Seasons.following(season)
 	end
 	return names

@@ -19,8 +19,10 @@
 -- board is written with the current value, like the others. With seasons off there is one store, "Rank_all", and the
 -- minimum counts every ranked game.
 --
--- A stored value is stat * TITLE_SLOTS + title index (0 = no title; see Progression.titleIndex): the title
--- shows next to the name without reading every player's profile, and the order is still by stat.
+-- A stored value is (stat * LEVEL_SLOTS + level) * TITLE_SLOTS + title index (0 = no title; see
+-- Progression.titleIndex): the level and title show next to the name without reading every player's profile, and the
+-- order is still by stat. These boards' stores end in STORE_VERSION: the older stores without it hold
+-- stat * TITLE_SLOTS + title, with no level, and are no longer read (Erasure still clears them).
 
 export type Weekly = { week: string, bestScore: number, exp: number }
 
@@ -34,6 +36,9 @@ export type Stats = {
 }
 
 local TITLE_SLOTS = 100
+local LEVEL_SLOTS = 1000 -- levels up to 999; stats stay exact up to 2^53 / 1e5, about 9e10
+local STORE_VERSION = "_v2" -- since the level joined the stored value (2026-12-15)
+local PLAIN_BOARDS: { [string]: boolean } = { Supporters = true, Coop = true } -- values stored as they are
 local DAY = 86400
 local STORE_NAMES: { [string]: string } = { Supporters = "RobuxDonated" } -- boards whose store is named otherwise
 
@@ -51,6 +56,8 @@ Leaderboards.COOP_TOP = 50 -- entries on the Co-op board
 Leaderboards.RANK_KEY = "Rank_season"
 Leaderboards.RANK_TOP = 50 -- entries on the Rank board
 Leaderboards.TITLE_SLOTS = TITLE_SLOTS
+Leaderboards.LEVEL_SLOTS = LEVEL_SLOTS
+Leaderboards.STORE_VERSION = STORE_VERSION
 
 -- ISO 8601 week of a UTC time, like "2026W45". Weeks start on Monday; week 1 holds the year's first Thursday.
 function Leaderboards.weekKey(time: number): string
@@ -83,16 +90,21 @@ function Leaderboards.storeName(key: string, time: number, isStudio: boolean, se
 		then `{board}_{Leaderboards.weekKey(time)}`
 		elseif period == "season" then `{board}_{if seasons == false then "all" else Seasons.id(time)}`
 		else (STORE_NAMES[board] or board)
+	if not PLAIN_BOARDS[board] then
+		name ..= STORE_VERSION
+	end
 	return if isStudio then `{name}_Dev` else name
 end
 
-function Leaderboards.encode(stat: number, titleIndex: number): number
-	return math.floor(stat) * TITLE_SLOTS + math.clamp(titleIndex, 0, TITLE_SLOTS - 1)
+function Leaderboards.encode(stat: number, titleIndex: number, level: number): number
+	local low = math.clamp(math.floor(level), 0, LEVEL_SLOTS - 1) * TITLE_SLOTS
+		+ math.clamp(titleIndex, 0, TITLE_SLOTS - 1)
+	return math.floor(stat) * LEVEL_SLOTS * TITLE_SLOTS + low
 end
 
--- Returns the stat and the title index.
-function Leaderboards.decode(value: number): (number, number)
-	return value // TITLE_SLOTS, value % TITLE_SLOTS
+-- Returns the stat, the title index and the level.
+function Leaderboards.decode(value: number): (number, number, number)
+	return value // (LEVEL_SLOTS * TITLE_SLOTS), value % TITLE_SLOTS, value // TITLE_SLOTS % LEVEL_SLOTS
 end
 
 -- Starts the weekly stats over when the week has changed.
@@ -124,18 +136,18 @@ function Leaderboards.values(
 ): { [string]: number }
 	local values: { [string]: number } = {}
 	if stats.bestScore > 0 then
-		values.Highscore_all = Leaderboards.encode(stats.bestScore, titleIndex)
+		values.Highscore_all = Leaderboards.encode(stats.bestScore, titleIndex, stats.level)
 	end
 	if stats.level > 1 then
-		values.Level_all = Leaderboards.encode(stats.level, titleIndex)
+		values.Level_all = Leaderboards.encode(stats.level, titleIndex, stats.level)
 	end
 	local weekly = stats.weekly
 	if weekly.week == Leaderboards.weekKey(time) then
 		if weekly.bestScore > 0 then
-			values.Highscore_week = Leaderboards.encode(weekly.bestScore, titleIndex)
+			values.Highscore_week = Leaderboards.encode(weekly.bestScore, titleIndex, stats.level)
 		end
 		if weekly.exp > 0 then
-			values.Level_week = Leaderboards.encode(weekly.exp, titleIndex)
+			values.Level_week = Leaderboards.encode(weekly.exp, titleIndex, stats.level)
 		end
 	end
 	if stats.robuxDonated > 0 then
@@ -151,7 +163,7 @@ function Leaderboards.values(
 		end
 	end
 	if pvp and ranked then
-		values[Leaderboards.RANK_KEY] = Leaderboards.encode(pvp.rating, titleIndex)
+		values[Leaderboards.RANK_KEY] = Leaderboards.encode(pvp.rating, titleIndex, stats.level)
 	end
 	return values
 end

@@ -35,7 +35,15 @@ local SHUTDOWN_WAIT_SECONDS = 20 -- how long a closing server waits for leaderbo
 local PAIR_WRITE_GAP_SECONDS = 20 -- a pair's row is written at most this often after a run or a leave
 
 -- A Co-op board entry is a pair: `name` reads "A & B", `userId` is the smaller id and `userIds` has both.
-export type Entry = { rank: number, userId: number, userIds: { number }?, name: string, title: string?, value: number }
+export type Entry = {
+	rank: number,
+	userId: number,
+	userIds: { number }?,
+	name: string,
+	title: string?,
+	level: number?, -- nil on the Co-op and Supporters boards
+	value: number,
+}
 
 -- What a client receives: the boards by key ("Highscore_all", ..., "Coop_all") and the player's own values.
 export type Snapshot = {
@@ -318,9 +326,9 @@ local function readBoards(supportersOnly: boolean)
 		local plain = key == Leaderboards.SUPPORTERS_KEY or key == Leaderboards.COOP_KEY
 		local entries = table.create(#items)
 		for rank, item in items do
-			local stat, titleIndex = item.value, 0
+			local stat, titleIndex, level = item.value, 0, 0
 			if not plain then
-				stat, titleIndex = Leaderboards.decode(item.value)
+				stat, titleIndex, level = Leaderboards.decode(item.value)
 			end
 			local name = names[item.userId] or "Player"
 			local pairIds: { number }? = nil
@@ -334,6 +342,7 @@ local function readBoards(supportersOnly: boolean)
 				userIds = pairIds,
 				name = name,
 				title = titleFor(titleIndex),
+				level = if level > 0 then level else nil,
 				value = stat,
 			}
 		end
@@ -378,7 +387,7 @@ local function readFinalTop()
 	if now - Seasons.startOf(current) < Config.PVP.FINAL_TOP_DELAY_SECONDS then
 		return
 	end
-	local store = DataStoreService:GetOrderedDataStore(if IS_STUDIO then `Rank_{ended}_Dev` else `Rank_{ended}`)
+	local store = storeFor(Leaderboards.RANK_KEY, Seasons.startOf(ended))
 	local ok, page = pcall(function()
 		return store:GetSortedAsync(false, Config.PVP.TOP_REWARD):GetCurrentPage()
 	end)

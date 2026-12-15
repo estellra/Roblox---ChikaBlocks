@@ -377,6 +377,11 @@ local Theme: Theme = {
 		IconBot = "", -- a robot face: Co-op with Blocky
 		IconTicket = "", -- a ticket with a plus: Invite friends
 		IconPeople = "", -- three people: In this server
+		-- The Leaderboard screen (its landscape mockup). "" until uploaded: the podium's backdrop is plain pink with
+		-- Sparkle stars, no bunting hangs under its stage, and the footer is a gold pill instead of a ribbon.
+		LeaderboardConfetti = "", -- confetti and stars over a pink wash, behind the podium (transparent PNG)
+		LeaderboardBunting = "", -- a row of pastel pennants, hung under the podium's stage
+		LeaderboardRibbon = "", -- a gold scroll ribbon (about 6:1, text drawn in code), behind "Your best: ..."
 		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" is plain paper.
 		NoteScrapA = "rbxassetid://91381352468251",
 		NoteScrapB = "rbxassetid://119074266414993",
