@@ -30,20 +30,33 @@ local RIBBON_HEIGHT = 48
 local RIBBON_HEIGHT_COMPACT = 34
 local WIDE_SCREEN = 640 -- a screen held sideways at least this wide gets the podium beside the list
 local COMPACT_HEIGHT = 480 -- below this (phones held sideways) everything gets a little smaller
+local WINDOW_SHAPE = 1.9 -- two columns keep the mockup's wide shape: the podium's panel comes out the shape of its stage
 local OPEN_START_SCALE = 0.94 -- the window grows from this as the screen opens
 local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Escape] = true,
 	[Enum.KeyCode.Backspace] = true,
 	[Enum.KeyCode.ButtonB] = true,
 }
--- The podium's blocks, left to right: which place, its color, its height as a share of the podium, and its left edge.
+-- The podium is laid out on a stage of the mockup's pixels, kept at that shape and standing on the panel's bottom
+-- edge; the floor and the bunting reach past its sides when the panel is wider.
+local STAGE = Vector2.new(725, 530)
+local FLOOR_BACK, FLOOR_FRONT = 367, 453 -- the cream floor's back and front edges
+local BUNTING_TOP = 445
+local BLOCK_BOTTOM = 420 -- where the blocks' fronts stand on the floor
+-- Left to right: the place, its block (assets/leaderboard/blocks.py), the front face's left edge and height, how far
+-- under the front's top edge the coin ends, and the head shot's size, all in stage pixels.
 local PODIUM = {
-	{ place = 2, color = Theme.Colors.MedalSilver, height = 0.42, left = 0.08 },
-	{ place = 1, color = Theme.Colors.Reward, height = 0.54, left = 0.365 },
-	{ place = 3, color = Theme.Colors.MedalBronze, height = 0.34, left = 0.65 },
+	{ place = 2, image = "LeaderboardBlockSilver", left = 74, front = 197, coin = 94, avatar = 108 },
+	{ place = 1, image = "LeaderboardBlockGold", left = 260, front = 265, coin = 137, avatar = 118 },
+	{ place = 3, image = "LeaderboardBlockBronze", left = 444, front = 163, coin = 85, avatar = 108 },
 }
-local BLOCK_WIDTH = 0.27
-local STAGE_TOP = 0.86 -- where the blocks stand, as a share of the podium's height
+-- A block's image around its front face (blocks.py, halved): the front is 185 wide, with 7 of room on every side and
+-- the top and right faces 25 deep across and 28 up.
+local BLOCK_WIDTH, BLOCK_FRONT, BLOCK_ROOM, BLOCK_UP = 224, 185, 7, 28
+-- The ribbon's image (assets/leaderboard/ribbon.png, 1024 x 159): its band spans x 80..944 and y 4..124, the folded
+-- ends hang past it. The view's ribbon frame is the band; the image is placed around it in layout().
+local RIBBON_BAND_LEFT, RIBBON_BAND_RIGHT, RIBBON_BAND_TOP, RIBBON_BAND_HEIGHT = 80, 944, 4, 120
+local RIBBON_IMAGE = Vector2.new(1024, 159)
 
 export type Period = "all" | "week"
 export type Board = "Highscore" | "Level" | "Coop" | "Rank"
@@ -95,7 +108,7 @@ type Row = {
 }
 
 type Step = {
-	block: Frame,
+	block: ImageLabel,
 	avatars: Avatars,
 	name: TextLabel,
 	value: TextLabel,
@@ -110,6 +123,7 @@ export type LeaderboardView = typeof(setmetatable(
 		gui: ScreenGui,
 		window: Frame,
 		windowLimit: UISizeConstraint,
+		windowShape: UIAspectRatioConstraint, -- in the window with two columns only
 		tabStrip: Frame,
 		card: Frame,
 		header: Frame,
@@ -232,12 +246,11 @@ local function newTab(name: string, label: string, order: number, icon: string?)
 		}),
 		text("Label", label, Theme.Fonts.Title, 22, Theme.Colors.ButtonSecondaryText, {
 			LayoutOrder = 2,
-			Size = UDim2.fromScale(0, 1),
-			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 0.6),
+			TextScaled = true, -- fills what the icon leaves of the tab, and shrinks when the tab is too narrow
 			TextTruncate = Enum.TextTruncate.None,
 		}, {
-			-- On a narrow screen the label fills the tab and shrinks to fit it (see layout()).
-			create("UIFlexItem", { FlexMode = Enum.UIFlexMode.None }),
+			create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
 			create("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 24 }),
 		}),
 		create("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }),
@@ -311,8 +324,7 @@ local function newRow(index: number): Row
 	avatars.frame.Position = UDim2.new(0, 60, 0.5, 0)
 	avatars.frame.Size = UDim2.fromScale(0.8, 0.8)
 	local name = text("Name", "", fonts.Title, 19, colors.Text, {
-		Position = UDim2.fromOffset(120, 0),
-		Size = UDim2.new(1, -230, 0.52, 0),
+		Size = UDim2.fromScale(1, 0.52),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 	})
@@ -343,8 +355,8 @@ local function newRow(index: number): Row
 	})
 	local meta = create("Frame", {
 		Name = "Meta",
-		Position = UDim2.new(0, 120, 0.56, 0),
-		Size = UDim2.new(1, -230, 0.32, 0),
+		Position = UDim2.fromScale(0, 0.56),
+		Size = UDim2.fromScale(1, 0.32),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
 	}, {
@@ -359,10 +371,30 @@ local function newRow(index: number): Row
 		sub,
 	})
 	local value = text("Value", "", fonts.Title, 28, colors.Text, {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 0),
-		Size = UDim2.new(0, 110, 1, 0),
+		LayoutOrder = 2,
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X, -- as wide as the value: the name gets the rest
 		TextXAlignment = Enum.TextXAlignment.Right,
+		TextTruncate = Enum.TextTruncate.None,
+	})
+	local info = create("Frame", { -- the name and what is under it, then the value at the right
+		Name = "Info",
+		Position = UDim2.fromOffset(120, 0),
+		Size = UDim2.new(1, -134, 1, 0),
+		BackgroundTransparency = 1,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 8),
+		}),
+		create("Frame", {
+			Name = "Who",
+			LayoutOrder = 1,
+			Size = UDim2.fromScale(0, 1),
+			BackgroundTransparency = 1,
+		}, { create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }), name, meta }),
+		value,
 	})
 	local frame = create("Frame", {
 		Name = `Row{index + 3}`,
@@ -375,9 +407,7 @@ local function newRow(index: number): Row
 	}, {
 		rank,
 		avatars.frame,
-		name,
-		meta,
-		value,
+		info,
 		create("Frame", { -- the line between one row and the next
 			Name = "Divider",
 			AnchorPoint = Vector2.new(0, 1),
@@ -401,80 +431,61 @@ local function newRow(index: number): Row
 	}
 end
 
--- One block of the podium: the medal with its place, the name and the value, a head shot standing on top.
-local function newStep(spec: { place: number, color: Color3, height: number, left: number }): Step
+local function stage(x: number, y: number): UDim2
+	return UDim2.fromScale(x / STAGE.X, y / STAGE.Y)
+end
+
+-- One block of the podium: its image (the coin with its place drawn in), the name and the value on its front, and a
+-- head shot sitting on its top.
+local function newStep(spec: typeof(PODIUM[1]), zIndex: number): Step
 	local colors, fonts = Theme.Colors, Theme.Fonts
-	local edge = spec.color:Lerp(colors.Outline, 0.35)
-	local medal = create("Frame", {
-		Name = "Medal",
-		LayoutOrder = 1,
-		Size = UDim2.fromScale(0.42, 0.36),
-		BackgroundColor3 = spec.color:Lerp(Color3.new(1, 1, 1), 0.35),
-		BorderSizePixel = 0,
-	}, {
-		create("UIAspectRatioConstraint", { AspectRatio = 1 }),
-		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		outline(3, edge),
-		scaled(
-			text("Place", tostring(spec.place), fonts.Title, 30, edge, {
-				Size = UDim2.fromScale(0.8, 0.8),
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				TextTruncate = Enum.TextTruncate.None,
-			}),
-			10,
-			34
-		),
-	})
+	local height = spec.front + BLOCK_UP + 2 * BLOCK_ROOM
 	local name = scaled(
-		text("Name", "", fonts.Label, 18, colors.Text, {
-			LayoutOrder = 2,
-			Size = UDim2.fromScale(0.92, 0.15),
-		}),
-		9,
-		20
+		text("Name", "", fonts.Title, 20, colors.Text, { LayoutOrder = 1, Size = UDim2.fromScale(1, 0.4) }),
+		8,
+		24
 	)
 	local value = scaled(
-		text("Value", "", fonts.Title, 26, colors.Text, {
-			LayoutOrder = 3,
-			Size = UDim2.fromScale(0.92, 0.18),
+		text("Value", "", fonts.Title, 30, colors.Text, {
+			LayoutOrder = 2,
+			Size = UDim2.fromScale(1, 0.5),
 			TextTruncate = Enum.TextTruncate.None,
 		}),
 		10,
-		30
+		36
 	)
-	local block = create("Frame", {
+	local top = BLOCK_ROOM + BLOCK_UP + spec.coin + 4 -- under the coin, in the block image's pixels
+	local block = create("ImageLabel", {
 		Name = `Place{spec.place}`,
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(spec.left, STAGE_TOP),
-		Size = UDim2.fromScale(BLOCK_WIDTH, spec.height),
-		BackgroundColor3 = spec.color,
-		BorderSizePixel = 0,
-		ZIndex = 2,
+		Position = stage(spec.left - BLOCK_ROOM, BLOCK_BOTTOM + BLOCK_ROOM),
+		Size = stage(BLOCK_WIDTH, height),
+		BackgroundTransparency = 1,
+		Image = Theme.Images[spec.image],
+		ZIndex = zIndex,
 	}, {
-		create("UICorner", { CornerRadius = UDim.new(0, 10) }),
-		outline(Theme.Stroke.Pill),
-		create("UIGradient", { -- a soft shine from the top left
-			Rotation = 60,
-			Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(235, 235, 235)),
+		create("Frame", {
+			Name = "Text",
+			Position = UDim2.fromScale(BLOCK_ROOM / BLOCK_WIDTH, top / height),
+			Size = UDim2.fromScale(BLOCK_FRONT / BLOCK_WIDTH, (height - BLOCK_ROOM - 8 - top) / height),
+			BackgroundTransparency = 1,
+		}, {
+			create("UIListLayout", {
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+			}),
+			create("UIPadding", { PaddingLeft = UDim.new(0.06, 0), PaddingRight = UDim.new(0.06, 0) }),
+			name,
+			value,
 		}),
-		create("UIPadding", { PaddingTop = UDim.new(0.08, 0), PaddingBottom = UDim.new(0.06, 0) }),
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0.03, 0),
-		}),
-		medal,
-		name,
-		value,
 	})
-	-- The head shot sits on the block (outside its layout), a little sunk into its top edge.
+	-- The head shot sits on the middle of the block's top face, a little sunk into it.
 	local avatars = newAvatars()
 	avatars.frame.AnchorPoint = Vector2.new(0.5, 1)
-	avatars.frame.Position = UDim2.fromScale(spec.left + BLOCK_WIDTH / 2, STAGE_TOP - spec.height + 0.03)
-	avatars.frame.Size = UDim2.fromScale(BLOCK_WIDTH * 0.62, 0.3)
-	avatars.frame.ZIndex = 3
+	avatars.frame.Position = stage(spec.left + BLOCK_FRONT / 2 + 12, BLOCK_BOTTOM - spec.front - 4)
+	avatars.frame.Size = stage(spec.avatar, spec.avatar)
+	avatars.frame.ZIndex = 6
 	if spec.place == 1 then
 		create("ImageLabel", {
 			Name = "Crown",
@@ -491,67 +502,42 @@ local function newStep(spec: { place: number, color: Color3, height: number, lef
 	return { block = block, avatars = avatars, name = name, value = value }
 end
 
-local function sparkle(x: number, y: number, size: number): ImageLabel
-	return create("ImageLabel", {
-		Name = "Sparkle",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(x, y),
-		Size = UDim2.fromScale(size, size),
-		BackgroundTransparency = 1,
-		Image = Theme.Images.Sparkle,
-	}, { create("UIAspectRatioConstraint", { AspectRatio = 1 }) })
-end
-
 local function newPodium(steps: { Step }): Frame
 	local colors = Theme.Colors
-	local children: { Instance } = {
-		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
-		outline(Theme.Stroke.Panel),
-		create("Frame", { -- the stage the blocks stand on
-			Name = "Stage",
-			Position = UDim2.fromScale(0, STAGE_TOP),
-			Size = UDim2.fromScale(1, 1 - STAGE_TOP),
-			BackgroundColor3 = colors.Panel,
+	local scene: { Instance } = {
+		create("UIAspectRatioConstraint", { AspectRatio = STAGE.X / STAGE.Y }),
+		create("Frame", { -- three stages wide: it runs on under the panel's sides when the panel is wider
+			Name = "Floor",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = stage(STAGE.X / 2, FLOOR_BACK),
+			Size = UDim2.fromScale(3, (FLOOR_FRONT - FLOOR_BACK) / STAGE.Y),
+			BackgroundColor3 = Color3.fromRGB(252, 240, 214),
 			BorderSizePixel = 0,
 			ZIndex = 1,
-		}, { outline(2, colors.CoopArtEdge) }),
+		}, {
+			outline(2, Color3.fromRGB(233, 212, 182)),
+			create("UIGradient", { -- the back edge a little darker
+				Rotation = 90,
+				Color = ColorSequence.new(Color3.fromRGB(240, 228, 222), Color3.new(1, 1, 1)),
+			}),
+		}),
+		create("ImageLabel", { -- hung from the floor's front edge, one picture per stage width
+			Name = "Bunting",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = stage(STAGE.X / 2, BUNTING_TOP),
+			Size = UDim2.fromScale(3, STAGE.X * 109 / 1024 / STAGE.Y), -- the picture is 1024 x 109
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Tile,
+			TileSize = UDim2.fromScale(1 / 3, 1),
+			Image = Theme.Images.LeaderboardBunting,
+			ZIndex = 2,
+		}),
 	}
-	if Theme.Images.LeaderboardConfetti ~= "" then
-		table.insert(
-			children,
-			create("ImageLabel", {
-				Name = "Confetti",
-				Size = UDim2.fromScale(1, STAGE_TOP),
-				BackgroundTransparency = 1,
-				ScaleType = Enum.ScaleType.Crop,
-				Image = Theme.Images.LeaderboardConfetti,
-			})
-		)
-	else
-		for _, star in { { 0.08, 0.14, 0.07 }, { 0.93, 0.12, 0.06 }, { 0.22, 0.32, 0.05 }, { 0.88, 0.36, 0.05 } } do
-			table.insert(children, sparkle(star[1], star[2], star[3]))
-		end
-	end
-	if Theme.Images.LeaderboardBunting ~= "" then
-		table.insert(
-			children,
-			create("ImageLabel", {
-				Name = "Bunting",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromScale(0.5, STAGE_TOP + 0.04),
-				Size = UDim2.fromScale(0.98, 0.12),
-				BackgroundTransparency = 1,
-				ScaleType = Enum.ScaleType.Stretch,
-				Image = Theme.Images.LeaderboardBunting,
-				ZIndex = 2,
-			})
-		)
-	end
-	for _, spec in PODIUM do
-		local step = newStep(spec)
+	for order, spec in PODIUM do
+		local step = newStep(spec, 2 + order) -- left to right, each block over the one before (its right face)
 		steps[spec.place] = step
-		table.insert(children, step.block)
-		table.insert(children, step.avatars.frame)
+		table.insert(scene, step.block)
+		table.insert(scene, step.avatars.frame)
 	end
 	return create("Frame", {
 		Name = "Podium",
@@ -559,65 +545,103 @@ local function newPodium(steps: { Step }): Frame
 		BackgroundColor3 = colors.CoopArt,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
-	}, children)
+	}, {
+		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
+		outline(Theme.Stroke.Panel),
+		create("ImageLabel", {
+			Name = "Confetti",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Crop,
+			Image = Theme.Images.LeaderboardConfetti,
+		}),
+		create("Frame", {
+			Name = "Stage",
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+		}, scene),
+	})
 end
 
--- The player's own value, on a ribbon over the list's bottom edge (a gold pill until the ribbon is uploaded).
+-- A strip of clear tape holding a corner of the ribbon to the card.
+local function tape(x: number, rotation: number): Frame
+	return create("Frame", {
+		Name = "Tape",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(x, 0.04),
+		Size = UDim2.fromScale(0.13, 0.42),
+		Rotation = rotation,
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		ZIndex = 7,
+	}, { create("UIStroke", { Color = Theme.Colors.TextMuted, Thickness = 1, Transparency = 0.5 }) })
+end
+
+-- The player's own value, on a ribbon taped over the list's bottom edge (its band; see layout() for the picture).
 local function newRibbon(): (Frame, TextLabel)
 	local colors = Theme.Colors
-	local label = scaled(
-		text("Text", "", Theme.Fonts.Title, 22, colors.Text, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(1, -72, 0.84, 0),
-			TextWrapped = true,
-			TextTruncate = Enum.TextTruncate.None,
-			ZIndex = 4,
-		}),
-		10,
-		24
-	)
-	local children: { Instance } = {
-		label,
-		create("ImageLabel", {
-			Name = "Crown",
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -14, 0.5, 0),
-			Size = UDim2.fromScale(0.6, 0.6),
+	local label = text("Text", "", Theme.Fonts.Title, 22, colors.Text, {
+		LayoutOrder = 1,
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		ZIndex = 6,
+	}, { create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Shrink }) }) -- too long: cut short, the crown kept
+	local function picture(name: string, zIndex: number): ImageLabel
+		return create("ImageLabel", {
+			Name = name,
 			BackgroundTransparency = 1,
-			Image = Theme.Images.Crown,
-			ZIndex = 4,
-		}, { create("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height }) }),
-	}
-	local image = Theme.Images.LeaderboardRibbon
-	if image ~= "" then
-		table.insert(
-			children,
-			create("ImageLabel", {
-				Name = "Ribbon",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(1.12, 1.5),
-				BackgroundTransparency = 1,
-				ScaleType = Enum.ScaleType.Stretch,
-				Image = image,
-				ZIndex = 3,
-			})
-		)
-	else
-		table.insert(children, create("UICorner", { CornerRadius = UDim.new(0.5, 0) }))
-		table.insert(children, outline(Theme.Stroke.Pill, colors.PriceTagEdge))
+			ScaleType = Enum.ScaleType.Slice, -- the folded ends keep their shape, the band stretches
+			SliceCenter = Rect.new(160, 30, 864, 100),
+			Image = Theme.Images.LeaderboardRibbon,
+			ZIndex = zIndex,
+		})
 	end
+	local shadow = picture("Shadow", 3)
+	shadow.ImageColor3 = colors.Outline
+	shadow.ImageTransparency = 0.82
 	local ribbon = create("Frame", {
 		Name = "You",
-		AnchorPoint = Vector2.new(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.6), -- the band across the panel's edge, a little more of it inside
 		Position = UDim2.fromScale(0.5, 1),
-		Size = UDim2.new(0.86, 0, 0, RIBBON_HEIGHT), -- see layout()
-		BackgroundColor3 = colors.PriceTag,
-		BackgroundTransparency = if image ~= "" then 1 else 0,
-		BorderSizePixel = 0,
+		Size = UDim2.new(0.78, 0, 0, RIBBON_HEIGHT), -- see layout()
+		BackgroundTransparency = 1,
 		ZIndex = 3,
-	}, children)
+	}, {
+		shadow,
+		picture("Ribbon", 4),
+		create("Frame", {
+			Name = "Line",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.new(1, -24, 1, 0),
+			BackgroundTransparency = 1,
+			ZIndex = 5, -- over the picture
+		}, {
+			create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 6),
+			}),
+			label,
+			create("ImageLabel", {
+				Name = "Crown",
+				LayoutOrder = 2,
+				Size = UDim2.fromScale(0.62, 0.62),
+				SizeConstraint = Enum.SizeConstraint.RelativeYY, -- square, as tall as 0.62 of the band
+				BackgroundTransparency = 1,
+				Image = Theme.Images.Crown,
+				ZIndex = 6,
+			}),
+		}),
+		tape(0.05, -38),
+		tape(0.95, 38),
+	})
 	return ribbon, label
 end
 
@@ -823,14 +847,15 @@ function LeaderboardView.new(playerGui: PlayerGui, onClose: () -> ()): Leaderboa
 	closeButton.ZIndex = 5
 
 	local pop = create("UIScale", { Name = "Pop" })
-	local windowLimit = create("UISizeConstraint", { MaxSize = Vector2.new(1000, 680) })
+	local windowLimit = create("UISizeConstraint", { MaxSize = Vector2.new(1400, 760) })
+	local windowShape = create("UIAspectRatioConstraint", { AspectRatio = WINDOW_SHAPE })
 	local window = create("Frame", {
 		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.new(0.94, 0, 1, -16),
 		BackgroundTransparency = 1,
-	}, { pop, windowLimit, tabStrip, card, closeButton })
+	}, { pop, windowLimit, windowShape, tabStrip, card, closeButton })
 	local gui = create("ScreenGui", {
 		Name = "Leaderboard",
 		DisplayOrder = 13,
@@ -846,6 +871,7 @@ function LeaderboardView.new(playerGui: PlayerGui, onClose: () -> ()): Leaderboa
 		gui = gui,
 		window = window,
 		windowLimit = windowLimit,
+		windowShape = windowShape,
 		tabStrip = tabStrip,
 		card = card,
 		header = header,
@@ -926,25 +952,28 @@ end
 function LeaderboardView.layout(self: LeaderboardView)
 	local size = self.gui.AbsoluteSize
 	local wide = size.X == 0 or (size.X >= WIDE_SCREEN and size.X > size.Y)
-	local compact = size.Y > 0 and size.Y < COMPACT_HEIGHT
+	-- Short: a phone held sideways, or a 4:3 screen whose two columns come out short at the window's wide shape.
+	local height = if wide then math.min(size.Y, size.X * 0.94 / WINDOW_SHAPE) else size.Y
+	local compact = size.Y > 0 and height < COMPACT_HEIGHT
 	self.compact = compact
 
 	local tabHeight = if compact then TAB_HEIGHT_COMPACT else TAB_HEIGHT
 	local close = if compact then 40 else CLOSE_SIZE
-	self.windowLimit.MaxSize = Vector2.new(if wide then 1000 else 560, 680)
+	self.windowLimit.MaxSize = if wide then Vector2.new(1400, 760) else Vector2.new(560, 680)
+	self.windowShape.Parent = if wide then self.window else nil
 	self.tabStrip.Size = UDim2.new(1, -(24 + close + 16), 0, tabHeight + TAB_TUCK + 6)
 	self.card.Position = UDim2.fromOffset(0, tabHeight + 6)
 	self.card.Size = UDim2.new(1, 0, 1, -(tabHeight + 6))
 	self.closeButton.Position = UDim2.new(1, -close / 2 + 6, 0, tabHeight + 6 + close / 2 - 6)
 	self.closeButton.Size = UDim2.fromOffset(close, close)
 	for _, tab in self.tabs do
+		-- Equal tabs while there is room; on a narrow screen each tab as wide as its label, so the labels shrink alike.
 		local label = tabLabel(tab)
-		label.TextSize = if compact then 17 else 24
-		label.TextScaled = not wide
-		label.AutomaticSize = if wide then Enum.AutomaticSize.X else Enum.AutomaticSize.None
-		label.Size = if wide then UDim2.fromScale(0, 1) else UDim2.fromScale(0, 0.6)
-		local flex = label:FindFirstChildOfClass("UIFlexItem") :: UIFlexItem
-		flex.FlexMode = if wide then Enum.UIFlexMode.None else Enum.UIFlexMode.Fill
+		local flex = tab:FindFirstChildOfClass("UIFlexItem") :: UIFlexItem
+		flex.FlexMode = if wide then Enum.UIFlexMode.Fill else Enum.UIFlexMode.Custom
+		flex.GrowRatio = #label.Text + 2
+		local limit = label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+		limit.MaxTextSize = if compact then 17 else 24
 		local icon = (tab:FindFirstChild("Content") :: Frame):FindFirstChild("Icon") :: ImageLabel?
 		if icon then
 			icon.Visible = wide
@@ -952,14 +981,23 @@ function LeaderboardView.layout(self: LeaderboardView)
 	end
 	self.header.Size = UDim2.new(1, -(close / 2 - 4), 0, if compact then 32 else 52)
 	local ribbon = if compact then RIBBON_HEIGHT_COMPACT else RIBBON_HEIGHT
-	self.ribbon.Size = UDim2.new(0.86, 0, 0, ribbon)
-	self.list.Size = UDim2.new(1, 0, 1, -(ribbon / 2 + 4))
+	self.ribbon.Size = UDim2.new(0.78, 0, 0, ribbon)
+	local scale = ribbon / RIBBON_BAND_HEIGHT -- the ribbon picture's pixels to the screen's
+	for _, name in { "Shadow", "Ribbon" } do
+		local picture = self.ribbon:FindFirstChild(name) :: ImageLabel
+		local drop = if name == "Shadow" then 4 else 0
+		picture.Position = UDim2.fromOffset(-RIBBON_BAND_LEFT * scale, -RIBBON_BAND_TOP * scale + drop)
+		picture.Size =
+			UDim2.new(1, (RIBBON_IMAGE.X - RIBBON_BAND_RIGHT + RIBBON_BAND_LEFT) * scale, 0, RIBBON_IMAGE.Y * scale)
+		picture.SliceScale = scale
+	end
+	-- The rows end above the band and its tape; under the card's edge hang the band's rest and the folded ends.
+	self.list.Size = UDim2.new(1, 0, 1, -(ribbon * 0.8 + 6))
 	self.bodyPadding.PaddingTop = UDim.new(0, if compact then 8 else 16)
-	self.bodyPadding.PaddingBottom = UDim.new(0, ribbon / 2 + (if compact then 6 else 14))
+	self.bodyPadding.PaddingBottom = UDim.new(0, ribbon * 0.7 + (if compact then 6 else 14))
 	local bodyLayout = (self.bodyPadding.Parent :: Instance):FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	bodyLayout.Padding = UDim.new(0, if compact then 8 else 14)
-	local textLimit = self.ribbonText:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
-	textLimit.MaxTextSize = if compact then 16 else 24
+	self.ribbonText.TextSize = if compact then 15 else 22
 	local headingLimit = self.heading:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
 	headingLimit.MaxTextSize = if compact then 26 else 40
 	-- A narrow card keeps the trophy but not the heading, so the switch has room.
@@ -979,7 +1017,7 @@ function LeaderboardView.layout(self: LeaderboardView)
 
 	self.contentLayout.FillDirection = if wide then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	self.contentLayout.Padding = UDim.new(0, if compact then 12 else 18)
-	self.podium.Size = if wide then UDim2.new(0.48, -9, 1, 0) else UDim2.fromScale(1, 0.42)
+	self.podium.Size = if wide then UDim2.new(0.54, -9, 1, 0) else UDim2.fromScale(1, 0.42)
 	local rowHeight = if compact then ROW_HEIGHT_COMPACT else ROW_HEIGHT
 	for _, row in self.rows do
 		row.frame.Size = UDim2.new(1, 0, 0, rowHeight)
@@ -1082,7 +1120,7 @@ function LeaderboardView.render(self: LeaderboardView)
 			-- Without a chip or a line under it (a pair) the name sits in the middle of the row.
 			local hasMeta = row.chip.Visible or row.sub.Visible
 			row.meta.Visible = hasMeta
-			row.name.Size = UDim2.new(1, -230, if hasMeta then 0.52 else 1, 0)
+			row.name.Size = UDim2.fromScale(1, if hasMeta then 0.52 else 1)
 			row.name.TextYAlignment = if hasMeta then Enum.TextYAlignment.Bottom else Enum.TextYAlignment.Center
 			row.value.Text = formatValue(self.board, self.period, entry.value)
 			-- The player's own row stands out in gold.

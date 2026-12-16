@@ -376,11 +376,13 @@ local Theme: Theme = {
 		IconBot = "rbxassetid://97275457886262", -- a robot face: Co-op with Blocky
 		IconTicket = "rbxassetid://95894233036726", -- a ticket: Invite friends
 		IconPeople = "rbxassetid://108388407590851", -- three friends: In this server
-		-- The Leaderboard screen (its landscape mockup). "" until uploaded: the podium's backdrop is plain pink with
-		-- Sparkle stars, no bunting hangs under its stage, and the footer is a gold pill instead of a ribbon.
-		LeaderboardConfetti = "", -- confetti and stars over a pink wash, behind the podium (transparent PNG)
-		LeaderboardBunting = "", -- a row of pastel pennants, hung under the podium's stage
-		LeaderboardRibbon = "", -- a gold scroll ribbon (about 6:1, text drawn in code), behind "Your best: ..."
+		-- The Leaderboard screen (its landscape mockup; assets/leaderboard/, cut by cut.py).
+		LeaderboardConfetti = "rbxassetid://111404283638814", -- confetti and stars over a pink wash, behind the podium
+		LeaderboardBunting = "rbxassetid://88110607752325", -- a row of pastel pennants, hung under the podium's stage
+		LeaderboardRibbon = "rbxassetid://102556036868829", -- a gold scroll ribbon (text drawn in code): "Your best: ..."
+		LeaderboardBlockGold = "rbxassetid://114778261537066", -- the podium's blocks with their coins (blocks.py)
+		LeaderboardBlockSilver = "rbxassetid://85896747254298",
+		LeaderboardBlockBronze = "rbxassetid://82851368054981",
 		-- The Cosmetic screen (its landscape mockups). "" until uploaded: WardrobeView draws a stand-in, noted per line.
 		CosmeticIconBlocks = "", -- the Blocks tab's icon (three pink blocks); stand-in: three drawn squares
 		CosmeticIconWallpaper = "", -- a cloud outline; stand-in: "☁"
