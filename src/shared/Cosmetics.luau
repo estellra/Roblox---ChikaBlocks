@@ -5,8 +5,9 @@
 export type Slot = "BlockSkin" | "BoardTheme" | "ComboFx" | "Sfx" | "Wallpaper"
 -- How an item is obtained. "secret": only the server grants it (the ARG's ending); the wardrobe hides it until owned.
 export type Source = "free" | "level" | "product" | "secret"
--- `description`: the line under its name in the wardrobe ("Default" when it has none).
-export type Item = { id: string, slot: Slot, name: string, source: Source, description: string? }
+-- `description`: the line under its name in the wardrobe ("Default" when it has none). `tag`: a block skin's short line
+-- on its small card (its description shows in the big preview).
+export type Item = { id: string, slot: Slot, name: string, source: Source, description: string?, tag: string? }
 
 -- What a player owns (only ids of items that aren't free) and wears (slot -> id); saved in PlayerData.
 export type Wardrobe = { owned: { [string]: boolean }, equipped: { [string]: string } }
@@ -26,15 +27,30 @@ Cosmetics.SLOTS = {
 -- Ids are saved in player data: never reuse one for something else. Retired: "meoKhoi" (Block Cats), "promise" (the
 -- picture wallpaper, now "moonlit": PlayerData's migration 3 moves it).
 Cosmetics.ITEMS = {
-	{ id = "classic", slot = "BlockSkin", name = "Classic", source = "free" },
-	{ id = "gem", slot = "BlockSkin", name = "Gem", source = "free" },
-	{ id = "plush", slot = "BlockSkin", name = "Plush", source = "free" },
-	{ id = "sketch", slot = "BlockSkin", name = "Sketch", source = "free" },
+	{
+		id = "classic",
+		slot = "BlockSkin",
+		name = "Classic",
+		source = "free",
+		tag = "Default",
+		description = "Clean & simple",
+	},
+	{ id = "gem", slot = "BlockSkin", name = "Gem", source = "free", tag = "Sparkly", description = "Shiny & faceted" },
+	{
+		id = "plush",
+		slot = "BlockSkin",
+		name = "Plush",
+		source = "free",
+		tag = "Cozy",
+		description = "Soft & stitched",
+	},
+	{ id = "sketch", slot = "BlockSkin", name = "Sketch", source = "free", tag = "Doodle", description = "Hand-drawn" },
 	{
 		id = "memory",
 		slot = "BlockSkin",
 		name = "Memory Blocks",
 		source = "secret",
+		tag = "Keepsake",
 		description = "Faded pastel blocks, each keeping a little memory.",
 	},
 	{ id = "sky", slot = "Wallpaper", name = "Sky", source = "free" },
@@ -53,21 +69,21 @@ Cosmetics.ITEMS = {
 		source = "secret",
 		description = "Pages from River's sketchbook, held down with washi tape.",
 	},
-	{ id = "pop", slot = "ComboFx", name = "Classic Pop", source = "free" },
+	{ id = "pop", slot = "ComboFx", name = "Soft Pop", source = "free" },
 	{
 		id = "paperstars",
 		slot = "ComboFx",
-		name = "Paper Stars & Moonlight",
+		name = "Starlight Drift",
 		source = "secret",
-		description = "Paper stars and moondust, falling slowly.",
+		description = "Drifting fireflies and soft stardust on every clear.",
 	},
-	{ id = "classicSfx", slot = "Sfx", name = "Classic Pop", source = "free" },
+	{ id = "classicSfx", slot = "Sfx", name = "Cozy Chimes", source = "free" },
 	{
 		id = "musicbox",
 		slot = "Sfx",
-		name = "Music Box",
+		name = "River's Music Box",
 		source = "secret",
-		description = "Soft music box notes for every move.",
+		description = "Gentle music-box notes and soft nocturnal chimes.",
 	},
 } :: { Item }
 

@@ -68,10 +68,11 @@ end
 
 -- Plays a cue from Theme.Sounds once. `pitch` (1 = as recorded) raises or lowers it, e.g. for bigger combos. While the
 -- Music Box set is worn, its version of the cue plays instead; `fromMusicBox` plays that version even when it is not
--- worn (the Keepsake Menu's blocks), and nothing before the set is known.
+-- worn (the Keepsake Menu's blocks), and nothing before the set is known; `false` plays the usual one even while it is
+-- worn (the wardrobe's preview of Cozy Chimes).
 function Audio.play(cue: string, pitch: number?, fromMusicBox: boolean?)
 	local asset = assetOf(Theme.Sounds, cue)
-	local swap = if musicBox and (musicBoxWorn or fromMusicBox) then musicBox[cue] else nil
+	local swap = if musicBox and (fromMusicBox or (musicBoxWorn and fromMusicBox == nil)) then musicBox[cue] else nil
 	local id = if swap and swap ~= "" then swap elseif fromMusicBox then nil else asset and asset.id
 	local label = if id and id == swap then `{cue}~musicbox` else cue
 	table.insert(history, if pitch and pitch ~= 1 then `{label}@{string.format("%.2f", pitch)}` else label)

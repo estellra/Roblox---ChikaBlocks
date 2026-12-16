@@ -41,6 +41,13 @@ function CosmeticController.isOpen(): boolean
 	return view ~= nil and view:isOpen()
 end
 
+-- The keepsake images (sent after the ending), for the Moonlit Keepsake and River's Sketchbook cards.
+function CosmeticController.setKeepsake(keepsake: { pc: string, board: string }?)
+	if view then
+		view:setPictures(if keepsake then keepsake.pc else "", if keepsake then keepsake.board else "")
+	end
+end
+
 function CosmeticController.start(_self: any)
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 	local wardrobe = WardrobeView.new(playerGui, CosmeticController.close, function(slot: Cosmetics.Slot, id: string)

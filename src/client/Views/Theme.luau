@@ -381,6 +381,20 @@ local Theme: Theme = {
 		LeaderboardConfetti = "", -- confetti and stars over a pink wash, behind the podium (transparent PNG)
 		LeaderboardBunting = "", -- a row of pastel pennants, hung under the podium's stage
 		LeaderboardRibbon = "", -- a gold scroll ribbon (about 6:1, text drawn in code), behind "Your best: ..."
+		-- The Cosmetic screen (its landscape mockups). "" until uploaded: WardrobeView draws a stand-in, noted per line.
+		CosmeticIconBlocks = "", -- the Blocks tab's icon (three pink blocks); stand-in: three drawn squares
+		CosmeticIconWallpaper = "", -- a cloud outline; stand-in: "☁"
+		CosmeticIconBoard = "", -- a grid in a rounded square; stand-in: a drawn grid
+		CosmeticIconComboFx = "", -- a sparkle by the tab's corner; stand-in: Sparkle tinted dark
+		CosmeticIconSfx = "", -- two music notes; stand-in: "♫"
+		CosmeticSparkle = "", -- the outlined four-point star around the title and on the cards; stand-in: SparkleWhite
+		CosmeticMascot = "", -- the bun peeking and waving at the bottom left of the block preview; stand-in: MascotHappy
+		CosmeticTape = "", -- a strip of beige washi tape on a card's corner (about 3:1); stand-in: a drawn strip
+		CosmeticNote = "", -- a little folded paper scrap on the secret cards' edges; stand-in: a drawn scrap
+		CosmeticSoftPop = "", -- Soft Pop's card: "Combo!" bursting over a cream grid; stand-in: text and sparkles
+		CosmeticStarlight = "", -- Starlight Drift's card: stardust and fireflies on a night sky; stand-in: sparkles
+		CosmeticChimes = "", -- Cozy Chimes' card: a pastel sound wave with notes; stand-in: notes on cream
+		CosmeticMusicBox = "", -- River's Music Box's card: a golden wind-up key, notes, fireflies; stand-in: notes
 		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" is plain paper.
 		NoteScrapA = "rbxassetid://91381352468251",
 		NoteScrapB = "rbxassetid://119074266414993",

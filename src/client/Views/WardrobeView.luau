@@ -1,9 +1,12 @@
 --!strict
--- The wardrobe over the menu, in the same style as the Support screen: a cream card on the sky with one tab
--- per cosmetic slot and a grid of cards, each with a preview and a button to wear it. It only draws what
--- CosmeticController hands it; pressing a card's button calls `onEquip(slot, id)` and the server does the rest.
--- Closing works by the X button, Escape or Backspace, and the gamepad B button; L1 and R1 change tabs. The ARG's
--- secret items get a moonlit card with "★ A gift from River?" and a soft flash when worn (MOCKUP_CH05 B7).
+-- The wardrobe over the menu, after its landscape mockups: "Cosmetic" over a row of colored folder tabs (Blocks,
+-- Wallpaper, Board, Combo FX, SFX) and a cream card. Blocks shows the chosen skin big on a little board, with its name
+-- and a Use button, beside a grid of small stitched cards to choose from; the other tabs show their default and the
+-- ARG's secret item side by side, each with a picture and its own button. Secret items show only once owned, on a
+-- moonlit card with "★ A gift from River?", and flash softly when worn (MOCKUP_CH05 B7).
+-- The window is drawn at the mockup's size (half its pixels) and scaled to the screen; a screen held upright stacks
+-- what sits side by side. It only draws what CosmeticController hands it; Use calls `onEquip(slot, id)`.
+-- Closing works by the X button, Escape or Backspace, and the gamepad B button; L1 and R1 change tabs.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -18,45 +21,117 @@ local create = require("./Create")
 
 local TITLE = "Cosmetic"
 local USE = "Use"
-local IN_USE = "In use"
+local IN_USE = "✓ In use"
+local EQUIPPED = "✓ Equipped"
 local GIFT = "★ A gift from River?"
-local EQUIPPED = "★ Equipped"
+local GIFT_EQUIPPED = "★ Equipped"
 local DEFAULT_DESCRIPTION = "Default"
-local MOON_TOP = Color3.fromHex("#ffffff") -- a secret card's moonlight, top to bottom
-local MOON_BOTTOM = Color3.fromHex("#e6dffa")
-local MOON_LINE = Color3.fromHex("#c7bce8")
-local MOON_INK = Color3.fromHex("#7362b0")
-local MOON_BADGE = Color3.fromHex("#8c79cc")
-local CLOSE_SIZE = 44
-local OPEN_START_SCALE = 0.94 -- the card grows from this as the screen opens
-local TAB_HEIGHT = 44 + Theme.Spacing.ButtonLip
-local TAB_WIDTH = 88 -- five fit one row on a wide card; a phone wraps them
-local CARD_HEIGHT = 214
-local PREVIEW_COLORS = { 1, 5, 8 } -- the three blocks a block skin's card shows
-local PREVIEW_BLOCK = 36
+local SFX_SAMPLE = "clear" -- the cue a sound set's ▶ plays
+
+-- Sizes in design pixels: the mockup (2000×1125) at half size. The window is the card's width, from the title's top.
+local WIDE_W, WIDE_H = 700, 490
+local NARROW_W = 440 -- a screen held upright: the window is this wide and as tall as the screen
+local SCREEN_W, SCREEN_H = 1000, 562 -- the mockup's screen, to scale the window like it on any screen
+local WIDE_SCREEN = 640 -- a screen held sideways at least this wide gets things side by side
+local TITLE_H = 64
+local TAB_W, TAB_GAP, TAB_LEFT = 114, 9, 48
+local TAB_SHOWN, TAB_SHOWN_ACTIVE, TAB_TUCK = 30, 36, 14 -- above the card; under its top edge
+local CARD_TOP = TITLE_H + 8 + TAB_SHOWN
+local CLOSE_SIZE = 40
+local BLOCK_CARD_H = 156 -- two rows fit the card without scrolling
+local PREVIEW_W = 296
+local OPEN_START_SCALE = 0.94 -- the window grows from this as the screen opens
 local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Escape] = true,
 	[Enum.KeyCode.Backspace] = true,
 	[Enum.KeyCode.ButtonB] = true,
 }
 local TAB_KEYS: { [Enum.KeyCode]: number } = { [Enum.KeyCode.ButtonL1] = -1, [Enum.KeyCode.ButtonR1] = 1 }
--- What the cards of the other slots show: a swatch, and a few marks on it.
-local SWATCHES: { [string]: { color: string, text: string, ink: string } } = {
-	sky = { color = "#bfe6ff", text = "☁", ink = "#ffffff" },
-	moonlit = { color = "#0b1e4d", text = "◐  ★", ink = "#fffbe6" },
-	cream = { color = "#fffbf3", text = "▦", ink = "#cfe3f2" },
-	sketchbook = { color = "#fbf5e8", text = "▦", ink = "#c2b6e8" },
-	pop = { color = "#faf8ff", text = "Combo x3", ink = "#e0a93a" },
-	paperstars = { color = "#f1edfc", text = "★ ☆ ★", ink = "#8c79cc" },
-	classicSfx = { color = "#faf8ff", text = "♪", ink = "#4e3d4a" },
-	musicbox = { color = "#f6f3ff", text = "♪ ♫ ♪", ink = "#8c79cc" },
+
+local INK = Theme.Colors.Outline
+local MUTED = Theme.Colors.TextMuted
+local CREAM = Color3.fromHex("#fdf6e9") -- the big card
+local RIM = Color3.fromHex("#eadcc4") -- its inner line
+local CARD = Color3.fromHex("#fffaf2") -- an item's card
+local DASH = Color3.fromHex("#d3c2a6") -- the stitching
+local PICTURE_LINE = Color3.fromHex("#dccab0")
+local BEIGE = Color3.fromHex("#eee2cf") -- around a board preview's grid
+local GRID = Color3.fromHex("#fbf6ec")
+local GRID_LINE = Color3.fromHex("#e5d9c6")
+local PINK_CARD = Color3.fromHex("#fde5ec") -- the block card being previewed
+local PINK_LINE = Color3.fromHex("#f494b2")
+local PINK_DASH = Color3.fromHex("#f5a9c0")
+local MOON_TOP = Color3.fromHex("#f8f4fe") -- a secret card's moonlight, top to bottom
+local MOON_BOTTOM = Color3.fromHex("#ebe3f8")
+local MOON_LINE = Color3.fromHex("#bcaee6")
+local MOON_DASH = Color3.fromHex("#cbbff0")
+local MOON_INK = Color3.fromHex("#6e6491")
+local MOON_BADGE = Color3.fromHex("#8a74d6")
+local MOON_SPARK = Color3.fromHex("#b9a8ec")
+local NIGHT_TOP = Color3.fromHex("#2b2a63") -- the stand-in pictures of the night items
+local NIGHT_BOTTOM = Color3.fromHex("#6a5296")
+local GOLD = Color3.fromHex("#ffd36e")
+local EQUIPPED_FILL = Color3.fromHex("#d5f3de")
+local EQUIPPED_TEXT = Color3.fromHex("#3e8d5a")
+local GREEN: Clay.CustomColors = { -- "In use"
+	face = Color3.fromHex("#b7ebc9"),
+	lip = Color3.fromHex("#84c99f"),
+	text = INK,
+	outline = INK,
+}
+local LILAC: Clay.CustomColors = { -- a secret item's "Use"
+	face = Color3.fromHex("#e9c3ef"),
+	lip = Color3.fromHex("#c79ad6"),
+	text = INK,
+	outline = INK,
+}
+local TAB_COLORS: { [string]: Color3 } = {
+	BlockSkin = Color3.fromHex("#ffc8d6"),
+	Wallpaper = Color3.fromHex("#bfe2fb"),
+	BoardTheme = Color3.fromHex("#fde3a1"),
+	ComboFx = Color3.fromHex("#c6edd4"),
+	Sfx = Color3.fromHex("#dcd0f7"),
+}
+-- The big preview's blocks, as in the mockup: column, row (of 6×6) and piece color.
+local PATTERN = {
+	{ 2, 1, 1 },
+	{ 3, 1, 5 },
+	{ 1, 2, 1 },
+	{ 2, 2, 5 },
+	{ 4, 2, 5 },
+	{ 1, 3, 8 },
+	{ 2, 3, 5 },
+	{ 3, 3, 1 },
+	{ 4, 3, 8 },
+	{ 2, 4, 1 },
+	{ 3, 4, 5 },
+	{ 4, 4, 8 },
+}
+local CARD_COLORS = { 1, 5, 8 } -- the three blocks a small card shows
+-- Washi tape on these cards' corners (0 top left, 1 bottom right), as in the mockups.
+local TAPE: { [string]: number } = { classic = 0, gem = 1, sky = 0 }
+-- Block pieces floating on the sky around the window (design pixels from its top left), as in the mockups.
+local DECOR_CELL = 24
+local DECOR = {
+	{ cells = { { 0, 0 }, { 1, 0 }, { 2, 0 }, { 1, 1 } }, color = 2, at = Vector2.new(-55, 172), turn = -18 },
+	{ cells = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 2, 1 }, { 2, 2 } }, color = 1, at = Vector2.new(-72, 325), turn = 32 },
+	{ cells = { { 2, 0 }, { 0, 1 }, { 1, 1 }, { 2, 1 } }, color = 5, at = Vector2.new(782, 185), turn = 24 },
+	{ cells = { { 1, 0 }, { 1, 1 }, { 1, 2 }, { 0, 2 } }, color = 6, at = Vector2.new(765, 407), turn = -35 },
 }
 
-type Card = { item: Cosmetics.Item, frame: Frame, button: Frame }
+type Card = {
+	item: Cosmetics.Item,
+	frame: GuiObject, -- a block card is itself the button that previews it
+	button: Frame?, -- Use, on the other tabs' cards
+	built: boolean, -- a block card's blocks, made on first sight so a skin's atlas is fetched only once someone looks
+	tag: TextLabel?,
+	equipped: TextLabel?,
+	selectedParts: { GuiObject }, -- a block card's pink glow and sparkles
+	stitch: Frame?,
+	picture: ImageLabel?, -- the keepsake picture of Moonlit Keepsake and River's Sketchbook
+}
 
-local function moonGradient(): UIGradient
-	return create("UIGradient", { Color = ColorSequence.new(MOON_TOP, MOON_BOTTOM), Rotation = 90 })
-end
+type Preview = { blocks: { Frame }, name: TextLabel, description: TextLabel, button: Frame }
 
 local WardrobeView = {}
 WardrobeView.__index = WardrobeView
@@ -65,11 +140,25 @@ export type WardrobeView = typeof(setmetatable(
 	{} :: {
 		backdrop: ScreenGui,
 		gui: ScreenGui,
+		window: Frame,
+		fit: UIScale,
 		pop: UIScale,
-		tabs: { [string]: Frame }, -- slot id -> tab button
+		decor: Frame,
+		tabStrip: Frame,
+		card: Frame,
+		closeButton: TextButton,
+		tabs: { [string]: TextButton }, -- slot id -> tab
+		pages: { [string]: Frame }, -- slot id -> what its tab shows
+		dividers: { [string]: Frame },
+		previewPane: Frame,
+		grid: ScrollingFrame,
+		preview: Preview,
 		cards: { Card },
 		slot: Cosmetics.Slot, -- the tab shown
+		selected: string, -- the block skin in the big preview
 		wardrobe: Cosmetics.Wardrobe,
+		pictures: { wallpaper: string, board: string },
+		wide: boolean,
 		onClose: () -> (),
 		keyConnection: RBXScriptConnection?,
 		connections: { RBXScriptConnection },
@@ -77,181 +166,874 @@ export type WardrobeView = typeof(setmetatable(
 	WardrobeView
 ))
 
--- Three blocks of the skin side by side.
-local function blockPreview(skin: string): Frame
-	local row = create("Frame", {
-		Name = "Preview",
-		LayoutOrder = 1,
-		Size = UDim2.new(1, 0, 0, PREVIEW_BLOCK + 12),
+local function text(
+	name: string,
+	value: string,
+	font: Font,
+	size: number,
+	color: Color3,
+	props: { [string]: any }?,
+	children: { Instance }?
+): TextLabel
+	local label = create("TextLabel", {
+		Name = name,
 		BackgroundTransparency = 1,
-	}, {
-		create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 8),
-		}),
-	})
-	for order, color in PREVIEW_COLORS do
-		local block = create("Frame", {
-			Name = "Block",
-			LayoutOrder = order,
-			Size = UDim2.fromOffset(PREVIEW_BLOCK, PREVIEW_BLOCK),
-			BorderSizePixel = 0,
-		}, { create("UICorner", { CornerRadius = Theme.Radius.Cell }) })
-		Block.decorate(block)
-		Block.paint(block, color, skin)
-		block.Parent = row
+		FontFace = font,
+		TextSize = size,
+		TextColor3 = color,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Text = value,
+	}, children)
+	for key, prop in props or {} do
+		(label :: any)[key] = prop
 	end
-	return row
+	return label
 end
 
--- A swatch for an item of the other slots (see SWATCHES).
-local function swatchPreview(id: string): Frame
-	local swatch = SWATCHES[id] or { color = "#ffffff", text = "", ink = "#4e3d4a" }
-	return create("Frame", {
-		Name = "Preview",
-		LayoutOrder = 1,
-		Size = UDim2.new(1, 0, 0, PREVIEW_BLOCK + 12),
-		BackgroundColor3 = Color3.fromHex(swatch.color),
+local function corner(radius: number): UICorner
+	return create("UICorner", { CornerRadius = UDim.new(0, radius) })
+end
+
+local function stroke(color: Color3, thickness: number, transparency: number?): UIStroke
+	return create("UIStroke", { Color = color, Thickness = thickness, Transparency = transparency or 0 })
+end
+
+local function sparkle(at: UDim2, size: number, color: Color3, props: { [string]: any }?): ImageLabel
+	local image = Theme.Images.CosmeticSparkle
+	local label = create("ImageLabel", {
+		Name = "Sparkle",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = at,
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		Image = if image ~= "" then image else Theme.Images.SparkleWhite,
+		ImageColor3 = color,
+		ZIndex = 4,
+	})
+	for key, prop in props or {} do
+		(label :: any)[key] = prop
+	end
+	return label
+end
+
+-- A clipped strip of short dashes, enough to cover `length` pixels.
+local DASH_LEN, DASH_GAP = 7, 5
+local function dashStrip(length: number, vertical: boolean, color: Color3): Frame
+	local strip = create("Frame", { Name = "Dashes", BackgroundTransparency = 1, ClipsDescendants = true }, {
+		create("UIListLayout", {
+			FillDirection = if vertical then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal,
+			Padding = UDim.new(0, DASH_GAP),
+		}),
+	})
+	for _ = 1, math.ceil(length / (DASH_LEN + DASH_GAP)) do
+		create("Frame", {
+			Size = if vertical then UDim2.new(1, 0, 0, DASH_LEN) else UDim2.new(0, DASH_LEN, 1, 0),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			Parent = strip,
+		})
+	end
+	return strip
+end
+
+-- The stitching just inside a card: dashed sides joined by rounded corners, `inset` from its edges. `long` is the
+-- longest side it may have to cover.
+local STITCH_RADIUS = 10
+local function stitch(parent: GuiObject, color: Color3, inset: number, long: number): Frame
+	local holder = create("Frame", { Name = "Stitch", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+	local reach = inset + STITCH_RADIUS
+	for _, side in { 0, 1 } do
+		local edge = if side == 0 then inset else -inset - 2
+		local across = dashStrip(long, false, color)
+		across.Position = UDim2.new(0, reach, side, edge)
+		across.Size = UDim2.new(1, -2 * reach, 0, 2)
+		across.Parent = holder
+		local down = dashStrip(long, true, color)
+		down.Position = UDim2.new(side, edge, 0, reach)
+		down.Size = UDim2.new(0, 2, 1, -2 * reach)
+		down.Parent = holder
+	end
+	for _, at in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
+		-- A quarter of a ring, clipped from a whole one.
+		create("Frame", {
+			Name = "Corner",
+			AnchorPoint = at,
+			Position = UDim2.new(
+				at.X,
+				if at.X == 0 then inset - 1 else -inset + 1,
+				at.Y,
+				if at.Y == 0 then inset - 1 else -inset + 1
+			),
+			Size = UDim2.fromOffset(STITCH_RADIUS + 1, STITCH_RADIUS + 1),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Parent = holder,
+		}, {
+			create("Frame", {
+				Position = UDim2.fromOffset(-at.X * (STITCH_RADIUS + 1), -at.Y * (STITCH_RADIUS + 1)),
+				Size = UDim2.fromOffset(2 * STITCH_RADIUS + 2, 2 * STITCH_RADIUS + 2),
+				BackgroundTransparency = 1,
+			}, {
+				create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+				create("UIStroke", {
+					Color = color,
+					Thickness = 2,
+					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+				}),
+			}),
+		})
+	end
+	holder.Parent = parent
+	return holder
+end
+
+-- A strip of washi tape across a card's corner.
+local function tape(parent: GuiObject, which: number, length: number)
+	local image = Theme.Images.CosmeticTape
+	local strip = create(if image ~= "" then "ImageLabel" else "Frame", {
+		Name = "Tape",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = if which == 0 then UDim2.fromOffset(12, 10) else UDim2.new(1, -12, 1, -10),
+		Size = UDim2.fromOffset(length, math.round(length / 3.2)),
+		Rotation = -38,
+		BackgroundColor3 = Color3.fromHex("#e9d6b2"),
+		BackgroundTransparency = if image ~= "" then 1 else 0.12,
 		BorderSizePixel = 0,
+		ZIndex = 6,
+		Parent = parent,
+	})
+	if image ~= "" then
+		(strip :: ImageLabel).Image = image
+	else
+		stroke(Color3.fromHex("#cbb38a"), 1, 0.4).Parent = strip
+		for i = 1, 3 do -- faint stripes
+			create("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(i / 4, 0.5),
+				Size = UDim2.new(0, 3, 1, 0),
+				Rotation = 30,
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BackgroundTransparency = 0.55,
+				BorderSizePixel = 0,
+				ZIndex = 6,
+				Parent = strip,
+			})
+		end
+	end
+end
+
+-- A little paper scrap tucked on a secret card's edge.
+local function note(parent: GuiObject, at: UDim2, turn: number)
+	local image = Theme.Images.CosmeticNote
+	local scrap = create(if image ~= "" then "ImageLabel" else "Frame", {
+		Name = "Note",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = at,
+		Size = UDim2.fromOffset(20, 26),
+		Rotation = turn,
+		BackgroundColor3 = Color3.fromHex("#fdfbff"),
+		BackgroundTransparency = if image ~= "" then 1 else 0,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+		Parent = parent,
+	})
+	if image ~= "" then
+		(scrap :: ImageLabel).Image = image
+	else
+		corner(3).Parent = scrap
+		stroke(MOON_LINE, 1.5).Parent = scrap
+		for i = 1, 3 do
+			create("Frame", {
+				Position = UDim2.fromOffset(4, 6 + i * 4),
+				Size = UDim2.new(1, -8, 0, 1),
+				BackgroundColor3 = MOON_LINE,
+				BorderSizePixel = 0,
+				ZIndex = 6,
+				Parent = scrap,
+			})
+		end
+	end
+end
+
+-- Cream paper ruled in `cols` × `rows` squares.
+local function gridPaper(cols: number, rows: number): Frame
+	local paper = create("Frame", { Name = "Grid", BackgroundColor3 = GRID, BorderSizePixel = 0 }, {
+		stroke(GRID_LINE, 1),
+	})
+	for i = 1, cols - 1 do
+		create("Frame", {
+			Position = UDim2.fromScale(i / cols, 0),
+			Size = UDim2.new(0, 1, 1, 0),
+			BackgroundColor3 = GRID_LINE,
+			BorderSizePixel = 0,
+			Parent = paper,
+		})
+	end
+	for i = 1, rows - 1 do
+		create("Frame", {
+			Position = UDim2.fromScale(0, i / rows),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = GRID_LINE,
+			BorderSizePixel = 0,
+			Parent = paper,
+		})
+	end
+	return paper
+end
+
+-- A little board: a square 6×6 grid on beige. Returns the beige and the grid.
+local function littleBoard(): (Frame, Frame)
+	local grid = gridPaper(6, 6)
+	grid.AnchorPoint = Vector2.new(0.5, 0.5)
+	grid.Position = UDim2.fromScale(0.5, 0.5)
+	grid.Size = UDim2.new(1, -16, 1, -16)
+	create("UIAspectRatioConstraint", { AspectRatio = 1, Parent = grid })
+	local beige = create("Frame", {
+		Name = "Board",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = BEIGE,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+	}, { corner(12), grid })
+	return beige, grid
+end
+
+local function nightGradient(): UIGradient
+	return create("UIGradient", { Color = ColorSequence.new(NIGHT_TOP, NIGHT_BOTTOM), Rotation = 90 })
+end
+
+local function moonGradient(): UIGradient
+	return create("UIGradient", { Color = ColorSequence.new(MOON_TOP, MOON_BOTTOM), Rotation = 90 })
+end
+
+-- What a stand-in picture shows: its background and a few marks over it.
+local function standIn(frame: Frame, id: string)
+	if id == "pop" then
+		local paper = gridPaper(10, 4)
+		paper.Size = UDim2.fromScale(1, 1)
+		paper.Parent = frame
+		local combo = text("Combo", "Combo!", Theme.Fonts.Title, 34, GOLD, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 0.5),
+			Rotation = -10,
+			ZIndex = 3,
+			Parent = frame,
+		})
+		stroke(INK, 2.5).Parent = combo
+		for i, at in { { 0.25, 0.25 }, { 0.75, 0.2 }, { 0.2, 0.78 }, { 0.8, 0.75 }, { 0.62, 0.86 } } do
+			local color = Theme.Colors.Pieces[({ 2, 5, 1, 7, 6 })[i]]
+			sparkle(UDim2.fromScale(at[1], at[2]), 16, color).Parent = frame
+		end
+	elseif id == "classicSfx" then
+		frame.BackgroundColor3 = CARD
+		text("Notes", "♪   ♫   ♪   ♫", Theme.Fonts.Title, 44, Color3.fromHex("#f2a0a8"), {
+			Size = UDim2.fromScale(1, 1),
+			Parent = frame,
+		})
+		for _, at in { { 0.2, 0.3 }, { 0.5, 0.75 }, { 0.82, 0.32 } } do
+			sparkle(UDim2.fromScale(at[1], at[2]), 14, GOLD).Parent = frame
+		end
+	else -- the night items: paperstars, musicbox, and moonlit until its picture comes
+		frame.BackgroundColor3 = Color3.new(1, 1, 1)
+		nightGradient().Parent = frame
+		if id == "musicbox" then
+			text(
+				"Notes",
+				"♪   ♫   ♪",
+				Theme.Fonts.Title,
+				44,
+				GOLD,
+				{ Size = UDim2.fromScale(1, 1), Parent = frame }
+			)
+		end
+		for i, at in { { 0.15, 0.3 }, { 0.35, 0.7 }, { 0.55, 0.25 }, { 0.7, 0.6 }, { 0.88, 0.3 }, { 0.25, 0.5 } } do
+			sparkle(UDim2.fromScale(at[1], at[2]), if i % 2 == 0 then 12 else 18, GOLD).Parent = frame
+		end
+	end
+end
+
+-- A card's picture. Moonlit Keepsake and River's Sketchbook get their image from setPictures (it comes after the
+-- ending); the others are drawn, or an uploaded image (Theme.Images.Cosmetic*) once there is one.
+local ART: { [string]: string } = {
+	pop = Theme.Images.CosmeticSoftPop,
+	paperstars = Theme.Images.CosmeticStarlight,
+	classicSfx = Theme.Images.CosmeticChimes,
+	musicbox = Theme.Images.CosmeticMusicBox,
+}
+local function picture(item: Cosmetics.Item): (Frame, ImageLabel?)
+	local secret = item.source == "secret"
+	local frame = create("Frame", {
+		Name = "Picture",
+		LayoutOrder = 1,
+		Size = UDim2.fromScale(1, 0),
+		BackgroundColor3 = GRID,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
 	}, {
-		create("UICorner", { CornerRadius = Theme.Radius.Cell }),
-		create("UIStroke", { Color = Theme.Colors.Outline, Thickness = 1, Transparency = 0.7 }),
-		create("TextLabel", {
+		corner(12),
+		stroke(if secret then MOON_LINE else PICTURE_LINE, 2),
+		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
+	})
+	local image: ImageLabel? = nil
+	local art = ART[item.id]
+	if item.id == "sky" then
+		Clay.sky("Sky").Parent = frame
+	elseif item.id == "cream" then
+		local beige, grid = littleBoard()
+		grid.Size = UDim2.fromScale(1, 1)
+		beige.Parent = frame
+	elseif item.id == "moonlit" or item.id == "sketchbook" then
+		if item.id == "moonlit" then
+			standIn(frame, item.id)
+		else
+			frame.BackgroundColor3 = Color3.fromHex("#efe9fb")
+		end
+		image = create("ImageLabel", {
+			Name = "Image",
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			FontFace = Theme.Fonts.Title,
-			TextSize = 24,
-			TextColor3 = Color3.fromHex(swatch.ink),
-			Text = swatch.text,
-		}),
-	})
+			ScaleType = if item.id == "moonlit" then Enum.ScaleType.Crop else Enum.ScaleType.Fit,
+			ZIndex = 5,
+			Parent = frame,
+		})
+	elseif art and art ~= "" then
+		create("ImageLabel", {
+			Name = "Image",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Crop,
+			Image = art,
+			Parent = frame,
+		})
+	else
+		standIn(frame, item.id)
+	end
+	return frame, image
 end
 
-local function newCard(item: Cosmetics.Item, order: number): Card
+-- The ▶ on a sound set's picture: plays one of its sounds.
+local function playButton(item: Cosmetics.Item): TextButton
+	local secret = item.source == "secret"
+	local button = create("TextButton", {
+		Name = "Play",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -10, 1, -10),
+		Size = UDim2.fromOffset(30, 30),
+		BackgroundColor3 = if secret then Color3.fromHex("#e9e2fb") else Color3.new(1, 1, 1),
+		AutoButtonColor = true,
+		FontFace = Theme.Fonts.Title,
+		TextSize = 14,
+		TextColor3 = if secret then MOON_INK else INK,
+		Text = "▶",
+		ZIndex = 7,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		stroke(if secret then MOON_LINE else PICTURE_LINE, 2),
+	})
+	button.Activated:Connect(function()
+		Audio.play(SFX_SAMPLE, nil, secret)
+	end)
+	return button
+end
+
+-- Little white sparkles in the corners of a big button's face, as in the mockups.
+local function buttonSparkles(button: Frame)
+	local face = Clay.face(button)
+	for _, spec in { { 0, 16, 0.32, 12 }, { 0, 27, 0.18, 7 }, { 1, -18, 0.68, 12 }, { 1, -30, 0.84, 7 } } do
+		sparkle(UDim2.new(spec[1], spec[2], spec[3], 0), spec[4], Color3.new(1, 1, 1), {
+			ImageTransparency = 0.15,
+			ZIndex = face.ZIndex + 1,
+			Parent = face,
+		})
+	end
+end
+
+local function useButton(order: number): Frame
 	local button = Clay.button({
 		name = "Use",
 		text = USE,
 		style = "primary",
-		order = 3,
-		size = UDim2.new(1, 0, 0, TAB_HEIGHT),
-		textSize = Theme.TextSize.Label,
+		order = order,
+		size = UDim2.new(1, 0, 0, 46),
+		textSize = 24,
 	})
+	buttonSparkles(button)
+	return button
+end
+
+-- "★ A gift from River?", on a secret item's card.
+local function giftPill(size: number): TextLabel
+	return text("Gift", GIFT, Theme.Fonts.Label, size, Color3.fromHex("#fbfaff"), {
+		Size = UDim2.fromOffset(0, size + 10),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = MOON_BADGE,
+		BackgroundTransparency = 0,
+		TextTruncate = Enum.TextTruncate.None,
+		ZIndex = 7,
+	})
+end
+
+local function pillShape(label: GuiObject, padding: number)
+	create("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = label })
+	create("UIPadding", { PaddingLeft = UDim.new(0, padding), PaddingRight = UDim.new(0, padding), Parent = label })
+end
+
+-- A small card on the Blocks tab: three blocks of the skin, its name and tag (or "✓ Equipped").
+local function blockCard(item: Cosmetics.Item, order: number): Card
 	local secret = item.source == "secret"
+	local frame = create("TextButton", {
+		Name = item.id,
+		LayoutOrder = order,
+		BackgroundColor3 = CARD,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+	}, {
+		corner(14),
+		stroke(INK, 2),
+		text("ItemName", item.name, Theme.Fonts.Title, 19, INK, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 106),
+			Size = UDim2.new(1, -20, 0, 24),
+			TextScaled = true, -- "Memory Blocks" shrinks to fit
+			ZIndex = 3,
+		}, { create("UITextSizeConstraint", { MinTextSize = 11, MaxTextSize = 19 }) }),
+	})
+	local tag = text("Tag", item.tag or DEFAULT_DESCRIPTION, Theme.Fonts.Body, 13, if secret then MOON_INK else MUTED, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, 129),
+		Size = UDim2.new(1, -20, 0, 18),
+		ZIndex = 3,
+		Parent = frame,
+	})
+	local equipped = text("Equipped", EQUIPPED, Theme.Fonts.Label, 12, EQUIPPED_TEXT, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, 130),
+		Size = UDim2.fromOffset(0, 20),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = EQUIPPED_FILL,
+		BackgroundTransparency = 0,
+		TextTruncate = Enum.TextTruncate.None,
+		ZIndex = 3,
+		Visible = false,
+		Parent = frame,
+	})
+	pillShape(equipped, 9)
+	local glow = create("Frame", { -- soft pink around the card being previewed
+		Name = "Glow",
+		Position = UDim2.fromOffset(-3, -3),
+		Size = UDim2.new(1, 6, 1, 6),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = frame,
+	}, { corner(17), stroke(PINK_LINE, 5, 0.6) })
+	local selectedParts: { GuiObject } = {
+		glow,
+		sparkle(UDim2.fromOffset(122, 36), 14, PINK_LINE, { Visible = false, Parent = frame }),
+		sparkle(UDim2.fromOffset(17, 78), 12, PINK_LINE, { Visible = false, Parent = frame }),
+	}
+	if secret then
+		frame.BackgroundColor3 = Color3.new(1, 1, 1)
+		moonGradient().Parent = frame
+		local gift = giftPill(10)
+		gift.AnchorPoint = Vector2.new(0.5, 0)
+		gift.Position = UDim2.new(0.5, 0, 0, 8)
+		pillShape(gift, 6)
+		gift.Parent = frame
+	end
+	if TAPE[item.id] then
+		tape(frame, TAPE[item.id], 44)
+	end
+	return {
+		item = item,
+		frame = frame,
+		button = nil,
+		built = false,
+		tag = tag,
+		equipped = equipped,
+		selectedParts = selectedParts,
+		stitch = stitch(frame, if secret then MOON_DASH else DASH, 6, BLOCK_CARD_H),
+		picture = nil,
+	}
+end
+
+-- Three blocks of the skin side by side, on a block card.
+local function cardBlocks(card: Card)
+	card.built = true
+	local row = create("Frame", {
+		Name = "Blocks",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, if card.item.source == "secret" then 58 else 55),
+		Size = UDim2.fromOffset(100, 30),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, 5),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	for order, color in CARD_COLORS do
+		local block = create("Frame", {
+			Name = "Block",
+			LayoutOrder = order,
+			Size = UDim2.fromOffset(30, 30),
+			BorderSizePixel = 0,
+			ZIndex = 3,
+		}, { create("UICorner", { CornerRadius = Theme.Radius.Cell }) })
+		Block.decorate(block)
+		Block.paint(block, color, card.item.id)
+		block.Parent = row
+	end
+	row.Parent = card.frame
+end
+
+-- A card on the other tabs: its picture, name, description and Use button.
+local function pairCard(item: Cosmetics.Item, order: number): Card
+	local secret = item.source == "secret"
+	local align = if item.slot == "Wallpaper" then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
+	local button = useButton(4)
+	local pictureFrame, image = picture(item)
+	if item.slot == "Sfx" then
+		playButton(item).Parent = pictureFrame
+	end
 	local frame = create("Frame", {
 		Name = item.id,
 		LayoutOrder = order,
-		BackgroundColor3 = if secret then Color3.new(1, 1, 1) else Theme.Colors.TraySlot,
+		BackgroundColor3 = CARD,
 		BorderSizePixel = 0,
 	}, {
-		create("UICorner", { CornerRadius = Theme.Radius.Button }),
-		create("UIStroke", {
-			Color = if secret then MOON_LINE else Theme.Colors.Outline,
-			Thickness = Theme.Stroke.Pill,
+		corner(18),
+		stroke(if secret then MOON_LINE else INK, if secret then 3 else 2.5),
+		create("Frame", {
+			Name = "Body",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+		}, {
+			create("UIPadding", {
+				PaddingTop = UDim.new(0, 16),
+				PaddingBottom = UDim.new(0, 18),
+				PaddingLeft = UDim.new(0, 18),
+				PaddingRight = UDim.new(0, 18),
+			}),
+			create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
+			pictureFrame,
+			text("ItemName", item.name, Theme.Fonts.Title, 23, INK, {
+				LayoutOrder = 2,
+				Size = UDim2.new(1, 0, 0, 30),
+				TextXAlignment = align,
+				TextYAlignment = Enum.TextYAlignment.Bottom,
+			}),
+			text(
+				"Description",
+				item.description or DEFAULT_DESCRIPTION,
+				Theme.Fonts.Body,
+				14,
+				if secret then MOON_INK else MUTED,
+				{
+					LayoutOrder = 3,
+					Size = UDim2.new(1, 0, 0, 36),
+					TextXAlignment = align,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					TextWrapped = true,
+				}
+			),
+			button,
 		}),
+	})
+	if secret then
+		frame.BackgroundColor3 = Color3.new(1, 1, 1)
+		moonGradient().Parent = frame
+		local gift = giftPill(14)
+		gift.AnchorPoint = Vector2.new(1, 0)
+		gift.Position = UDim2.new(1, -14, 0, 10)
+		pillShape(gift, 10)
+		gift.Parent = frame
+		for _, spec in { { 0, 44, 0, 34, 18 }, { 0.45, 0, 0, 30, 13 }, { 0, 26, 0.7, 0, 16 }, { 1, -26, 0.72, 0, 18 } } do
+			sparkle(UDim2.new(spec[1], spec[2], spec[3], spec[4]), spec[5], MOON_SPARK).Parent = frame
+		end
+		note(frame, UDim2.fromOffset(4, 86), -18)
+		note(frame, UDim2.new(1, -6, 0.6, 0), 12)
+	end
+	if TAPE[item.id] then
+		tape(frame, TAPE[item.id], 58)
+	end
+	return {
+		item = item,
+		frame = frame,
+		button = button,
+		built = true,
+		tag = nil,
+		equipped = nil,
+		selectedParts = {},
+		stitch = stitch(frame, if secret then MOON_DASH else DASH, 8, 480),
+		picture = image,
+	}
+end
+
+-- The Blocks tab's big preview: the chosen skin's blocks on a little board, the bun peeking in, its name and Use.
+local function newPreview(): (Frame, Preview)
+	local beige, grid = littleBoard()
+	local blocks = {}
+	for _, spec in PATTERN do
+		local cell = create("Frame", {
+			Position = UDim2.fromScale(spec[1] / 6, spec[2] / 6),
+			Size = UDim2.fromScale(1 / 6, 1 / 6),
+			BackgroundTransparency = 1,
+			Parent = grid,
+		})
+		local block = create("Frame", {
+			Name = "Block",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -3, 1, -3),
+			BorderSizePixel = 0,
+			Parent = cell,
+		}, { create("UICorner", { CornerRadius = Theme.Radius.Cell }) })
+		block:SetAttribute("PatternColor", spec[3])
+		Block.decorate(block)
+		table.insert(blocks, block)
+	end
+	local mascot = Theme.Images.CosmeticMascot
+	create("ImageLabel", {
+		Name = "Mascot",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, -2, 1, 26),
+		Size = UDim2.fromOffset(84, 84),
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = if mascot ~= "" then mascot else Theme.Images.MascotHappy,
+		ZIndex = 4,
+		Parent = beige,
+	})
+	local frame = create("Frame", {
+		Name = "BoardCard",
+		LayoutOrder = 1,
+		Size = UDim2.fromScale(1, 0),
+		BackgroundColor3 = CARD,
+		BorderSizePixel = 0,
+	}, {
+		corner(16),
+		stroke(INK, 2.5),
+		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
 		create("UIPadding", {
-			PaddingTop = UDim.new(0, 10),
-			PaddingBottom = UDim.new(0, 10),
-			PaddingLeft = UDim.new(0, 10),
-			PaddingRight = UDim.new(0, 10),
+			PaddingTop = UDim.new(0, 8),
+			PaddingBottom = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 8),
+			PaddingRight = UDim.new(0, 8),
 		}),
-		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
-		create("TextLabel", {
-			Name = "ItemName",
-			LayoutOrder = 2,
-			Size = UDim2.new(1, 0, 0, 24),
-			BackgroundTransparency = 1,
-			FontFace = Theme.Fonts.Label,
-			TextSize = Theme.TextSize.Label,
-			TextColor3 = Theme.Colors.Text,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Text = item.name,
-		}),
-		create("TextLabel", {
-			Name = "Description",
-			LayoutOrder = 3,
-			Size = UDim2.new(1, 0, 0, 32),
-			BackgroundTransparency = 1,
-			FontFace = Theme.Fonts.Body,
-			TextSize = 13,
-			TextColor3 = if secret then MOON_INK else Theme.Colors.TextMuted,
-			TextWrapped = true,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			Text = item.description or DEFAULT_DESCRIPTION,
-		}),
+		beige,
+	})
+	local name = text("ItemName", "", Theme.Fonts.Title, 26, INK, { LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 34) })
+	local description = text("Description", "", Theme.Fonts.Body, 15, MUTED, {
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, 20),
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	local button = useButton(4)
+	local pane = create("Frame", {
+		Name = "Preview",
+		LayoutOrder = 1,
+		BackgroundTransparency = 1,
+	}, {
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+		frame,
+		name,
+		description,
+		create("Frame", { Name = "Gap", LayoutOrder = 4, Size = UDim2.fromOffset(0, 4), BackgroundTransparency = 1 }),
 		button,
 	})
-	button.LayoutOrder = 4
-	if secret then
-		moonGradient().Parent = frame
-		create("Frame", {
-			Name = "Gift",
-			LayoutOrder = 0,
-			Size = UDim2.new(1, 0, 0, 20),
+	button.LayoutOrder = 5
+	return pane, { blocks = blocks, name = name, description = description, button = button }
+end
+
+-- The dashed line between the preview and the cards, or between two cards.
+local function divider(order: number): Frame
+	local strip = dashStrip(700, true, DASH)
+	strip.Size = UDim2.fromScale(1, 1)
+	return create("Frame", {
+		Name = "Divider",
+		LayoutOrder = order,
+		Size = UDim2.new(0, 2, 1, 0),
+		BackgroundTransparency = 1,
+	}, { strip })
+end
+
+local function tabIcon(slot: string): GuiObject
+	local images: { [string]: string } = {
+		BlockSkin = Theme.Images.CosmeticIconBlocks,
+		Wallpaper = Theme.Images.CosmeticIconWallpaper,
+		BoardTheme = Theme.Images.CosmeticIconBoard,
+		ComboFx = Theme.Images.CosmeticIconComboFx,
+		Sfx = Theme.Images.CosmeticIconSfx,
+	}
+	local holder = create("Frame", {
+		Name = "Icon",
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundTransparency = 1,
+	})
+	local image = images[slot]
+	if image ~= "" then
+		create("ImageLabel", {
+			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			Parent = frame,
-		}, {
-			create("UIListLayout", { HorizontalAlignment = Enum.HorizontalAlignment.Right }),
-			create("TextLabel", {
-				Size = UDim2.fromScale(0, 1),
-				AutomaticSize = Enum.AutomaticSize.X,
-				BackgroundColor3 = MOON_BADGE,
-				FontFace = Theme.Fonts.Label,
-				TextSize = 12,
-				TextColor3 = Color3.fromHex("#fbfaff"),
-				Text = GIFT,
-			}, {
-				create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-				create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
-			}),
+			Image = image,
+			Parent = holder,
+		})
+	elseif slot == "BlockSkin" or slot == "BoardTheme" then
+		local cells = if slot == "BlockSkin"
+			then { { 0, 0 }, { 0, 1 }, { 1, 1 } }
+			else { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }
+		for _, cell in cells do
+			create("Frame", {
+				Position = UDim2.fromOffset(1 + cell[1] * 11, 1 + cell[2] * 11),
+				Size = UDim2.fromOffset(10, 10),
+				BackgroundColor3 = if slot == "BlockSkin" then Theme.Colors.Pieces[5] else Color3.new(1, 1, 1),
+				BackgroundTransparency = if slot == "BlockSkin" then 0 else 1,
+				BorderSizePixel = 0,
+				Parent = holder,
+			}, { corner(2), stroke(INK, 2) })
+		end
+	elseif slot == "ComboFx" then
+		sparkle(UDim2.fromScale(0.5, 0.5), 22, INK, { ZIndex = 1, Parent = holder })
+	else
+		text("Glyph", if slot == "Wallpaper" then "☁" else "♫", Theme.Fonts.Title, 30, INK, {
+			Size = UDim2.fromScale(1, 1),
+			TextTruncate = Enum.TextTruncate.None,
+			Parent = holder,
 		})
 	end
-	return { item = item, frame = frame, button = button }
+	return holder
+end
+
+local function newTab(slot: string, label: string, order: number): TextButton
+	return create("TextButton", {
+		Name = slot,
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(TAB_W, TAB_SHOWN + TAB_TUCK),
+		BackgroundColor3 = TAB_COLORS[slot],
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
+		Text = "",
+	}, {
+		corner(14),
+		stroke(INK, 3),
+		create("Frame", {
+			Name = "Content",
+			Size = UDim2.new(1, 0, 1, -TAB_TUCK),
+			BackgroundTransparency = 1,
+		}, {
+			create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 6),
+			}),
+			tabIcon(slot),
+			text("Label", label, Theme.Fonts.Title, 19, INK, {
+				LayoutOrder = 2,
+				Size = UDim2.fromScale(0, 1),
+				AutomaticSize = Enum.AutomaticSize.X,
+				TextTruncate = Enum.TextTruncate.None,
+			}),
+		}),
+	})
+end
+
+-- "Cosmetic" with sparkles either side, over the tabs.
+local function newTitle(): Frame
+	local label = text("Heading", TITLE, Theme.Fonts.Title, 40, INK, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.fromScale(0, 1),
+		AutomaticSize = Enum.AutomaticSize.X,
+		TextTruncate = Enum.TextTruncate.None,
+	})
+	for _, spec in
+		{
+			{ 0, -22, 0.42, 18 },
+			{ 0, -36, 0.2, 10 },
+			{ 0, -14, 0.82, 12 },
+			{ 1, 22, 0.12, 22 },
+			{ 1, 36, 0.42, 11 },
+			{ 1, 18, 0.78, 6 },
+		}
+	do
+		sparkle(UDim2.new(spec[1], spec[2], spec[3], 0), spec[4], INK, { Parent = label })
+	end
+	return create("Frame", {
+		Name = "Title",
+		Size = UDim2.new(1, 0, 0, TITLE_H),
+		BackgroundTransparency = 1,
+	}, { label })
+end
+
+-- The pieces floating on the sky around the window.
+local function newDecor(): Frame
+	local colors = Theme.Colors
+	local decor = create("Frame", { Name = "Decor", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+	for _, piece in DECOR do
+		local frame = create("Frame", {
+			Name = "Piece",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(piece.at.X, piece.at.Y),
+			Size = UDim2.fromOffset(3 * DECOR_CELL, 3 * DECOR_CELL),
+			Rotation = piece.turn,
+			BackgroundTransparency = 1,
+			Parent = decor,
+		})
+		for _, cell in piece.cells do
+			create("Frame", {
+				Position = UDim2.fromOffset(cell[1] * DECOR_CELL, cell[2] * DECOR_CELL),
+				Size = UDim2.fromOffset(DECOR_CELL - 2, DECOR_CELL - 2),
+				BackgroundColor3 = colors.Pieces[piece.color],
+				BackgroundTransparency = 0.1,
+				Parent = frame,
+			}, {
+				corner(5),
+				create("UIStroke", { Color = colors.PieceOutlines[piece.color], Thickness = 2 }),
+			})
+		end
+	end
+	return decor
 end
 
 -- Wearing a secret item: a flash of moonlight over its card and "★ Equipped" rising from it.
-local function equipFlash(card: Card, over: GuiObject)
+local function equipFlash(card: Card)
 	local flash = create("Frame", {
 		Name = "Flash",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BackgroundTransparency = 0.25,
 		ZIndex = 10,
-	}, { create("UICorner", { CornerRadius = Theme.Radius.Button }) })
-	local toast = create("TextLabel", {
-		Name = "Equipped",
+	}, { corner(18) })
+	local toast = text("Equipped", GIFT_EQUIPPED, Theme.Fonts.Label, 13, Color3.fromHex("#fbfaff"), {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
 		Size = UDim2.fromOffset(0, 26),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = Color3.fromHex("#5c4e8e"),
 		BackgroundTransparency = 0.12,
-		FontFace = Theme.Fonts.Label,
-		TextSize = 13,
-		TextColor3 = Color3.fromHex("#fbfaff"),
-		Text = EQUIPPED,
+		TextTruncate = Enum.TextTruncate.None,
 		ZIndex = 11,
-	}, {
-		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		create("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
 	})
-	-- On `over` (the panel, which has no layout), placed over the card.
+	pillShape(toast, 14)
 	local holder = create("Frame", {
 		Name = "EquipFx",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 10,
+		Parent = card.frame,
 	}, { flash, toast })
-	holder.Parent = over
-	holder.Position = UDim2.fromOffset(
-		card.frame.AbsolutePosition.X - over.AbsolutePosition.X,
-		card.frame.AbsolutePosition.Y - over.AbsolutePosition.Y
-	)
-	holder.Size = UDim2.fromOffset(card.frame.AbsoluteSize.X, card.frame.AbsoluteSize.Y)
-	local fade = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(flash, fade, { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(flash, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 1,
+	}):Play()
 	local rise = TweenService:Create(
 		toast,
 		TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
@@ -263,14 +1045,19 @@ local function equipFlash(card: Card, over: GuiObject)
 	rise:Play()
 end
 
+-- What a Use button shows: green "✓ In use" on what is worn, lilac on a secret item, pink otherwise.
+local function styleUse(button: Frame, inUse: boolean, secret: boolean, usable: boolean)
+	Clay.face(button).Text = if inUse then IN_USE else USE
+	Clay.setColors(button, if inUse then GREEN elseif secret then LILAC else nil)
+	Clay.setEnabled(button, usable)
+end
+
 function WardrobeView.new(
 	playerGui: PlayerGui,
 	onClose: () -> (),
 	onEquip: (slot: Cosmetics.Slot, id: string) -> ()
 ): WardrobeView
-	local colors = Theme.Colors
-
-	-- Opaque full-screen sky over the menu; the card sits in the safe area above it.
+	-- Opaque full-screen sky over the menu; the window sits in the safe area above it.
 	local backdrop = create("ScreenGui", {
 		Name = "WardrobeBackdrop",
 		DisplayOrder = 12,
@@ -280,121 +1067,153 @@ function WardrobeView.new(
 	backdrop.IgnoreGuiInset = true
 	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 
-	local header = create("TextLabel", {
-		Name = "Heading",
-		LayoutOrder = 1,
-		Size = UDim2.new(1, -(CLOSE_SIZE + 8) * 2, 0, 44), -- clear of the close button, and centered
-		BackgroundTransparency = 1,
-		FontFace = Theme.Fonts.Title,
-		TextSize = Theme.TextSize.Title,
-		TextColor3 = colors.Text,
-		Text = TITLE,
-	})
-
-	local tabs: { [string]: Frame } = {}
-	local tabRow = create("Frame", {
+	local tabs: { [string]: TextButton } = {}
+	local tabStrip = create("Frame", {
 		Name = "Tabs",
-		LayoutOrder = 2,
-		Size = UDim2.new(1, 0, 0, TAB_HEIGHT),
+		Position = UDim2.fromOffset(TAB_LEFT, CARD_TOP - TAB_SHOWN_ACTIVE),
+		Size = UDim2.new(1, -TAB_LEFT, 0, TAB_SHOWN_ACTIVE + TAB_TUCK),
 		BackgroundTransparency = 1,
+		ZIndex = 1,
 	}, {
 		create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 8),
-			Wraps = true,
+			Padding = UDim.new(0, TAB_GAP),
 		}),
 	})
-	tabRow.AutomaticSize = Enum.AutomaticSize.Y
 	for order, slot in Cosmetics.SLOTS do
-		local tab = Clay.button({
-			name = slot.id,
-			text = slot.name,
-			order = order,
-			style = "secondary",
-			size = UDim2.fromOffset(TAB_WIDTH, TAB_HEIGHT),
-			textSize = Theme.TextSize.Label - 2,
-		})
-		tab.Parent = tabRow
+		local tab = newTab(slot.id, slot.name, order)
+		tab.Parent = tabStrip
 		tabs[slot.id] = tab
 	end
 
-	local content = create("ScrollingFrame", {
-		Name = "Content",
+	-- The pages, one per tab.
+	local cards: { Card } = {}
+	local pages: { [string]: Frame } = {}
+	local dividers: { [string]: Frame } = {}
+	local previewPane, preview = newPreview()
+	local grid = create("ScrollingFrame", {
+		Name = "Cards",
 		LayoutOrder = 3,
-		Size = UDim2.fromScale(1, 0),
+		Size = UDim2.fromScale(0, 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = colors.TextMuted,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = MUTED,
+		VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		Selectable = false, -- the cards' buttons take the gamepad's selection and scroll it
+		Selectable = false, -- the cards take the gamepad's selection and scroll it
 	}, {
 		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
 		create("UIGridLayout", {
 			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			CellSize = UDim2.new(0.5, -6, 0, CARD_HEIGHT),
-			CellPadding = UDim2.fromOffset(8, 8),
+			CellSize = UDim2.new(0.5, -8, 0, BLOCK_CARD_H),
+			CellPadding = UDim2.fromOffset(14, 12),
 		}),
-		create("UIPadding", { -- room for the cards' outlines and the scroll bar
-			PaddingTop = UDim.new(0, 3),
-			PaddingBottom = UDim.new(0, 3),
-			PaddingLeft = UDim.new(0, 3),
-			PaddingRight = UDim.new(0, 10),
+		create("UIPadding", { -- room for the tape, the glow and the scroll bar
+			PaddingTop = UDim.new(0, 4),
+			PaddingBottom = UDim.new(0, 4),
+			PaddingLeft = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 4),
 		}),
 	})
-	local cards: { Card } = {}
+	dividers.BlockSkin = divider(2)
+	pages.BlockSkin = create(
+		"Frame",
+		{ Name = "BlockSkin", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 },
+		{
+			create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 20),
+			}),
+			previewPane,
+			dividers.BlockSkin,
+			grid,
+		}
+	)
+	for _, slot in Cosmetics.SLOTS do
+		if slot.id ~= "BlockSkin" then
+			pages[slot.id] = create(
+				"Frame",
+				{ Name = slot.id, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 },
+				{
+					create("UIListLayout", {
+						FillDirection = Enum.FillDirection.Horizontal,
+						HorizontalAlignment = Enum.HorizontalAlignment.Center,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, 22),
+					}),
+				}
+			)
+		end
+	end
+	-- Board puts a dashed line between its two cards, as in its mockup.
+	dividers.BoardTheme = divider(2)
+	dividers.BoardTheme.Parent = pages.BoardTheme
 	for order, item in Cosmetics.ITEMS do
-		local card = newCard(item, order)
-		card.frame.Parent = content
-		table.insert(cards, card)
+		-- The other tabs: the default left of the line, the secret item right of it.
+		local entry = if item.slot == "BlockSkin"
+			then blockCard(item, order)
+			else pairCard(item, if item.source == "secret" then 3 else 1)
+		entry.frame.Parent = if item.slot == "BlockSkin" then grid else pages[item.slot]
+		table.insert(cards, entry)
 	end
 
+	local body = create("Frame", { Name = "Body", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, {
+		create("UIPadding", {
+			PaddingTop = UDim.new(0, 26),
+			PaddingBottom = UDim.new(0, 22),
+			PaddingLeft = UDim.new(0, 30),
+			PaddingRight = UDim.new(0, 30),
+		}),
+	})
+	for _, page in pages do
+		page.Parent = body
+	end
+	local card = create("Frame", {
+		Name = "Card",
+		Position = UDim2.fromOffset(0, CARD_TOP),
+		Size = UDim2.new(1, 0, 1, -CARD_TOP),
+		BackgroundColor3 = CREAM,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	}, {
+		corner(28),
+		stroke(INK, 3),
+		create("Frame", { -- the inner line just inside the edge
+			Name = "Rim",
+			Position = UDim2.fromOffset(6, 6),
+			Size = UDim2.new(1, -12, 1, -12),
+			BackgroundTransparency = 1,
+		}, { corner(23), stroke(RIM, 1.5) }),
+		body,
+	})
+
 	local closeButton = Clay.iconButton({ name = "Close", image = Theme.Images.Close })
-	closeButton.AnchorPoint = Vector2.new(1, 0)
-	closeButton.Position = UDim2.new(1, -10, 0, 10)
+	closeButton.AnchorPoint = Vector2.new(0.5, 0.5)
+	closeButton.Position = UDim2.new(1, -10, 0, CARD_TOP + 10)
 	closeButton.Size = UDim2.fromOffset(CLOSE_SIZE, CLOSE_SIZE)
 	closeButton.ZIndex = 5
 
+	local decor = newDecor()
 	local pop = create("UIScale", { Name = "Pop" })
-	local panel = create("Frame", {
-		Name = "Card",
+	local inner = create("Frame", {
+		Name = "Inner",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+	}, { pop, decor, newTitle(), tabStrip, card, closeButton })
+	local fit = create("UIScale", { Name = "Fit" })
+	local window = create("Frame", {
+		Name = "Window",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(0.94, 0, 1, -16),
-		BackgroundColor3 = colors.Panel,
-		BorderSizePixel = 0,
-	}, {
-		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
-		create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel }),
-		pop,
-		create("UISizeConstraint", { MaxSize = Vector2.new(520, math.huge) }),
-		create("Frame", {
-			Name = "Body",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-		}, {
-			create("UIPadding", {
-				PaddingTop = UDim.new(0, 12),
-				PaddingBottom = UDim.new(0, 12),
-				PaddingLeft = UDim.new(0, 12),
-				PaddingRight = UDim.new(0, 12),
-			}),
-			create("UIListLayout", {
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				Padding = UDim.new(0, 8),
-			}),
-			header,
-			tabRow,
-			content,
-		}),
-		closeButton, -- on top of the body, outside its layout
-	})
+		Size = UDim2.fromOffset(WIDE_W, WIDE_H),
+		BackgroundTransparency = 1,
+	}, { fit, inner })
 	local gui = create("ScreenGui", {
 		Name = "Wardrobe",
 		DisplayOrder = 13,
@@ -403,102 +1222,247 @@ function WardrobeView.new(
 		SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 		Enabled = false,
-	}, { panel })
+	}, { window })
 
 	local self = setmetatable({
 		backdrop = backdrop,
 		gui = gui,
+		window = window,
+		fit = fit,
 		pop = pop,
+		decor = decor,
+		tabStrip = tabStrip,
+		card = card,
+		closeButton = closeButton,
 		tabs = tabs,
+		pages = pages,
+		dividers = dividers,
+		previewPane = previewPane,
+		grid = grid,
+		preview = preview,
 		cards = cards,
 		slot = Cosmetics.SLOTS[1].id,
+		selected = Cosmetics.DEFAULTS.BlockSkin,
 		wardrobe = { owned = {}, equipped = {} },
+		pictures = { wallpaper = "", board = "" },
+		wide = true,
 		onClose = onClose,
 		keyConnection = nil,
 		connections = {},
 	}, WardrobeView)
 
+	local function equip(item: Cosmetics.Item, flashOn: Card?)
+		if Cosmetics.equipped(self.wardrobe.equipped, item.slot) ~= item.id then
+			onEquip(item.slot, item.id)
+			if flashOn and item.source == "secret" and not GuiService.ReducedMotionEnabled then
+				equipFlash(flashOn)
+			end
+		end
+	end
 	for _, slot in Cosmetics.SLOTS do
 		table.insert(
 			self.connections,
-			Clay.face(tabs[slot.id]).Activated:Connect(function()
+			tabs[slot.id].Activated:Connect(function()
+				Audio.play("click")
 				self.slot = slot.id
 				self:render()
 			end)
 		)
 	end
-	for _, card in cards do
-		table.insert(
-			self.connections,
-			Clay.face(card.button).Activated:Connect(function()
-				if Cosmetics.equipped(self.wardrobe.equipped, card.item.slot) ~= card.item.id then
-					onEquip(card.item.slot, card.item.id)
-					if card.item.source == "secret" and not GuiService.ReducedMotionEnabled then
-						equipFlash(card, panel)
-					end
-				end
-			end)
-		)
+	for _, entry in cards do
+		local item = entry.item
+		if entry.button then
+			table.insert(
+				self.connections,
+				Clay.face(entry.button).Activated:Connect(function()
+					equip(item, entry)
+				end)
+			)
+		else
+			table.insert(
+				self.connections,
+				(entry.frame :: TextButton).Activated:Connect(function()
+					Audio.play("click")
+					self.selected = item.id
+					self:render()
+				end)
+			)
+		end
 	end
+	table.insert(
+		self.connections,
+		Clay.face(preview.button).Activated:Connect(function()
+			for _, entry in cards do
+				if entry.item.id == self.selected then
+					equip(entry.item, entry)
+				end
+			end
+		end)
+	)
 	table.insert(self.connections, closeButton.Activated:Connect(onClose))
+	table.insert(
+		self.connections,
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			self:layout()
+			self:render()
+		end)
+	)
 
 	backdrop.Parent = playerGui
 	gui.Parent = playerGui
+	self:layout()
 	self:render()
 	return self
 end
 
--- Shows the tab's cards, each with what its button can do. The one in use is gold; one not owned can't be pressed.
--- A secret item shows once owned; a tab shows once it has something to choose between.
-function WardrobeView.render(self: WardrobeView)
-	local shown: { [string]: number } = {}
-	for _, item in Cosmetics.ITEMS do
-		if Cosmetics.isVisible(self.wardrobe.owned, item.id) then
-			shown[item.slot] = (shown[item.slot] or 0) + 1
+-- Fits the screen: the window at the mockup's size, scaled as the mockup's screen would be to this one; a screen held
+-- upright gets a narrower, taller window with what sits side by side stacked.
+function WardrobeView.layout(self: WardrobeView)
+	local size = self.gui.AbsoluteSize
+	if size.X == 0 then
+		return
+	end
+	local wide = size.X >= WIDE_SCREEN and size.X > size.Y
+	self.wide = wide
+	local scale = if wide then math.min(size.X / SCREEN_W, size.Y / SCREEN_H) else size.X / (NARROW_W + 30)
+	self.fit.Scale = scale
+	self.window.Size = if wide
+		then UDim2.fromOffset(WIDE_W, WIDE_H)
+		else UDim2.fromOffset(NARROW_W, size.Y / scale - 16)
+	self.decor.Visible = wide
+
+	local tabWidth = if wide then TAB_W else math.floor((NARROW_W - 2 * 20 - 4 * 6) / 5)
+	self.tabStrip.Position = UDim2.fromOffset(if wide then TAB_LEFT else 20, CARD_TOP - TAB_SHOWN_ACTIVE)
+	local strip = self.tabStrip:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	strip.Padding = UDim.new(0, if wide then TAB_GAP else 6)
+	for _, tab in self.tabs do
+		tab.Size = UDim2.fromOffset(tabWidth, tab.Size.Y.Offset)
+		local label = (tab:FindFirstChild("Content") :: Frame):FindFirstChild("Label") :: TextLabel
+		label.TextSize = if wide then 19 else 14
+	end
+
+	local direction = if wide then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+	for slot, page in self.pages do
+		local layout = page:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+		layout.FillDirection = direction
+		local line = self.dividers[slot]
+		if line then
+			line.Visible = wide
 		end
 	end
-	for id, tab in self.tabs do
-		Clay.setStyle(tab, if id == self.slot then "primary" else "secondary")
-		tab.Visible = id == Cosmetics.SLOTS[1].id or (shown[id] or 0) > 1
+	self.previewPane.Size = if wide then UDim2.new(0, PREVIEW_W, 1, 0) else UDim2.new(1, 0, 0.5, -10)
+	self.grid.Size = if wide then UDim2.fromScale(0, 1) else UDim2.fromScale(1, 0)
+	for _, entry in self.cards do
+		if entry.button then
+			local split = if self.dividers[entry.item.slot] then 22 else 11
+			entry.frame.Size = if wide then UDim2.new(0.5, -split, 1, 0) else UDim2.new(1, 0, 0.5, -11)
+		end
 	end
+end
+
+-- Shows the tab chosen and what each card's button can do. A secret item shows once owned; the Blocks preview shows
+-- the skin chosen there.
+function WardrobeView.render(self: WardrobeView)
+	local owned, equipped = self.wardrobe.owned, self.wardrobe.equipped
+	for id, tab in self.tabs do
+		local active = id == self.slot
+		tab.Size = UDim2.fromOffset(tab.Size.X.Offset, (if active then TAB_SHOWN_ACTIVE else TAB_SHOWN) + TAB_TUCK)
+		local icon = (tab:FindFirstChild("Content") :: Frame):FindFirstChild("Icon") :: Frame
+		icon.Visible = active and self.wide
+	end
+	for id, page in self.pages do
+		page.Visible = id == self.slot
+	end
+	if not Cosmetics.isVisible(owned, self.selected) then
+		self.selected = Cosmetics.equipped(equipped, "BlockSkin")
+	end
+
+	local secretShown: { [string]: boolean } = {}
 	for _, card in self.cards do
 		local item = card.item
-		local inUse = Cosmetics.equipped(self.wardrobe.equipped, item.slot) == item.id
-		card.frame.Visible = item.slot == self.slot and Cosmetics.isVisible(self.wardrobe.owned, item.id)
-		if card.frame.Visible and self.gui.Enabled and not card.frame:FindFirstChild("Preview") then
-			-- On first sight, so a skin's atlas is fetched only once someone looks.
-			local preview = if item.slot == "BlockSkin" then blockPreview(item.id) else swatchPreview(item.id)
-			preview.Parent = card.frame
+		local secret = item.source == "secret"
+		local inUse = Cosmetics.equipped(equipped, item.slot) == item.id
+		card.frame.Visible = Cosmetics.isVisible(owned, item.id)
+		if card.frame.Visible and secret then
+			secretShown[item.slot] = true
 		end
-		Clay.face(card.button).Text = if inUse then IN_USE else USE
-		Clay.setStyle(card.button, if inUse then "reward" else "primary")
-		Clay.setEnabled(card.button, Cosmetics.canEquip(self.wardrobe.owned, item.slot, item.id))
+		if card.button then
+			styleUse(card.button, inUse, secret, Cosmetics.canEquip(owned, item.slot, item.id))
+		else
+			if card.frame.Visible and self.gui.Enabled and self.slot == "BlockSkin" and not card.built then
+				cardBlocks(card)
+			end
+			local chosen = item.id == self.selected
+			for _, part in card.selectedParts do
+				part.Visible = chosen
+			end
+			local frame = card.frame :: TextButton
+			if not secret then
+				frame.BackgroundColor3 = if chosen then PINK_CARD else CARD
+			end
+			local outline = frame:FindFirstChildOfClass("UIStroke") :: UIStroke
+			outline.Color = if chosen then PINK_LINE elseif secret then MOON_LINE else INK
+			outline.Thickness = if chosen then 3 else 2
+			for _, dash in (card.stitch :: Frame):GetDescendants() do
+				if dash:IsA("Frame") and dash.BackgroundTransparency == 0 then
+					dash.BackgroundColor3 = if chosen then PINK_DASH elseif secret then MOON_DASH else DASH
+				elseif dash:IsA("UIStroke") then
+					dash.Color = if chosen then PINK_DASH elseif secret then MOON_DASH else DASH
+				end
+			end
+			local tag, pill = card.tag :: TextLabel, card.equipped :: TextLabel
+			tag.Visible = not inUse
+			pill.Visible = inUse
+		end
+		if card.picture then
+			card.picture.Image = if item.id == "moonlit" then self.pictures.wallpaper else self.pictures.board
+		end
+	end
+	-- Before the ending a tab has only its default: one card, centred, and no line beside it.
+	local board = self.dividers.BoardTheme
+	board.Visible = self.wide and secretShown.BoardTheme == true
+
+	local item = Cosmetics.BY_ID[self.selected]
+	local preview = self.preview
+	preview.name.Text = item.name
+	preview.description.Text = item.description or DEFAULT_DESCRIPTION
+	styleUse(
+		preview.button,
+		Cosmetics.equipped(equipped, "BlockSkin") == item.id,
+		item.source == "secret",
+		Cosmetics.canEquip(owned, "BlockSkin", item.id)
+	)
+	if self.gui.Enabled and self.slot == "BlockSkin" then
+		for _, block in preview.blocks do
+			Block.paint(block, block:GetAttribute("PatternColor") :: number, item.id)
+		end
 	end
 end
 
--- Selects the first card's button of the tab shown, for a gamepad.
+-- Selects what a gamepad starts on in the tab shown: the previewed block card, or the first card's Use.
 function WardrobeView.selectFirst(self: WardrobeView)
 	for _, card in self.cards do
-		if card.frame.Visible then
-			GuiService.SelectedObject = Clay.face(card.button)
-			return
-		end
-	end
-end
-
--- Shows the next (+1) or previous (-1) tab that is visible, wrapping round.
-function WardrobeView.stepTab(self: WardrobeView, step: number)
-	local visible = {}
-	local at = 1
-	for _, slot in Cosmetics.SLOTS do
-		if self.tabs[slot.id].Visible then
-			table.insert(visible, slot.id)
-			if slot.id == self.slot then
-				at = #visible
+		if card.frame.Visible and card.item.slot == self.slot then
+			if card.button then
+				GuiService.SelectedObject = Clay.face(card.button)
+				return
+			elseif card.item.id == self.selected then
+				GuiService.SelectedObject = card.frame
+				return
 			end
 		end
 	end
-	self.slot = visible[(at - 1 + step) % #visible + 1]
+end
+
+-- Shows the next (+1) or previous (-1) tab, wrapping round.
+function WardrobeView.stepTab(self: WardrobeView, step: number)
+	local at = 1
+	for index, slot in Cosmetics.SLOTS do
+		if slot.id == self.slot then
+			at = index
+		end
+	end
+	self.slot = Cosmetics.SLOTS[(at - 1 + step) % #Cosmetics.SLOTS + 1].id
 	self:render()
 	self:selectFirst()
 end
@@ -508,11 +1472,19 @@ function WardrobeView.setWardrobe(self: WardrobeView, wardrobe: Cosmetics.Wardro
 	self:render()
 end
 
+-- The keepsake pictures for the Moonlit Keepsake and River's Sketchbook cards (sent after the ending).
+function WardrobeView.setPictures(self: WardrobeView, wallpaper: string, board: string)
+	self.pictures = { wallpaper = wallpaper, board = board }
+	self:render()
+end
+
 function WardrobeView.open(self: WardrobeView)
 	Audio.play("open")
 	self.backdrop.Enabled = true
 	self.gui.Enabled = true
+	self.selected = Cosmetics.equipped(self.wardrobe.equipped, "BlockSkin")
 	Clay.popIn(self.pop, OPEN_START_SCALE, Theme.Motion.Panel)
+	self:layout()
 	self:render()
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
 		self:selectFirst()

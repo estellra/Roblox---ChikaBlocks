@@ -27,6 +27,7 @@ local BlockRainView = require("../Views/BlockRainView")
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local CoopInviteView = require("../Views/CoopInviteView")
 local CornerToast = require("../Views/CornerToast")
+local CosmeticController = require("./CosmeticController")
 local DragController = require("./DragController")
 local EchoLine = require("../Views/EchoLine")
 local GameController = require("./GameController")
@@ -159,6 +160,7 @@ local function updateMenu()
 	local keepsake = if state then state.keepsake else nil
 	local worn = keepsake ~= nil and Cosmetics.equipped(equipped, "Wallpaper") == "moonlit"
 	MenuController.setKeepsake(if worn then keepsake else nil, if worn and state then state.house else nil)
+	CosmeticController.setKeepsake(keepsake)
 	local board = GameController.getBoardView()
 	if board then
 		local sketchbook = keepsake ~= nil and Cosmetics.equipped(equipped, "BoardTheme") == "sketchbook"
