@@ -77,7 +77,13 @@ Cosmetics.ITEMS = {
 		source = "secret",
 		description = "Drifting fireflies and soft stardust on every clear.",
 	},
-	{ id = "classicSfx", slot = "Sfx", name = "Cozy Chimes", source = "free" },
+	{
+		id = "classicSfx",
+		slot = "Sfx",
+		name = "Cozy Chimes",
+		source = "free",
+		description = "Warm wooden taps and gentle chimes.",
+	},
 	{
 		id = "musicbox",
 		slot = "Sfx",

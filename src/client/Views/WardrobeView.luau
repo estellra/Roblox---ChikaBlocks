@@ -16,6 +16,7 @@ local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Audio = require("../Util/Audio")
 local Block = require("./Block")
 local Clay = require("./Clay")
+local ComboPopup = require("./ComboPopup")
 local Theme = require("./Theme")
 local create = require("./Create")
 
@@ -26,7 +27,12 @@ local EQUIPPED = "✓ Equipped"
 local GIFT = "★ A gift from River?"
 local GIFT_EQUIPPED = "★ Equipped"
 local DEFAULT_DESCRIPTION = "Default"
-local SFX_SAMPLE = "clear" -- the cue a sound set's ▶ plays
+local HINT = "Tap ▶ to preview"
+local SAMPLE_CUES = { "place", "clear", "combo" } -- what a sound pack's ▶ plays, one after another
+local CUE_NAMES: { [string]: string } = { place = "Place", clear = "Clear", combo = "Combo" }
+local CUE_GAP = 0.85 -- seconds from one to the next
+local FX_CHEER = "Combo x3!" -- what the Combo FX cards' cheer says
+local FX_EVERY = 2.4 -- seconds between two plays of the Combo FX cards' effect
 
 -- Sizes in design pixels: the mockup (2000×1125) at half size. The window is the card's width, from the title's top.
 local WIDE_W, WIDE_H = 700, 490
@@ -39,6 +45,7 @@ local TAB_SHOWN, TAB_SHOWN_ACTIVE, TAB_TUCK = 30, 36, 14 -- above the card; unde
 local CARD_TOP = TITLE_H + 8 + TAB_SHOWN
 local CLOSE_SIZE = 40
 local BLOCK_CARD_H = 156 -- two rows fit the card without scrolling
+local SFX_CARD_H = 114 -- a sound pack's card: two of them, the heading and the footer fill the card
 local PREVIEW_W = 296
 local OPEN_START_SCALE = 0.94 -- the window grows from this as the screen opens
 local CLOSE_KEYS: { [Enum.KeyCode]: boolean } = {
@@ -109,7 +116,7 @@ local PATTERN = {
 }
 local CARD_COLORS = { 1, 5, 8 } -- the three blocks a small card shows
 -- Washi tape on these cards' corners (0 top left, 1 bottom right), as in the mockups.
-local TAPE: { [string]: number } = { classic = 0, gem = 1, sky = 0 }
+local TAPE: { [string]: number } = { classic = 0, gem = 1, sky = 0, classicSfx = 0 }
 -- Block pieces floating on the sky around the window (design pixels from its top left), as in the mockups.
 local DECOR_CELL = 24
 local DECOR = {
@@ -117,6 +124,19 @@ local DECOR = {
 	{ cells = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 2, 1 }, { 2, 2 } }, color = 1, at = Vector2.new(-72, 325), turn = 32 },
 	{ cells = { { 2, 0 }, { 0, 1 }, { 1, 1 }, { 2, 1 } }, color = 5, at = Vector2.new(782, 185), turn = 24 },
 	{ cells = { { 1, 0 }, { 1, 1 }, { 1, 2 }, { 0, 2 } }, color = 6, at = Vector2.new(765, 407), turn = -35 },
+}
+
+-- What changes on a sound pack's card while its sample plays.
+type Listen = {
+	face: TextButton,
+	lip: Frame,
+	pause: Frame,
+	wave: Frame,
+	bars: { Frame },
+	cues: { [string]: TextLabel },
+	track: Frame,
+	fill: Frame,
+	glow: Frame,
 }
 
 type Card = {
@@ -129,6 +149,8 @@ type Card = {
 	selectedParts: { GuiObject }, -- a block card's pink glow and sparkles
 	stitch: Frame?,
 	picture: ImageLabel?, -- the keepsake picture of Moonlit Keepsake and River's Sketchbook
+	fx: ComboPopup.ComboPopup?, -- a Combo FX card's effect, played over its picture
+	listen: Listen?, -- a sound pack's ▶ and what lights up as its sample plays
 }
 
 type Preview = { blocks: { Frame }, name: TextLabel, description: TextLabel, button: Frame }
@@ -162,6 +184,9 @@ export type WardrobeView = typeof(setmetatable(
 		onClose: () -> (),
 		keyConnection: RBXScriptConnection?,
 		connections: { RBXScriptConnection },
+		fxThread: thread?, -- plays the Combo FX cards' effects while their tab shows
+		listening: { card: Card, threads: { thread }, tween: Tween }?, -- the sound pack whose sample plays
+		sfxCount: TextLabel, -- the SFX tab's footer
 	},
 	WardrobeView
 ))
@@ -198,16 +223,17 @@ local function stroke(color: Color3, thickness: number, transparency: number?): 
 	return create("UIStroke", { Color = color, Thickness = thickness, Transparency = transparency or 0 })
 end
 
+-- The gold star; white on buttons and lilac on the moonlit cards (`color`) are the plain sparkle, tinted.
 local function sparkle(at: UDim2, size: number, color: Color3, props: { [string]: any }?): ImageLabel
-	local image = Theme.Images.CosmeticSparkle
+	local tinted = color == Color3.new(1, 1, 1) or color == MOON_SPARK
 	local label = create("ImageLabel", {
 		Name = "Sparkle",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = at,
 		Size = UDim2.fromOffset(size, size),
 		BackgroundTransparency = 1,
-		Image = if image ~= "" then image else Theme.Images.SparkleWhite,
-		ImageColor3 = color,
+		Image = if tinted then Theme.Images.SparkleWhite else Theme.Images.CosmeticSparkle,
+		ImageColor3 = if tinted then color else Color3.new(1, 1, 1),
 		ZIndex = 4,
 	})
 	for key, prop in props or {} do
@@ -289,70 +315,32 @@ end
 
 -- A strip of washi tape across a card's corner.
 local function tape(parent: GuiObject, which: number, length: number)
-	local image = Theme.Images.CosmeticTape
-	local strip = create(if image ~= "" then "ImageLabel" else "Frame", {
+	create("ImageLabel", {
 		Name = "Tape",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = if which == 0 then UDim2.fromOffset(12, 10) else UDim2.new(1, -12, 1, -10),
-		Size = UDim2.fromOffset(length, math.round(length / 3.2)),
+		Size = UDim2.fromOffset(length, math.round(length / 4.2)),
 		Rotation = -38,
-		BackgroundColor3 = Color3.fromHex("#e9d6b2"),
-		BackgroundTransparency = if image ~= "" then 1 else 0.12,
-		BorderSizePixel = 0,
+		BackgroundTransparency = 1,
+		Image = Theme.Images.CosmeticTape,
 		ZIndex = 6,
 		Parent = parent,
 	})
-	if image ~= "" then
-		(strip :: ImageLabel).Image = image
-	else
-		stroke(Color3.fromHex("#cbb38a"), 1, 0.4).Parent = strip
-		for i = 1, 3 do -- faint stripes
-			create("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(i / 4, 0.5),
-				Size = UDim2.new(0, 3, 1, 0),
-				Rotation = 30,
-				BackgroundColor3 = Color3.new(1, 1, 1),
-				BackgroundTransparency = 0.55,
-				BorderSizePixel = 0,
-				ZIndex = 6,
-				Parent = strip,
-			})
-		end
-	end
 end
 
 -- A little paper scrap tucked on a secret card's edge.
 local function note(parent: GuiObject, at: UDim2, turn: number)
-	local image = Theme.Images.CosmeticNote
-	local scrap = create(if image ~= "" then "ImageLabel" else "Frame", {
+	create("ImageLabel", {
 		Name = "Note",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = at,
-		Size = UDim2.fromOffset(20, 26),
+		Size = UDim2.fromOffset(32, 30),
 		Rotation = turn,
-		BackgroundColor3 = Color3.fromHex("#fdfbff"),
-		BackgroundTransparency = if image ~= "" then 1 else 0,
-		BorderSizePixel = 0,
+		BackgroundTransparency = 1,
+		Image = Theme.Images.CosmeticNote,
 		ZIndex = 6,
 		Parent = parent,
 	})
-	if image ~= "" then
-		(scrap :: ImageLabel).Image = image
-	else
-		corner(3).Parent = scrap
-		stroke(MOON_LINE, 1.5).Parent = scrap
-		for i = 1, 3 do
-			create("Frame", {
-				Position = UDim2.fromOffset(4, 6 + i * 4),
-				Size = UDim2.new(1, -8, 0, 1),
-				BackgroundColor3 = MOON_LINE,
-				BorderSizePixel = 0,
-				ZIndex = 6,
-				Parent = scrap,
-			})
-		end
-	end
 end
 
 -- Cream paper ruled in `cols` × `rows` squares.
@@ -406,61 +394,17 @@ local function moonGradient(): UIGradient
 	return create("UIGradient", { Color = ColorSequence.new(MOON_TOP, MOON_BOTTOM), Rotation = 90 })
 end
 
--- What a stand-in picture shows: its background and a few marks over it.
-local function standIn(frame: Frame, id: string)
-	if id == "pop" then
-		local paper = gridPaper(10, 4)
-		paper.Size = UDim2.fromScale(1, 1)
-		paper.Parent = frame
-		local combo = text("Combo", "Combo!", Theme.Fonts.Title, 34, GOLD, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 0.5),
-			Rotation = -10,
-			ZIndex = 3,
-			Parent = frame,
-		})
-		stroke(INK, 2.5).Parent = combo
-		for i, at in { { 0.25, 0.25 }, { 0.75, 0.2 }, { 0.2, 0.78 }, { 0.8, 0.75 }, { 0.62, 0.86 } } do
-			local color = Theme.Colors.Pieces[({ 2, 5, 1, 7, 6 })[i]]
-			sparkle(UDim2.fromScale(at[1], at[2]), 16, color).Parent = frame
-		end
-	elseif id == "classicSfx" then
-		frame.BackgroundColor3 = CARD
-		text("Notes", "♪   ♫   ♪   ♫", Theme.Fonts.Title, 44, Color3.fromHex("#f2a0a8"), {
-			Size = UDim2.fromScale(1, 1),
-			Parent = frame,
-		})
-		for _, at in { { 0.2, 0.3 }, { 0.5, 0.75 }, { 0.82, 0.32 } } do
-			sparkle(UDim2.fromScale(at[1], at[2]), 14, GOLD).Parent = frame
-		end
-	else -- the night items: paperstars, musicbox, and moonlit until its picture comes
-		frame.BackgroundColor3 = Color3.new(1, 1, 1)
-		nightGradient().Parent = frame
-		if id == "musicbox" then
-			text(
-				"Notes",
-				"♪   ♫   ♪",
-				Theme.Fonts.Title,
-				44,
-				GOLD,
-				{ Size = UDim2.fromScale(1, 1), Parent = frame }
-			)
-		end
-		for i, at in { { 0.15, 0.3 }, { 0.35, 0.7 }, { 0.55, 0.25 }, { 0.7, 0.6 }, { 0.88, 0.3 }, { 0.25, 0.5 } } do
-			sparkle(UDim2.fromScale(at[1], at[2]), if i % 2 == 0 then 12 else 18, GOLD).Parent = frame
-		end
+-- Moonlit Keepsake's picture until its image comes: a night sky with a few stars.
+local function nightSky(frame: Frame)
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	nightGradient().Parent = frame
+	for i, at in { { 0.15, 0.3 }, { 0.35, 0.7 }, { 0.55, 0.25 }, { 0.7, 0.6 }, { 0.88, 0.3 }, { 0.25, 0.5 } } do
+		sparkle(UDim2.fromScale(at[1], at[2]), if i % 2 == 0 then 12 else 18, GOLD).Parent = frame
 	end
 end
 
 -- A card's picture. Moonlit Keepsake and River's Sketchbook get their image from setPictures (it comes after the
--- ending); the others are drawn, or an uploaded image (Theme.Images.Cosmetic*) once there is one.
-local ART: { [string]: string } = {
-	pop = Theme.Images.CosmeticSoftPop,
-	paperstars = Theme.Images.CosmeticStarlight,
-	classicSfx = Theme.Images.CosmeticChimes,
-	musicbox = Theme.Images.CosmeticMusicBox,
-}
+-- ending); a Combo FX card's is a bit of board, for its effect to play over (see fxStage).
 local function picture(item: Cosmetics.Item): (Frame, ImageLabel?)
 	local secret = item.source == "secret"
 	local frame = create("Frame", {
@@ -476,16 +420,19 @@ local function picture(item: Cosmetics.Item): (Frame, ImageLabel?)
 		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
 	})
 	local image: ImageLabel? = nil
-	local art = ART[item.id]
 	if item.id == "sky" then
 		Clay.sky("Sky").Parent = frame
 	elseif item.id == "cream" then
 		local beige, grid = littleBoard()
 		grid.Size = UDim2.fromScale(1, 1)
 		beige.Parent = frame
+	elseif item.slot == "ComboFx" then
+		local paper = gridPaper(10, 6)
+		paper.Size = UDim2.fromScale(1, 1)
+		paper.Parent = frame
 	elseif item.id == "moonlit" or item.id == "sketchbook" then
 		if item.id == "moonlit" then
-			standIn(frame, item.id)
+			nightSky(frame)
 		else
 			frame.BackgroundColor3 = Color3.fromHex("#efe9fb")
 		end
@@ -497,44 +444,20 @@ local function picture(item: Cosmetics.Item): (Frame, ImageLabel?)
 			ZIndex = 5,
 			Parent = frame,
 		})
-	elseif art and art ~= "" then
-		create("ImageLabel", {
-			Name = "Image",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			ScaleType = Enum.ScaleType.Crop,
-			Image = art,
-			Parent = frame,
-		})
-	else
-		standIn(frame, item.id)
 	end
 	return frame, image
 end
 
--- The ▶ on a sound set's picture: plays one of its sounds.
-local function playButton(item: Cosmetics.Item): TextButton
-	local secret = item.source == "secret"
-	local button = create("TextButton", {
-		Name = "Play",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -10, 1, -10),
-		Size = UDim2.fromOffset(30, 30),
-		BackgroundColor3 = if secret then Color3.fromHex("#e9e2fb") else Color3.new(1, 1, 1),
-		AutoButtonColor = true,
-		FontFace = Theme.Fonts.Title,
-		TextSize = 14,
-		TextColor3 = if secret then MOON_INK else INK,
-		Text = "▶",
-		ZIndex = 7,
-	}, {
-		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-		stroke(if secret then MOON_LINE else PICTURE_LINE, 2),
+-- The real combo cheer over a Combo FX card's picture: the bubble in its top part, the sparkles over all of it.
+local function fxStage(frame: Frame): ComboPopup.ComboPopup
+	local strip = create("Frame", {
+		Name = "CheerStrip",
+		Size = UDim2.fromScale(1, 0.42),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Parent = frame,
 	})
-	button.Activated:Connect(function()
-		Audio.play(SFX_SAMPLE, nil, secret)
-	end)
-	return button
+	return ComboPopup.new(frame, strip)
 end
 
 -- Little white sparkles in the corners of a big button's face, as in the mockups.
@@ -655,6 +578,8 @@ local function blockCard(item: Cosmetics.Item, order: number): Card
 		selectedParts = selectedParts,
 		stitch = stitch(frame, if secret then MOON_DASH else DASH, 6, BLOCK_CARD_H),
 		picture = nil,
+		fx = nil,
+		listen = nil,
 	}
 end
 
@@ -691,15 +616,429 @@ local function cardBlocks(card: Card)
 	row.Parent = card.frame
 end
 
+-- The ▶ on a sound pack's card, a round button on a lip: plays a short sample of the pack; ❚❚ (stop) while it plays.
+local function listenButton(): (Frame, TextButton, Frame)
+	local face = create("TextButton", {
+		Name = "Face",
+		Size = UDim2.fromOffset(44, 44),
+		AutoButtonColor = false,
+		FontFace = Theme.Fonts.Title,
+		TextSize = 20,
+		TextColor3 = INK,
+		Text = "▶",
+		ZIndex = 3,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = INK, Thickness = 2.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+	})
+	local pause = create("Frame", {
+		Name = "Pause",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(16, 16),
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 3,
+		Parent = face,
+	})
+	for side = 0, 1 do
+		create("Frame", {
+			Position = UDim2.fromScale(side * 0.62, 0),
+			Size = UDim2.fromScale(0.38, 1),
+			BackgroundColor3 = INK,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			Parent = pause,
+		}, { corner(2) })
+	end
+	local root = create("Frame", {
+		Name = "Listen",
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(44, 48),
+		BackgroundTransparency = 1,
+	}, {
+		create("Frame", {
+			Name = "Lip",
+			Position = UDim2.fromOffset(0, 4),
+			Size = UDim2.fromOffset(44, 44),
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke", { Color = INK, Thickness = 2.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+		}),
+		face,
+	})
+	return root, face, pause
+end
+
+-- A little sound wave in a rounded box beside the ▶: soft blue bars on cream, or bright bars on a night box for River's.
+local WAVE = { 0.42, 0.8, 0.5, 0.66, 0.36, 0.58, 0.44 }
+local WAVE_NIGHT = { "#f6a5c0", "#ffd36e", "#9fd3f7", "#c9b6f2", "#f6a5c0", "#ffd36e", "#9fd3f7" }
+local function waveBox(secret: boolean): (Frame, { Frame })
+	local box = create("Frame", {
+		Name = "Wave",
+		LayoutOrder = 2,
+		Size = UDim2.fromOffset(64, 46),
+		BackgroundColor3 = if secret then Color3.new(1, 1, 1) else Color3.fromHex("#f6ecdd"),
+		BorderSizePixel = 0,
+	}, {
+		corner(10),
+		stroke(if secret then Color3.fromHex("#5b4b8a") else PICTURE_LINE, 2),
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 3),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	if secret then
+		create("UIGradient", {
+			Color = ColorSequence.new(Color3.fromHex("#5a4a93"), Color3.fromHex("#3a3270")),
+			Rotation = 90,
+			Parent = box,
+		})
+	end
+	local bars = {}
+	for index, height in WAVE do
+		local bar = create("Frame", {
+			Name = "Bar",
+			LayoutOrder = index,
+			Size = UDim2.new(0, 5, height, 0),
+			BackgroundColor3 = if secret then Color3.fromHex(WAVE_NIGHT[index]) else Color3.fromHex("#8ccaf2"),
+			BorderSizePixel = 0,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		if not secret then
+			stroke(Color3.fromHex("#4f8fc0"), 1).Parent = bar
+		end
+		bar.Parent = box
+		table.insert(bars, bar)
+	end
+	return box, bars
+end
+
+-- A small pill: "Default" beside a name, or one of the cues a pack's sample plays (Place, Clear, Combo).
+local function smallPill(name: string, value: string, order: number): TextLabel
+	local label = text(name, value, Theme.Fonts.Label, 13, INK, {
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(0, 22),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 0,
+		TextTruncate = Enum.TextTruncate.None,
+	}, { create("UIStroke", { Color = DASH, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+	pillShape(label, 10)
+	return label
+end
+
+-- How a cue's pill looks: gold with a ♪ while its sound plays.
+local function styleCue(pill: TextLabel, cue: string, playing: boolean, secret: boolean)
+	pill.Text = if playing then `♪ {CUE_NAMES[cue]}` else CUE_NAMES[cue]
+	pill.BackgroundColor3 = if playing then GOLD elseif secret then Color3.new(1, 1, 1) else CARD
+	local outline = pill:FindFirstChildOfClass("UIStroke") :: UIStroke
+	outline.Color = if playing then Color3.fromHex("#e2a73c") elseif secret then MOON_DASH else DASH
+end
+
+-- How a sound pack's card looks while its sample plays, or not.
+local function styleListen(listen: Listen, secret: boolean, playing: boolean)
+	listen.face.BackgroundColor3 = if playing
+		then GOLD
+		elseif secret then Color3.fromHex("#dccdf7")
+		else Color3.fromHex("#a9dbff")
+	listen.lip.BackgroundColor3 = if playing
+		then Color3.fromHex("#e2a73c")
+		elseif secret then Color3.fromHex("#a991de")
+		else Color3.fromHex("#62b2e8")
+	listen.face.Text = if playing then "" else "▶"
+	listen.pause.Visible = playing
+	listen.glow.Visible = playing
+	listen.track.Visible = playing
+	listen.fill.Size = UDim2.fromScale(0, 1)
+	for cue, pill in listen.cues do
+		styleCue(pill, cue, false, secret)
+	end
+	for index, bar in listen.bars do
+		bar.Size = UDim2.new(0, 5, WAVE[index], 0)
+	end
+end
+
+-- A sound pack's card, a long low one: ▶ and its sound wave, its name, description and the cues it changes, then Use.
+-- Playing its sample lights the card up, shows the cue playing and a bar filling as it goes.
+local function sfxCard(item: Cosmetics.Item, order: number): Card
+	local secret = item.source == "secret"
+	local listenRoot, face, pause = listenButton()
+	local wave, bars = waveBox(secret)
+	local button = Clay.button({
+		name = "Use",
+		text = USE,
+		style = "primary",
+		order = 4,
+		size = UDim2.fromOffset(120, 50),
+		textSize = 22,
+	})
+	buttonSparkles(button)
+	local nameRow = create("Frame", {
+		Name = "NameRow",
+		LayoutOrder = 1,
+		Size = UDim2.new(1, 0, 0, 28),
+		BackgroundTransparency = 1,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 8),
+		}),
+		text("ItemName", item.name, Theme.Fonts.Title, 22, INK, {
+			LayoutOrder = 1,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			TextTruncate = Enum.TextTruncate.None,
+		}),
+	})
+	if not secret then
+		local default = smallPill("Default", DEFAULT_DESCRIPTION, 2)
+		default.BackgroundColor3 = Color3.fromHex("#fde0c4")
+		default.TextColor3 = Color3.fromHex("#b8743a")
+		local outline = default:FindFirstChildOfClass("UIStroke") :: UIStroke
+		outline.Color = Color3.fromHex("#f3c79e")
+		default.Parent = nameRow
+	end
+	local cues = create("Frame", {
+		Name = "Cues",
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, 22),
+		BackgroundTransparency = 1,
+	}, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 8),
+		}),
+	})
+	local pills: { [string]: TextLabel } = {}
+	for index, cue in SAMPLE_CUES do
+		local pill = smallPill(cue, CUE_NAMES[cue], index)
+		styleCue(pill, cue, false, secret)
+		pill.Parent = cues
+		pills[cue] = pill
+	end
+	local words = create("Frame", {
+		Name = "Words",
+		LayoutOrder = 3,
+		Size = UDim2.fromScale(0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, {
+		create("UIFlexItem", { FlexMode = Enum.UIFlexMode.Fill }),
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+		nameRow,
+		text(
+			"Description",
+			item.description or DEFAULT_DESCRIPTION,
+			Theme.Fonts.Body,
+			15,
+			if secret then MOON_INK else MUTED,
+			{
+				LayoutOrder = 2,
+				Size = UDim2.new(1, 0, 0, 20),
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}
+		),
+		cues,
+	})
+	local track = create("Frame", {
+		Name = "Progress",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 24, 1, -17),
+		Size = UDim2.new(1, -48, 0, 7),
+		BackgroundColor3 = if secret then Color3.fromHex("#d9cdf5") else Color3.fromHex("#efe3cf"),
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 3,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local fill = create("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = GOLD,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+		Parent = track,
+	}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local glow = create("Frame", { -- pink light round the card whose sample plays
+		Name = "Glow",
+		Position = UDim2.fromOffset(-4, -4),
+		Size = UDim2.new(1, 8, 1, 8),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, { corner(22), stroke(PINK_LINE, 6, 0.55) })
+	local frame = create("Frame", {
+		Name = item.id,
+		LayoutOrder = order,
+		Size = UDim2.new(1, 0, 0, SFX_CARD_H),
+		BackgroundColor3 = if secret then Color3.new(1, 1, 1) else CARD,
+		BorderSizePixel = 0,
+	}, {
+		corner(18),
+		stroke(if secret then MOON_LINE else INK, if secret then 3 else 2.5),
+		glow,
+		create("Frame", { -- a soft colored edge down the card's left side
+			Name = "Edge",
+			Position = UDim2.fromOffset(4, 14),
+			Size = UDim2.new(0, 6, 1, -28),
+			BackgroundColor3 = if secret then MOON_SPARK else Color3.fromHex("#a9dbff"),
+			BorderSizePixel = 0,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }),
+		create("Frame", {
+			Name = "Body",
+			Size = UDim2.new(1, 0, 1, -18), -- the progress bar has the bottom
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+		}, {
+			create("UIPadding", {
+				PaddingTop = UDim.new(0, 8),
+				PaddingLeft = UDim.new(0, 24),
+				PaddingRight = UDim.new(0, 24),
+			}),
+			create("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 14),
+			}),
+			listenRoot,
+			wave,
+			words,
+			button,
+		}),
+		track,
+	})
+	if secret then
+		moonGradient().Parent = frame
+		local gift = giftPill(14)
+		gift.AnchorPoint = Vector2.new(0, 0.5) -- on the top edge, as in the mockup
+		gift.Position = UDim2.fromOffset(24, 0)
+		gift.ZIndex = 8
+		pillShape(gift, 10)
+		gift.Parent = frame
+		for _, spec in { { 1, -26, 0, 20, 18 }, { 1, -14, 0, 34, 9 }, { 1, -168, 1, -36, 14 }, { 0, 16, 1, -30, 10 } } do
+			sparkle(UDim2.new(spec[1], spec[2], spec[3], spec[4]), spec[5], GOLD).Parent = frame
+		end
+	end
+	if TAPE[item.id] then
+		tape(frame, TAPE[item.id], 58)
+	end
+	local listen: Listen = {
+		face = face,
+		lip = listenRoot:FindFirstChild("Lip") :: Frame,
+		pause = pause,
+		wave = wave,
+		bars = bars,
+		cues = pills,
+		track = track,
+		fill = fill,
+		glow = glow,
+	}
+	styleListen(listen, secret, false)
+	return {
+		item = item,
+		frame = frame,
+		button = button,
+		built = true,
+		tag = nil,
+		equipped = nil,
+		selectedParts = {},
+		stitch = stitch(frame, if secret then MOON_DASH else DASH, 8, 900),
+		picture = nil,
+		fx = nil,
+		listen = listen,
+	}
+end
+
+-- The SFX tab's heading: "Sound Packs" and a hint to try them.
+local function sfxHeading(): Frame
+	-- The sparkles get a frame of their own after the words: placed by scale on a label sized to its text, they land
+	-- on it.
+	local sparkles = create("Frame", { LayoutOrder = 2, Size = UDim2.new(0, 30, 1, 0), BackgroundTransparency = 1 })
+	for _, spec in { { 8, 0.18, 16 }, { 20, 0.55, 9 }, { 4, 0.86, 5 } } do
+		sparkle(UDim2.new(0, spec[1], spec[2], 0), spec[3], INK, { Parent = sparkles })
+	end
+	local heading = create("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, {
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 2),
+		}),
+		text("Heading", "Sound Packs", Theme.Fonts.Title, 28, INK, {
+			LayoutOrder = 1,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			TextTruncate = Enum.TextTruncate.None,
+		}),
+		sparkles,
+	})
+	local hint = create("Frame", {
+		Name = "Hint",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromScale(1, 0.5),
+		Size = UDim2.fromOffset(0, 30),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Color3.fromHex("#fdeedb"),
+		BorderSizePixel = 0,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		stroke(Color3.fromHex("#f0cfa6"), 1.5),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 12) }),
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+		}),
+		create("ImageLabel", {
+			LayoutOrder = 1,
+			Size = UDim2.fromOffset(18, 18),
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			Image = Theme.Images.CosmeticIconSfx,
+		}),
+		text("Words", HINT, Theme.Fonts.Label, 15, INK, {
+			LayoutOrder = 2,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			TextTruncate = Enum.TextTruncate.None,
+		}),
+	})
+	return create("Frame", {
+		Name = "Heading",
+		LayoutOrder = 0,
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundTransparency = 1,
+	}, { create("UIPadding", { PaddingLeft = UDim.new(0, 4) }), heading, hint })
+end
+
+-- Under the sound packs, in a dashed box: how many are unlocked (render sets the words).
+local function sfxFooter(): (Frame, TextLabel)
+	local words = text("Words", "", Theme.Fonts.Body, 15, MUTED, {
+		Size = UDim2.fromScale(1, 1),
+		TextTruncate = Enum.TextTruncate.None,
+	})
+	local box = create("Frame", {
+		Name = "Footer",
+		LayoutOrder = 9,
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundTransparency = 1,
+	}, { words })
+	stitch(box, DASH, 0, 900)
+	return box, words
+end
+
 -- A card on the other tabs: its picture, name, description and Use button.
 local function pairCard(item: Cosmetics.Item, order: number): Card
 	local secret = item.source == "secret"
 	local align = if item.slot == "Wallpaper" then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 	local button = useButton(4)
 	local pictureFrame, image = picture(item)
-	if item.slot == "Sfx" then
-		playButton(item).Parent = pictureFrame
-	end
 	local frame = create("Frame", {
 		Name = item.id,
 		LayoutOrder = order,
@@ -772,6 +1111,8 @@ local function pairCard(item: Cosmetics.Item, order: number): Card
 		selectedParts = {},
 		stitch = stitch(frame, if secret then MOON_DASH else DASH, 8, 480),
 		picture = image,
+		fx = if item.slot == "ComboFx" then fxStage(pictureFrame) else nil,
+		listen = nil,
 	}
 end
 
@@ -798,15 +1139,14 @@ local function newPreview(): (Frame, Preview)
 		Block.decorate(block)
 		table.insert(blocks, block)
 	end
-	local mascot = Theme.Images.CosmeticMascot
 	create("ImageLabel", {
 		Name = "Mascot",
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, -2, 1, 26),
-		Size = UDim2.fromOffset(84, 84),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.fromOffset(76, 90),
 		BackgroundTransparency = 1,
 		ScaleType = Enum.ScaleType.Fit,
-		Image = if mascot ~= "" then mascot else Theme.Images.MascotHappy,
+		Image = Theme.Images.CosmeticMascot,
 		ZIndex = 4,
 		Parent = beige,
 	})
@@ -863,52 +1203,22 @@ local function divider(order: number): Frame
 	}, { strip })
 end
 
+local TAB_ICONS: { [string]: string } = {
+	BlockSkin = Theme.Images.CosmeticIconBlocks,
+	Wallpaper = Theme.Images.CosmeticIconWallpaper,
+	BoardTheme = Theme.Images.CosmeticIconBoard,
+	ComboFx = Theme.Images.CosmeticIconComboFx,
+	Sfx = Theme.Images.CosmeticIconSfx,
+}
 local function tabIcon(slot: string): GuiObject
-	local images: { [string]: string } = {
-		BlockSkin = Theme.Images.CosmeticIconBlocks,
-		Wallpaper = Theme.Images.CosmeticIconWallpaper,
-		BoardTheme = Theme.Images.CosmeticIconBoard,
-		ComboFx = Theme.Images.CosmeticIconComboFx,
-		Sfx = Theme.Images.CosmeticIconSfx,
-	}
-	local holder = create("Frame", {
+	return create("ImageLabel", {
 		Name = "Icon",
 		LayoutOrder = 1,
-		Size = UDim2.fromOffset(24, 24),
+		Size = UDim2.fromOffset(26, 26),
 		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = TAB_ICONS[slot],
 	})
-	local image = images[slot]
-	if image ~= "" then
-		create("ImageLabel", {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			Image = image,
-			Parent = holder,
-		})
-	elseif slot == "BlockSkin" or slot == "BoardTheme" then
-		local cells = if slot == "BlockSkin"
-			then { { 0, 0 }, { 0, 1 }, { 1, 1 } }
-			else { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } }
-		for _, cell in cells do
-			create("Frame", {
-				Position = UDim2.fromOffset(1 + cell[1] * 11, 1 + cell[2] * 11),
-				Size = UDim2.fromOffset(10, 10),
-				BackgroundColor3 = if slot == "BlockSkin" then Theme.Colors.Pieces[5] else Color3.new(1, 1, 1),
-				BackgroundTransparency = if slot == "BlockSkin" then 0 else 1,
-				BorderSizePixel = 0,
-				Parent = holder,
-			}, { corner(2), stroke(INK, 2) })
-		end
-	elseif slot == "ComboFx" then
-		sparkle(UDim2.fromScale(0.5, 0.5), 22, INK, { ZIndex = 1, Parent = holder })
-	else
-		text("Glyph", if slot == "Wallpaper" then "☁" else "♫", Theme.Fonts.Title, 30, INK, {
-			Size = UDim2.fromScale(1, 1),
-			TextTruncate = Enum.TextTruncate.None,
-			Parent = holder,
-		})
-	end
-	return holder
 end
 
 local function newTab(slot: string, label: string, order: number): TextButton
@@ -1145,20 +1455,26 @@ function WardrobeView.new(
 						FillDirection = Enum.FillDirection.Horizontal,
 						HorizontalAlignment = Enum.HorizontalAlignment.Center,
 						SortOrder = Enum.SortOrder.LayoutOrder,
-						Padding = UDim.new(0, 22),
+						Padding = UDim.new(0, if slot.id == "Sfx" then 14 else 22),
 					}),
 				}
 			)
 		end
 	end
+	-- SFX lists its packs under a heading, with a footer.
+	sfxHeading().Parent = pages.Sfx
+	local sfxFooterBox, sfxCount = sfxFooter()
+	sfxFooterBox.Parent = pages.Sfx
 	-- Board puts a dashed line between its two cards, as in its mockup.
 	dividers.BoardTheme = divider(2)
 	dividers.BoardTheme.Parent = pages.BoardTheme
 	for order, item in Cosmetics.ITEMS do
 		-- The other tabs: the default left of the line, the secret item right of it.
+		local side = if item.source == "secret" then 3 else 1
 		local entry = if item.slot == "BlockSkin"
 			then blockCard(item, order)
-			else pairCard(item, if item.source == "secret" then 3 else 1)
+			elseif item.slot == "Sfx" then sfxCard(item, side)
+			else pairCard(item, side)
 		entry.frame.Parent = if item.slot == "BlockSkin" then grid else pages[item.slot]
 		table.insert(cards, entry)
 	end
@@ -1249,6 +1565,9 @@ function WardrobeView.new(
 		onClose = onClose,
 		keyConnection = nil,
 		connections = {},
+		fxThread = nil,
+		listening = nil,
+		sfxCount = sfxCount,
 	}, WardrobeView)
 
 	local function equip(item: Cosmetics.Item, flashOn: Card?)
@@ -1271,6 +1590,15 @@ function WardrobeView.new(
 	end
 	for _, entry in cards do
 		local item = entry.item
+		local listen = entry.listen
+		if listen then
+			table.insert(
+				self.connections,
+				listen.face.Activated:Connect(function()
+					self:listen(entry)
+				end)
+			)
+		end
 		if entry.button then
 			table.insert(
 				self.connections,
@@ -1344,7 +1672,7 @@ function WardrobeView.layout(self: WardrobeView)
 	local direction = if wide then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	for slot, page in self.pages do
 		local layout = page:FindFirstChildOfClass("UIListLayout") :: UIListLayout
-		layout.FillDirection = direction
+		layout.FillDirection = if slot == "Sfx" then Enum.FillDirection.Vertical else direction
 		local line = self.dividers[slot]
 		if line then
 			line.Visible = wide
@@ -1355,7 +1683,12 @@ function WardrobeView.layout(self: WardrobeView)
 	for _, entry in self.cards do
 		if entry.button then
 			local split = if self.dividers[entry.item.slot] then 22 else 11
-			entry.frame.Size = if wide then UDim2.new(0.5, -split, 1, 0) else UDim2.new(1, 0, 0.5, -11)
+			if entry.listen then
+				entry.listen.wave.Visible = wide -- an upright screen has no room for it
+				entry.button.Size = UDim2.fromOffset(if wide then 120 else 96, 50)
+			else
+				entry.frame.Size = if wide then UDim2.new(0.5, -split, 1, 0) else UDim2.new(1, 0, 0.5, -11)
+			end
 		end
 	end
 end
@@ -1367,7 +1700,7 @@ function WardrobeView.render(self: WardrobeView)
 	for id, tab in self.tabs do
 		local active = id == self.slot
 		tab.Size = UDim2.fromOffset(tab.Size.X.Offset, (if active then TAB_SHOWN_ACTIVE else TAB_SHOWN) + TAB_TUCK)
-		local icon = (tab:FindFirstChild("Content") :: Frame):FindFirstChild("Icon") :: Frame
+		local icon = (tab:FindFirstChild("Content") :: Frame):FindFirstChild("Icon") :: ImageLabel
 		icon.Visible = active and self.wide
 	end
 	for id, page in self.pages do
@@ -1387,7 +1720,8 @@ function WardrobeView.render(self: WardrobeView)
 			secretShown[item.slot] = true
 		end
 		if card.button then
-			styleUse(card.button, inUse, secret, Cosmetics.canEquip(owned, item.slot, item.id))
+			-- The SFX mockup keeps a secret pack's Use pink.
+			styleUse(card.button, inUse, secret and item.slot ~= "Sfx", Cosmetics.canEquip(owned, item.slot, item.id))
 		else
 			if card.frame.Visible and self.gui.Enabled and self.slot == "BlockSkin" and not card.built then
 				cardBlocks(card)
@@ -1436,6 +1770,104 @@ function WardrobeView.render(self: WardrobeView)
 		for _, block in preview.blocks do
 			Block.paint(block, block:GetAttribute("PatternColor") :: number, item.id)
 		end
+	end
+	self:playFx(self.gui.Enabled and self.slot == "ComboFx")
+
+	local packs = 0
+	for _, card in self.cards do
+		if card.listen and card.frame.Visible then
+			packs += 1
+		end
+	end
+	self.sfxCount.Text = `♫  {packs} sound pack{if packs == 1 then "" else "s"} unlocked · More coming soon  ♪`
+	if not (self.gui.Enabled and self.slot == "Sfx") then
+		self:listen(nil)
+	end
+end
+
+-- Plays a sound pack's sample on its card: its cues one after another, each lighting its pill, the wave bouncing and
+-- the bar filling. Its card again, or nil, stops it; one plays at a time.
+function WardrobeView.listen(self: WardrobeView, card: Card?)
+	local current = self.listening
+	if current then
+		self.listening = nil
+		for _, thread in current.threads do
+			if thread ~= coroutine.running() then
+				task.cancel(thread)
+			end
+		end
+		current.tween:Cancel()
+		styleListen(current.card.listen :: Listen, current.card.item.source == "secret", false)
+		if current.card == card then
+			return
+		end
+	end
+	if not card then
+		return
+	end
+	local listen = card.listen :: Listen
+	local secret = card.item.source == "secret"
+	styleListen(listen, secret, true)
+	local tween = TweenService:Create(
+		listen.fill,
+		TweenInfo.new(#SAMPLE_CUES * CUE_GAP, Enum.EasingStyle.Linear),
+		{ Size = UDim2.fromScale(1, 1) }
+	)
+	tween:Play()
+	local state = { card = card, threads = {}, tween = tween }
+	self.listening = state
+	table.insert(
+		state.threads,
+		task.spawn(function()
+			local random = Random.new()
+			while true do
+				for _, bar in listen.bars do
+					TweenService
+						:Create(bar, TweenInfo.new(0.14), { Size = UDim2.new(0, 5, random:NextNumber(0.25, 0.95), 0) })
+						:Play()
+				end
+				task.wait(0.14)
+			end
+		end)
+	)
+	table.insert(
+		state.threads,
+		task.spawn(function()
+			for index, cue in SAMPLE_CUES do
+				if index > 1 then
+					local last = SAMPLE_CUES[index - 1]
+					styleCue(listen.cues[last], last, false, secret)
+				end
+				styleCue(listen.cues[cue], cue, true, secret)
+				Audio.play(cue, nil, secret)
+				task.wait(CUE_GAP)
+			end
+			if self.listening == state then
+				self:listen(nil)
+			end
+		end)
+	)
+end
+
+-- Plays each Combo FX card's effect over its picture, again and again, while `on`.
+function WardrobeView.playFx(self: WardrobeView, on: boolean)
+	if on and not self.fxThread then
+		self.fxThread = task.spawn(function()
+			while true do
+				for _, card in self.cards do
+					local fx = card.fx
+					if fx and card.frame.Visible then
+						fx.scale = self.fit.Scale * self.pop.Scale
+						fx:show(FX_CHEER)
+						fx:sparkle(card.item.id)
+					end
+				end
+				task.wait(FX_EVERY)
+			end
+		end)
+	elseif not on and self.fxThread then
+		task.cancel(self.fxThread)
+		self.fxThread = nil
 	end
 end
 
@@ -1505,6 +1937,8 @@ end
 function WardrobeView.close(self: WardrobeView)
 	self.backdrop.Enabled = false
 	self.gui.Enabled = false
+	self:playFx(false)
+	self:listen(nil)
 	local selected = GuiService.SelectedObject
 	if selected and selected:IsDescendantOf(self.gui) then
 		GuiService.SelectedObject = nil

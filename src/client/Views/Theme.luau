@@ -383,20 +383,16 @@ local Theme: Theme = {
 		LeaderboardBlockGold = "rbxassetid://114778261537066", -- the podium's blocks with their coins (blocks.py)
 		LeaderboardBlockSilver = "rbxassetid://85896747254298",
 		LeaderboardBlockBronze = "rbxassetid://82851368054981",
-		-- The Cosmetic screen (its landscape mockups). "" until uploaded: WardrobeView draws a stand-in, noted per line.
-		CosmeticIconBlocks = "", -- the Blocks tab's icon (three pink blocks); stand-in: three drawn squares
-		CosmeticIconWallpaper = "", -- a cloud outline; stand-in: "☁"
-		CosmeticIconBoard = "", -- a grid in a rounded square; stand-in: a drawn grid
-		CosmeticIconComboFx = "", -- a sparkle by the tab's corner; stand-in: Sparkle tinted dark
-		CosmeticIconSfx = "", -- two music notes; stand-in: "♫"
-		CosmeticSparkle = "", -- the outlined four-point star around the title and on the cards; stand-in: SparkleWhite
-		CosmeticMascot = "", -- the bun peeking and waving at the bottom left of the block preview; stand-in: MascotHappy
-		CosmeticTape = "", -- a strip of beige washi tape on a card's corner (about 3:1); stand-in: a drawn strip
-		CosmeticNote = "", -- a little folded paper scrap on the secret cards' edges; stand-in: a drawn scrap
-		CosmeticSoftPop = "", -- Soft Pop's card: "Combo!" bursting over a cream grid; stand-in: text and sparkles
-		CosmeticStarlight = "", -- Starlight Drift's card: stardust and fireflies on a night sky; stand-in: sparkles
-		CosmeticChimes = "", -- Cozy Chimes' card: a pastel sound wave with notes; stand-in: notes on cream
-		CosmeticMusicBox = "", -- River's Music Box's card: a golden wind-up key, notes, fireflies; stand-in: notes
+		-- The Cosmetic screen (its landscape mockups; assets/cosmetic, cut.py).
+		CosmeticIconBlocks = "rbxassetid://118977925410258", -- the tabs' icons: three pink blocks
+		CosmeticIconWallpaper = "rbxassetid://75325698555163", -- a cloud
+		CosmeticIconBoard = "rbxassetid://121631776740179", -- a grid in a rounded square
+		CosmeticIconComboFx = "rbxassetid://77161310612459", -- a burst of sparkles
+		CosmeticIconSfx = "rbxassetid://130777958271062", -- two music notes
+		CosmeticSparkle = "rbxassetid://72875929435421", -- a gold four-point star, around the title and on the cards
+		CosmeticMascot = "rbxassetid://91659117218800", -- the bun waving from the block preview's bottom left corner
+		CosmeticTape = "rbxassetid://129570654788324", -- beige plaid washi tape (about 4.2:1) on a card's corner
+		CosmeticNote = "rbxassetid://108026669493668", -- a taped scrap of grid paper on the secret cards' edges
 		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" is plain paper.
 		NoteScrapA = "rbxassetid://91381352468251",
 		NoteScrapB = "rbxassetid://119074266414993",
