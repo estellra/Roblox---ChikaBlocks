@@ -27,10 +27,10 @@ local WIDE_MAX = 960 -- the card's widest, with two columns and with one
 local NARROW_MAX = 520
 local LEFT_SHARE = 0.42 -- of the width, for the picture and the bot buttons
 local COLUMN_GAP = 20
-local ART_HEIGHT_WIDE = 230
-local ART_HEIGHT_NARROW = 130
+local ART_ASPECT = 1.28 -- the picture's card with two columns, width over height
+local ART_HEIGHT_NARROW = 190
 local PILL_HEIGHT = 36
-local ICON_SIZE = 22
+local ICON_SIZE = 26
 local ICON_GAP = 6
 local CLOSE_SIZE = 48
 local HEADER_HEIGHT = 48
@@ -228,6 +228,95 @@ local function showIcon(button: Frame, shown: boolean)
 	end
 end
 
+-- Invite friends as a ticket, as in the mockup: a notch in each end and a dashed line just inside each.
+local function ticket(button: Frame)
+	local face = Clay.face(button)
+	local padding = face:FindFirstChildOfClass("UIPadding")
+	local shift = if padding then padding.PaddingLeft.Offset else 0 -- the icon's room moves what the face holds
+	face.ClipsDescendants = true -- keeps only the inner half of each notch
+	for _, side in { 0, 1 } do
+		local inward = if side == 0 then 1 else -1
+		create("Frame", {
+			Name = "Notch",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(side, if side == 0 then -shift else 0, 0.5, 0),
+			Size = UDim2.fromOffset(20, 20),
+			BackgroundColor3 = Theme.Colors.Panel,
+			ZIndex = face.ZIndex,
+			Parent = face,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Button }),
+		})
+		for dash = 0, 3 do
+			create("Frame", {
+				Name = "Dash",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(side, (if side == 0 then -shift else 0) + inward * 28, 0, 8 + dash * 10),
+				Size = UDim2.fromOffset(2, 6),
+				BackgroundColor3 = Theme.Colors.FriendsButtonShadow,
+				BorderSizePixel = 0,
+				ZIndex = face.ZIndex,
+				Parent = face,
+			})
+		end
+	end
+end
+
+-- Block pieces and sparkles floating on the sky around the card, as in the mockup. The card covers whatever of
+-- them is in its way on a narrow screen.
+local DECOR_CELL = 24
+local DECOR_PIECES = {
+	{ cells = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 2, 1 } }, color = 1, at = UDim2.fromScale(0.08, 0.68), turn = -24 },
+	{ cells = { { 0, 0 }, { 0, 1 }, { 1, 1 } }, color = 6, at = UDim2.fromScale(0.93, 0.56), turn = 18 },
+}
+local DECOR_SPARKLES = {
+	{ at = UDim2.fromScale(0.91, 0.32), size = 34, color = Color3.new(1, 1, 1) },
+	{ at = UDim2.fromScale(0.05, 0.3), size = 22, color = Color3.new(1, 1, 1) },
+}
+
+local function floatingDecor(parent: Instance)
+	local colors = Theme.Colors
+	for _, piece in DECOR_PIECES do
+		local frame = create("Frame", {
+			Name = "Piece",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = piece.at,
+			Size = UDim2.fromOffset(3 * DECOR_CELL, 2 * DECOR_CELL),
+			Rotation = piece.turn,
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+			Parent = parent,
+		})
+		for _, cell in piece.cells do
+			create("Frame", {
+				Position = UDim2.fromOffset(cell[1] * DECOR_CELL, cell[2] * DECOR_CELL),
+				Size = UDim2.fromOffset(DECOR_CELL - 2, DECOR_CELL - 2),
+				BackgroundColor3 = colors.Pieces[piece.color],
+				BackgroundTransparency = 0.3,
+				ZIndex = 2,
+				Parent = frame,
+			}, {
+				create("UICorner", { CornerRadius = UDim.new(0, 5) }),
+				create("UIStroke", { Color = colors.PieceOutlines[piece.color], Thickness = 2, Transparency = 0.3 }),
+			})
+		end
+	end
+	for _, sparkle in DECOR_SPARKLES do
+		create("ImageLabel", {
+			Name = "Sparkle",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = sparkle.at,
+			Size = UDim2.fromOffset(sparkle.size, sparkle.size),
+			BackgroundTransparency = 1,
+			Image = Theme.Images.SparkleWhite,
+			ImageColor3 = sparkle.color,
+			ZIndex = 2,
+			Parent = parent,
+		})
+	end
+end
+
 local function newRow(index: number): Row
 	local colors, fonts = Theme.Colors, Theme.Fonts
 	local name = text("Name", "", fonts.Title, 19, colors.Text, {
@@ -352,7 +441,9 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		DisplayOrder = 12,
 		ResetOnSpawn = false,
 		Enabled = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, { Clay.sky("Fill", true) })
+	floatingDecor(backdrop)
 	backdrop.IgnoreGuiInset = true
 	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 
@@ -376,15 +467,10 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		helpButton,
 	})
 
-	-- The picture: a pink card with the two friends at one board and a ribbon over its bottom edge.
-	local ribbon = Clay.pill({ name = "Ribbon", text = "Team up on one board!" })
-	ribbon.AnchorPoint = Vector2.new(0.5, 1)
-	ribbon.Position = UDim2.new(0.5, 0, 1, -10)
-	ribbon.ZIndex = 2
-	Clay.setPillHeight(ribbon, 36)
+	-- The picture: a pink card with the two friends at one board, its ribbon drawn in.
 	local art = create("Frame", {
 		Name = "Art",
-		Size = UDim2.new(1, 0, 0, ART_HEIGHT_WIDE),
+		Size = UDim2.new(1, 0, 0, ART_HEIGHT_NARROW),
 		BackgroundColor3 = colors.CoopArt,
 		BorderSizePixel = 0,
 	}, {
@@ -392,13 +478,13 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		create("UIStroke", { Color = colors.CoopArtEdge, Thickness = 4 }),
 		create("ImageLabel", {
 			Name = "Picture",
-			Position = UDim2.fromOffset(0, 8),
-			Size = UDim2.new(1, 0, 1, -36),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -12, 1, -12),
 			BackgroundTransparency = 1,
 			ScaleType = Enum.ScaleType.Fit,
-			Image = if images.CoopArt ~= "" then images.CoopArt else images.MascotCheer,
+			Image = images.CoopArt,
 		}),
-		ribbon,
 	})
 
 	-- In the picture's place while something is going on: the room the player is in with who they are with and the
@@ -537,6 +623,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		outline = colors.Outline,
 	})
 	addIcon(friendsRoot, images.IconTicket)
+	ticket(friendsRoot)
 	friendsRoot.Visible = false
 
 	-- render() lays the two columns side by side or one over the other, and moves the bot buttons between them.
@@ -688,13 +775,9 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	table.insert(self.connections, columns:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(queueFit))
 	table.insert(
 		self.connections,
+		-- One column or two, rows stacked or not, and the picture's height follow the screen (render fits the card).
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			local wide, narrow = self:shape()
-			if wide ~= self.wide or narrow ~= self.narrow then
-				self:render() -- one column or two, rows stacked or not (render fits the card)
-			else
-				queueFit()
-			end
+			self:render()
 		end)
 	)
 	-- The list's window is only known once the card is laid out; measuring it settles the card in one more step.
@@ -829,7 +912,11 @@ function CoopView.render(self: CoopView)
 	self.practiceDuelButton.Parent = bots
 	self.practiceButton.LayoutOrder = if wide then 2 else 3
 	self.practiceDuelButton.LayoutOrder = if wide then 3 else 4
-	local artHeight = if wide then ART_HEIGHT_WIDE else ART_HEIGHT_NARROW
+	-- The left column's width: the card's, less its padding and the list's scroll bar room, shared with the right.
+	local cardWidth = math.min(self.gui.AbsoluteSize.X * 0.94, WIDE_MAX) - 36 - 13
+	local artHeight = if wide
+		then math.floor((cardWidth * LEFT_SHARE - COLUMN_GAP / 2) / ART_ASPECT)
+		else ART_HEIGHT_NARROW
 	self.art.Size = UDim2.new(1, 0, 0, artHeight)
 	self.notice.Size = UDim2.new(1, 0, 0, artHeight) -- at least as tall as the picture, so nothing under it jumps
 	self.cardLimit.MaxSize = Vector2.new(if wide then WIDE_MAX else NARROW_MAX, math.huge)

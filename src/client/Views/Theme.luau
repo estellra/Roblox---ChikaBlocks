@@ -369,14 +369,13 @@ local Theme: Theme = {
 		Sparkle = "rbxassetid://133617760185793",
 		MascotHappy = "rbxassetid://118309270467534",
 		MascotCheer = "rbxassetid://93948772498372",
-		-- The Co-op screen (its landscape mockup). "" until uploaded: the picture falls back to MascotCheer, and the
-		-- buttons and the "In this server" pill show their text alone.
-		CoopArt = "", -- two buns building on one board, without the ribbon (its text is drawn in code)
-		IconDuel = "", -- crossed swords: Duel, Duel with Blocky
-		IconInvite = "", -- an envelope: Invite
-		IconBot = "", -- a robot face: Co-op with Blocky
-		IconTicket = "", -- a ticket with a plus: Invite friends
-		IconPeople = "", -- three people: In this server
+		-- The Co-op screen (its landscape mockup; assets/coop/, cut by cut.py). An icon left "" shows its text alone.
+		CoopArt = "rbxassetid://81448069903890", -- two buns building on one board, its "Team up on one board!" ribbon drawn in
+		IconDuel = "rbxassetid://93446250391508", -- crossed swords: Duel, Duel with Blocky
+		IconInvite = "rbxassetid://89421561153162", -- an envelope: Invite
+		IconBot = "rbxassetid://97275457886262", -- a robot face: Co-op with Blocky
+		IconTicket = "rbxassetid://95894233036726", -- a ticket: Invite friends
+		IconPeople = "rbxassetid://108388407590851", -- three friends: In this server
 		-- The Leaderboard screen (its landscape mockup). "" until uploaded: the podium's backdrop is plain pink with
 		-- Sparkle stars, no bunting hangs under its stage, and the footer is a gold pill instead of a ribbon.
 		LeaderboardConfetti = "", -- confetti and stars over a pink wash, behind the podium (transparent PNG)
