@@ -173,7 +173,7 @@ Khi đã mở, mỗi lần muốn vào Lobby người chơi làm lại các bư�
 * Màu pastel nhạt hơn, như một bức ảnh cũ.
 * Không có nhạc nền, chỉ còn tiếng gió nhẹ.
 * Một số thứ bị thiếu hoặc đặt sai chỗ (nút bấm, mascot, các khối bay).
-* Những mẩu giấy ghi chú rải rác trên màn hình, chạm vào để đọc.
+* Nút `?` hỏi "Do you want to remember?" (chữ trôi trên nền phòng tối đi). Chọn **Yes** thì vào **ký ức**: một màn đen kịt, các mẩu giấy ghi chú nằm rải rác trong đó. Con trỏ thành một đốm lửa ấm, rung nhẹ, rọi sáng tới đâu thấy tới đó; chỗ đã rọi qua sáng thêm 2–3 giây rồi tối lại. Người chơi phải mò dần từng phần của màn hình mới đọc hết. Ghi chú mới lóe một đốm sáng rất mờ trong bóng tối; khi còn ghi chú mới, nút `?` sáng nhẹ. Bấm vào mẩu giấy đang được rọi để đọc. Trên điện thoại, đèn đi theo ngón tay; trên tay cầm, cần trái di chuyển đèn, `A` mở mẩu giấy sáng gần nhất. Rời ký ức bằng chữ mờ `Wake up` ở góc trên trái, Esc hoặc nút `B` (về lại phòng). *(Đổi ngày 2026-12-17: trước đó các mẩu giấy bày ngay trong phòng.)*
 
 **Ý nghĩa lore:** không gian mô phỏng những ký ức và ghi chú A để lại khi làm game.
 
@@ -516,14 +516,14 @@ Thông điệp cuối: *Some games are made to be played. Some are made to remem
 
 Ván cuối bắt đầu từ lời mời của `■■■` ngay sau Pacifist (mục 4.7). Không tính điểm, EXP hay bảng xếp hạng. Ván này không dùng gameplay thường:
 
-* Không có khay 3 ô. Các khối **rơi từ trên xuống khắp màn hình**, như một cơn mưa khối.
+* Không có khay 3 ô. Từng **khối đơn 1×1 rơi từ trên xuống khắp màn hình**, như một cơn mưa khối (đổi ngày 2026-12-17 cho dễ nhìn, dễ xếp).
 * Người chơi bấm vào khối muốn lấy rồi đặt lên board. Số khối không giới hạn.
 * Có thể **làm chậm thời gian** để chuyển qua lại giữa các khối đang rơi, trên cả chuột, cảm ứng và tay cầm.
-* **Bộ sinh khối riêng**: các khối của ngôi nhà (`T4_4`, `T4_3`, `L4_3`, `J4_3`, `I4_H`) ra nhiều; các khối khác vẫn rơi nhưng ít hơn.
-* Mục tiêu: lấp kín đúng hình ngôi nhà ở **đúng vị trí** như mục 5.1. Dùng khối nào để lấp cũng được, miễn là đúng hình, đúng chỗ.
+* **Màu khối** lấy từ các ô của ngôi nhà còn trống, nên mưa mang đúng tông hồng, tím, xanh của nhà.
+* Mục tiêu: lấp kín đúng hình ngôi nhà ở **đúng vị trí** như mục 5.1. Khối màu nào cũng lấp được bất kỳ ô trống nào của nhà.
 * **Không có thua**, không giới hạn thời gian.
 
-**Đặt sai chỗ:** khối vẫn rơi xuống board, hiện "Not there, silly.", rồi một con trỏ ảo xuất hiện và kéo khối đó về đúng chỗ — như thể A và B lại đang chơi cùng nhau. Nếu khối không có chỗ đúng nào (khối nhiễu, hoặc chỗ của nó đã bị lấp), con trỏ kéo nó ra khỏi board và khối biến mất.
+**Đặt sai chỗ:** khối vẫn rơi xuống board, hiện "Not there, silly.", rồi một con trỏ ảo xuất hiện và kéo khối đó về đúng chỗ — như thể A và B lại đang chơi cùng nhau. Con trỏ kéo nó về ô trống gần nhất của nhà.
 
 **Gợi ý:** không hiện viền ngôi nhà. Nếu một lúc lâu người chơi không tiến triển, The Echo nói thêm một câu gợi ý, lần lượt:
 

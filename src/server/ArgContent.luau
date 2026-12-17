@@ -127,7 +127,7 @@ local content = {
 	-- The Liminal Lobby's buttons that lost their use (MOCKUP_CH05 B1), its tagline as it fades (from Chapter 02, then
 	-- from Chapter 04), its level title, and the line beside the mascot.
 	LOBBY = {
-		help = "I don't remember how this works anymore.",
+		help = "Do you want to remember?", -- "?" asks it before the memory (the notes in the dark)
 		ranked = "No one is waiting in the queue anymore.",
 		coop = "Waiting for a second player... (Last seen a long time ago.)",
 		leaderboard = "Only two names used to be written here.",

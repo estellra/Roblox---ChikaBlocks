@@ -60,6 +60,7 @@ local specs = {
 	require("./RedeemCodes.spec"),
 	require("./Arg.spec"),
 	require("./BlockRain.spec"),
+	require("./MemoryLight.spec"),
 }
 
 for _, spec in specs do

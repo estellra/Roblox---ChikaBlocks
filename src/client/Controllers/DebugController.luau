@@ -35,10 +35,11 @@
 --           sounds [clear] (the sound cues asked for lately, oldest first, and the music track; clear empties the list)
 --           arg [line <text> | report <id> | idle] (the ARG state the server sent; line shows an Echo line, report sends
 --           ArgReport, idle acts as if the player had been still long enough for The Forgotten Move.
---           rain [<pieceId> <x> <y> | pause] (Block Rain's state; with a piece, as if one were caught and dropped there)
+--           rain [block <x> <y> | pause] (Block Rain's state; with a block, as if one were caught and dropped there)
 --           volume <music|sfx> <level> (as if the Settings slider were let go at that level)
---           lobby [door | read <id> | back] (the Liminal Lobby's notes; door presses the menu's door, read a note, back
---           leaves the Lobby)
+--           lobby [door | read <id> | back | remember | light <x> <y>] (the Liminal Lobby's notes; door presses the
+--           menu's door, read a note, back leaves the Lobby, remember answers Yes to "?", light puts the memory's ember
+--           at x, y as shares of the screen)
 --           photo [open | close] (the Keepsake Menu's Polaroid: whether it is open, or open or close it)
 --           Drive the server side with ServerStorage.ChikaServerDebug "arg")
 -- Screen positions are in GUI space (as AbsolutePosition); `inset` is GuiService:GetGuiInset().
@@ -375,6 +376,11 @@ local function handle(rng: Random, command: string, ...: any): string
 			task.wait(1) -- the server's answer to the house drawing, if it counts
 		elseif action == "back" then
 			LobbyController.close()
+		elseif action == "remember" then
+			LobbyController.remember()
+		elseif action == "light" then
+			LobbyController.light(tonumber(value) or 0.5, tonumber((select(3, ...))) or 0.5)
+			task.wait(0.2) -- a few frames of light
 		end
 		return LobbyController.describe()
 	elseif command == "photo" then

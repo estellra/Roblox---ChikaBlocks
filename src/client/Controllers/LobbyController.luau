@@ -59,6 +59,18 @@ function LobbyController.press(id: number): boolean
 	return view ~= nil and view:press(id)
 end
 
+-- For the Studio debug bridge: into the memory, and the ember to (x, y) as shares of the screen.
+function LobbyController.remember()
+	if view then
+		view:debugRemember()
+	end
+end
+function LobbyController.light(x: number, y: number)
+	if view then
+		view:debugLight(x, y)
+	end
+end
+
 function LobbyController.start(_self: any)
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 	view = LiminalView.new(playerGui, LobbyController.close, function(note: LiminalView.Note)
