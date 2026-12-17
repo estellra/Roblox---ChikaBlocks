@@ -1,5 +1,4 @@
 --!strict
-local ArgConfig = require("../src/server/ArgConfig")
 local ArgPatterns = require("../src/server/ArgPatterns")
 local BlockRain = require("../src/client/Util/BlockRain")
 local Config = require("../src/shared/Config")
@@ -7,19 +6,9 @@ local Pieces = require("../src/shared/Pieces")
 local TestKit = require("./TestKit")
 
 local SIZE = Config.GRID_SIZE
-local SHAPES: { [string]: BlockRain.Shape } = Pieces.BY_ID :: any
 
 local function newRain(): BlockRain.Rain
-	return BlockRain.new(ArgPatterns.PROMISE, SIZE, ArgConfig.EGGS.block_rain.noiseShare)
-end
-
--- Where each piece of the house goes: the top-left of its box.
-local function cornerOf(piece: BlockRain.Placement): (number, number)
-	local x, y = math.huge, math.huge
-	for _, cell in piece.cells do
-		x, y = math.min(x, cell.x), math.min(y, cell.y)
-	end
-	return x, y
+	return BlockRain.new(ArgPatterns.PROMISE, SIZE, Pieces.BY_ID)
 end
 
 -- A `random` that gives these numbers in turn.
@@ -33,49 +22,51 @@ end
 
 return function(t: TestKit.TestKit)
 	t.describe("BlockRain", function()
-		t.it("is finished once every piece of the house is where it goes", function()
+		t.it("is finished once every cell of the house has a block, whatever its colour", function()
 			local rain = newRain()
-			for index, piece in ArgPatterns.PROMISE do
+			local cells = ArgPatterns.PROMISE_CELLS
+			for index, cell in cells do
 				t.expect(BlockRain.isComplete(rain)).toBe(false)
-				local x, y = cornerOf(piece)
-				t.expect(BlockRain.drop(rain, SHAPES[piece.id], x, y)).toEqual({ kind = "placed", x = x, y = y })
-				t.expect(BlockRain.isComplete(rain)).toBe(index == #ArgPatterns.PROMISE)
+				t.expect(BlockRain.drop(rain, 1, cell.x, cell.y)).toEqual({ kind = "placed", x = cell.x, y = cell.y })
+				t.expect(BlockRain.isComplete(rain)).toBe(index == #cells)
 			end
 		end)
 
-		t.it("takes a wrong piece to the nearest spot it fits, or off the board", function()
+		t.it("takes a block dropped off the house to the nearest empty cell, or off the board", function()
 			local rain = newRain()
-			local floor = ArgPatterns.FLOOR
-			local wrong = BlockRain.drop(rain, SHAPES.I4_H, 0, 7)
-			t.expect(wrong).toEqual({ kind = "moved", x = floor.x, y = floor.y })
-			-- Any piece may fill the house: four in a row also fit across the walls.
-			t.expect(BlockRain.drop(rain, SHAPES.I4_H, floor.x, floor.y)).toEqual({ kind = "moved", x = 2, y = 3 })
-			t.expect(BlockRain.drop(rain, SHAPES.O3, 2, 2).kind).toBe("removed") -- fits nowhere in the house
-			t.expect(BlockRain.drop(rain, SHAPES.Dot, 9, -3).kind).toBe("moved") -- off the board, still a cell left
+			local first = ArgPatterns.PROMISE_CELLS[1]
+			BlockRain.drop(rain, 1, first.x, first.y)
+			local again = BlockRain.drop(rain, 2, first.x, first.y) -- that cell is taken now
+			t.expect(again.kind).toBe("moved")
+			t.expect(rain.filled[again.y * SIZE + again.x + 1]).toBe(2)
+			t.expect(math.abs(again.x - first.x) + math.abs(again.y - first.y) <= 2).toBe(true)
+			t.expect(BlockRain.drop(rain, 3, 0, 0).kind).toBe("moved") -- the corner is not the house
 			local done = newRain()
-			for _, piece in ArgPatterns.PROMISE do
-				local x, y = cornerOf(piece)
-				BlockRain.drop(done, SHAPES[piece.id], x, y)
+			for _, cell in ArgPatterns.PROMISE_CELLS do
+				BlockRain.drop(done, 1, cell.x, cell.y)
 			end
-			t.expect(BlockRain.drop(done, SHAPES.Dot, 3, 3).kind).toBe("removed") -- the house is whole
+			t.expect(BlockRain.drop(done, 1, 3, 3).kind).toBe("removed") -- the house is whole
 		end)
 
-		t.it("mostly rains the house's pieces, some others, and only pieces that can still go", function()
+		t.it("rains the colours of the cells still empty, and nothing once the house is whole", function()
 			local rain = newRain()
-			local houseIds = {}
+			local colors = {}
 			for _, piece in ArgPatterns.PROMISE do
-				houseIds[piece.id] = true
+				colors[Pieces.BY_ID[piece.id].color] = true
 			end
-			t.expect(houseIds[BlockRain.nextId(rain, SHAPES, sequence({ 0.9, 0.5 }))]).toBe(true)
-			t.expect(houseIds[BlockRain.nextId(rain, SHAPES, sequence({ 0.1, 0.5 }))]).toBe(nil) -- below noiseShare
-			-- Nearly done: only one cell left, which only the single block fits.
-			for _, piece in ArgPatterns.PROMISE do
-				local x, y = cornerOf(piece)
-				BlockRain.drop(rain, SHAPES[piece.id], x, y)
+			for _, value in { 0, 0.3, 0.6, 0.99 } do
+				t.expect(colors[BlockRain.nextColor(rain, sequence({ value })) :: number]).toBe(true)
+			end
+			for index, cell in ArgPatterns.PROMISE_CELLS do -- all but the last
+				if index > 1 then
+					BlockRain.drop(rain, 1, cell.x, cell.y)
+				end
 			end
 			local last = ArgPatterns.PROMISE_CELLS[1]
-			rain.filled[last.y * SIZE + last.x + 1] = nil
-			t.expect(BlockRain.nextId(rain, SHAPES, sequence({ 0.9, 0.3 }))).toBe("Dot")
+			local lastColor = rain.target[last.y * SIZE + last.x + 1]
+			t.expect(BlockRain.nextColor(rain, sequence({ 0.7 }))).toBe(lastColor)
+			BlockRain.drop(rain, 1, last.x, last.y)
+			t.expect(BlockRain.nextColor(rain, sequence({ 0.7 }))).toBe(nil)
 		end)
 	end)
 end

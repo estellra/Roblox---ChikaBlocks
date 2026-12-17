@@ -211,7 +211,6 @@ function ArgService.rainPayload(): any
 		pause = lines.rainPause,
 		house = ArgPatterns.PROMISE,
 		hints = ArgContent.RAIN_HINTS,
-		noiseShare = rain.noiseShare,
 		hintSeconds = rain.hintSeconds,
 	}
 end

@@ -42,7 +42,7 @@ local config = {
 		board_remembers = {
 			conditions = { { kind = "mode", list = { "normal" } }, { kind = "chance", p = 0.2, pityAfter = 10 } },
 		},
-		block_rain = { noiseShare = 0.2, hintSeconds = 20 },
+		block_rain = { hintSeconds = 20 },
 	},
 
 	-- Cosmetics granted and worn with the ending (Cosmetics, source "secret"), one per slot (a test checks the slots).

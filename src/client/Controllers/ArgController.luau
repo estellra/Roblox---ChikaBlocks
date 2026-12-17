@@ -12,7 +12,7 @@
 -- looks like a Duel's, worn and old, answered with ArgAccept); "missing_floor" { cells } (in that match, where the
 -- floor goes, as a dashed outline); "missing_wrong" { text, cells } (a line and where the piece goes); "remembered"
 -- { text } (the match's quiet end: the line and Continue, back to the menu);
--- "pacifist" { text, invite, wrong, pause, house, hints, noiseShare, hintSeconds } (Block Rain, after its invitation; a
+-- "pacifist" { text, invite, wrong, pause, house, hints, hintSeconds } (Block Rain, after its invitation; a
 -- finished house is reported as "ending"); "ending" { first, lines, picture, music } (the picture and the last words,
 -- with the music box as the picture appears).
 -- After the ending, while the Moonlit Keepsake wallpaper is worn, the menu is the Keepsake Menu (state.keepsake, house);
@@ -131,7 +131,6 @@ local function playPacifist(data: any)
 	task.delay(ArgController.showLine(data.text), function()
 		view:invite(tostring(data.invite), {
 			house = data.house,
-			noiseShare = tonumber(data.noiseShare) or 0.2,
 			hintSeconds = tonumber(data.hintSeconds) or 20,
 			hints = if typeof(data.hints) == "table" then data.hints else {},
 			wrong = tostring(data.wrong),
@@ -367,7 +366,7 @@ function ArgController.describe(): string
 	)} solo={playingSolo()}`
 end
 
--- For the Studio debug bridge: Block Rain's state, or a drop of piece `id` at (x, y) when given, or "pause".
+-- For the Studio debug bridge: Block Rain's state, or a block dropped at (x, y) when given, or "pause".
 function ArgController.debugRain(id: string?, x: number?, y: number?): string
 	local view = rain
 	if not view then
@@ -376,7 +375,7 @@ function ArgController.debugRain(id: string?, x: number?, y: number?): string
 	if id == "pause" then -- as if the pause button were pressed
 		view:pause()
 	elseif id and x and y then
-		return tostring(view:debugDrop(id, x, y)) .. " " .. view:describe()
+		return tostring(view:debugDrop(x, y)) .. " " .. view:describe()
 	end
 	return view:describe()
 end
@@ -466,6 +465,21 @@ function ArgController.start(_self: any)
 		if accept then
 			Net.ArgAccept:FireServer(id)
 		end
+	end)
+	-- Over the score area like a real invitation (CoopController), never over the board or the pause button.
+	task.spawn(function()
+		local views = GameController.getViews()
+		while not views do
+			task.wait()
+			views = GameController.getViews()
+		end
+		local hud, cards = views.gui.hudArea, invites :: CoopInviteView.CoopInviteView
+		local function place()
+			cards:setAnchor(hud.AbsolutePosition, hud.AbsoluteSize)
+		end
+		hud:GetPropertyChangedSignal("AbsolutePosition"):Connect(place)
+		hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		place()
 	end)
 	DragController.setPickGuard(pickStray)
 	GameController.onSessionReplaced(function()

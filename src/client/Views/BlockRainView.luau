@@ -28,6 +28,7 @@ local create = require("./Create")
 
 local SIZE = 8
 local FALL_SPEED = { 70, 130 } -- pixels a second
+local FALL_TILT = 5 -- degrees either way, as the preview's blocks
 local SPAWN_SECONDS = 0.8 -- between two pieces
 local MAX_FALLING = 14
 local DRAG_SECONDS = 0.9 -- the pointer taking a wrong piece where it goes
@@ -43,7 +44,9 @@ local GLITCH_SECONDS, GLITCH_CHANCE, GLITCH_HOLD = 2.9, 0.55, 0.21
 local SCORE_GLITCHES = { "13█4", "1 14", "131░", "░314" }
 local LABEL_GLITCHES = { "S C ░ R E", "SC█RE", "SCOR " }
 local CURSOR_HOTSPOT = Vector2.new(35 / 128, 28 / 128) -- the 3A-2 pointer's tip in its 128 px image
-local PICTURE_TILE = 128 -- one cell of the picture's 1024 px image
+-- The picture's 1024 px image has a cream margin round its 8×8 tiles: the first tile's top-left, the step from one
+-- tile to the next and one tile's size, in its pixels (measured on picture-ending-tiles-1024.png).
+local PICTURE_ORIGIN, PICTURE_STEP_PX, PICTURE_TILE = 101, 103.7, 95
 local MONO = Font.new("rbxasset://fonts/families/RobotoMono.json", Enum.FontWeight.Bold)
 
 -- Yellowed blotches spilling over the board (MOCKUP_CH05 B3): centre, size (scales of the board), tilt, darkness.
@@ -58,7 +61,6 @@ local STAINS = {
 export type Say = (text: string) -> number -- shows a line, returns how long it stays
 export type Start = {
 	house: { BlockRain.Placement },
-	noiseShare: number,
 	hintSeconds: number,
 	hints: { string },
 	wrong: string,
@@ -66,7 +68,7 @@ export type Start = {
 }
 export type Ending = { first: string, lines: { string }, picture: { string }, music: string? }
 
-type Falling = { id: string, shape: Pieces.Piece, button: TextButton, x: number, y: number, speed: number }
+type Falling = { color: number, button: TextButton, x: number, y: number, speed: number } -- a single block
 
 local BlockRainView = {}
 BlockRainView.__index = BlockRainView
@@ -147,18 +149,19 @@ local function stroke(color: string, thickness: number, transparency: number?): 
 	})
 end
 
--- A soft blotch: three ellipses inside each other, lighter towards the edge.
+-- A soft blotch: six faint ellipses inside each other, so it darkens gently towards the middle without hard rings.
+local STAIN_EDGE, STAIN_MIDDLE = Color3.fromHex("#dec084"), Color3.fromHex("#caa45c")
 local function stain(parent: Instance, x: number, y: number, w: number, h: number, tilt: number, dark: number)
-	for ring = 1, 3 do
-		local grow = 0.45 + ring * 0.275 -- 0.72, 1, 1.27 of the size
+	for ring = 0, 5 do
+		local grow = 1.27 - ring * 0.11 -- 1.27 down to 0.72 of the size
 		create("Frame", {
 			Name = "Stain",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(x, y),
 			Size = UDim2.fromScale(w * grow * 0.8, h * grow * 0.8),
 			Rotation = tilt,
-			BackgroundColor3 = Color3.fromHex(if ring == 1 then "#caa45c" else "#dec084"),
-			BackgroundTransparency = 1 - dark * (if ring == 1 then 0.4 else if ring == 2 then 0.26 else 0.14),
+			BackgroundColor3 = STAIN_EDGE:Lerp(STAIN_MIDDLE, ring / 5),
+			BackgroundTransparency = 1 - dark * 0.11,
 			BorderSizePixel = 0,
 			Parent = parent,
 		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
@@ -184,7 +187,19 @@ local function trayCard(index: number, paper: string, edge: string, tilt: number
 		BackgroundColor3 = Color3.fromHex(paper),
 		BorderSizePixel = 0,
 		LayoutOrder = index,
-	}, { corner(12), stroke(edge, 2) }) :: any
+	}, {
+		corner(12),
+		create("UIAspectRatioConstraint", {}), -- square, like the solo game's tray slots
+		-- The edge sits inside the group (a UIStroke on the group itself ignores its fade): Border draws it outward
+		-- into the 2 px left around this frame.
+		create("Frame", {
+			Name = "Edge",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -4, 1, -4),
+			BackgroundTransparency = 1,
+		}, { corner(10), stroke(edge, 2) }),
+	}) :: any
 	if id then
 		local piece = PieceView.build(Pieces.BY_ID[id])
 		local shape = Pieces.BY_ID[id]
@@ -303,13 +318,12 @@ function BlockRainView.new(playerGui: PlayerGui, say: Say, onComplete: () -> (),
 	scoreValue.Position = UDim2.new(1, -14, 0.5, -2)
 	scoreValue.Size = UDim2.fromOffset(120, 28)
 	scoreValue.TextXAlignment = Enum.TextXAlignment.Right
-	local hud = create("Frame", {
+	local hud = create("CanvasGroup", { -- a tilted frame clips its stain only as a CanvasGroup
 		Name = "Hud",
 		Size = UDim2.fromScale(1, 1),
 		Rotation = -1,
 		BackgroundColor3 = Color3.fromHex("#f2e8d6"),
 		BorderSizePixel = 0,
-		ClipsDescendants = true,
 	}, { corner(18), stroke("#7c6f75", 2), pauseButton, scoreLabel, scoreValue })
 	stain(hud, 0.12, 0.9, 0.34, 1.2, 0, 0.34)
 	local hudArea = create("Frame", { Name = "HudArea", BackgroundTransparency = 1 }, { hud })
@@ -662,28 +676,32 @@ function BlockRainView.spawn(self: BlockRainView)
 	if not rain or #self.falling >= MAX_FALLING then
 		return
 	end
-	local id = BlockRain.nextId(rain, Pieces.BY_ID :: any, math.random)
-	local shape = Pieces.BY_ID[id]
+	local color = BlockRain.nextColor(rain, math.random)
+	if not color then
+		return
+	end
 	local cell = self:grid()
 	local width = self.layer.AbsoluteSize.X
 	local button = create("TextButton", {
-		Name = id,
-		Size = UDim2.fromOffset(shape.width * cell, shape.height * cell),
+		Name = "Block",
+		Size = UDim2.fromOffset(cell, cell),
+		Rotation = (math.random() * 2 - 1) * FALL_TILT,
 		BackgroundTransparency = 1,
 		Text = "",
 		AutoButtonColor = false,
 		Selectable = false,
 		Parent = self.layer,
 	})
-	local piece = PieceView.build(shape)
+	local dot = table.clone(Pieces.BY_ID.Dot)
+	dot.color = color
+	local piece = PieceView.build(dot)
 	piece.Size = UDim2.fromScale(1, 1)
 	piece.Parent = button
 	local drop: Falling = {
-		id = id,
-		shape = shape,
+		color = color,
 		button = button,
-		x = math.random() * math.max(width - shape.width * cell, 1),
-		y = -shape.height * cell,
+		x = math.random() * math.max(width - cell, 1),
+		y = -cell,
 		speed = FALL_SPEED[1] + math.random() * (FALL_SPEED[2] - FALL_SPEED[1]),
 	}
 	button.Position = UDim2.fromOffset(drop.x, drop.y)
@@ -706,6 +724,7 @@ end
 function BlockRainView.hold(self: BlockRainView, drop: Falling, by: "mouse" | "touch" | "keys")
 	self.held, self.heldBy = drop, by
 	drop.button.ZIndex = 4
+	drop.button.Rotation = 0 -- square with the board while held
 	Audio.play("pick")
 end
 
@@ -717,18 +736,17 @@ function BlockRainView.follow(self: BlockRainView, x: number, y: number)
 	end
 	local cell = self:grid()
 	local origin = self.layer.AbsolutePosition
-	local width, height = drop.shape.width * cell, drop.shape.height * cell
-	local lift = if self.heldBy == "touch" then TOUCH_LIFT_CELLS * cell + height / 2 else 0
-	drop.x, drop.y = x - origin.X - width / 2, y - origin.Y - height / 2 - lift
+	local lift = if self.heldBy == "touch" then TOUCH_LIFT_CELLS * cell + cell / 2 else 0
+	drop.x, drop.y = x - origin.X - cell / 2, y - origin.Y - cell / 2 - lift
 	drop.button.Position = UDim2.fromOffset(drop.x, drop.y)
 end
 
--- Where the held piece would go: its top-left cell, and whether its middle is over the board.
+-- Where the held block would go: its cell, and whether its middle is over the board.
 function BlockRainView.spot(self: BlockRainView, drop: Falling): (number, number, boolean)
 	local cell, topLeft = self:grid()
 	local gx = math.round((drop.x - topLeft.X) / cell)
 	local gy = math.round((drop.y - topLeft.Y) / cell)
-	local mx, my = gx + drop.shape.width / 2, gy + drop.shape.height / 2
+	local mx, my = gx + 0.5, gy + 0.5
 	return gx, gy, mx >= 0 and my >= 0 and mx <= SIZE and my <= SIZE
 end
 
@@ -759,12 +777,6 @@ local function boardPosition(self: BlockRainView, gx: number, gy: number): UDim2
 	return UDim2.fromOffset(topLeft.X + gx * cell, topLeft.Y + gy * cell)
 end
 
-local function fillCells(self: BlockRainView, shape: Pieces.Piece, gx: number, gy: number)
-	for _, c in shape.cells do
-		paintCell(self, (gy + c.y) * SIZE + gx + c.x + 1, shape.color)
-	end
-end
-
 -- Drops the held piece on the board at (gx, gy).
 function BlockRainView.release(self: BlockRainView, gx: number, gy: number)
 	local drop, rain, data = self.held, self.rain, self.data
@@ -779,12 +791,12 @@ function BlockRainView.release(self: BlockRainView, gx: number, gy: number)
 	if self.target == drop then
 		self.target = nil
 	end
-	local result = BlockRain.drop(rain, drop.shape :: any, gx, gy)
+	local result = BlockRain.drop(rain, drop.color, gx, gy)
 	drop.button.Position = boardPosition(self, gx, gy)
 	if result.kind == "placed" then
 		Audio.play("place")
 		drop.button:Destroy()
-		fillCells(self, drop.shape, gx, gy)
+		paintCell(self, gy * SIZE + gx + 1, drop.color)
 		self:progressed()
 		return
 	end
@@ -823,7 +835,7 @@ function BlockRainView.release(self: BlockRainView, gx: number, gy: number)
 		self.busy = false
 		if result.kind == "moved" then
 			Audio.play("place")
-			fillCells(self, drop.shape, result.x, result.y)
+			paintCell(self, result.y * SIZE + result.x + 1, drop.color)
 			self:progressed()
 		end
 	end)
@@ -841,7 +853,7 @@ function BlockRainView.progressed(self: BlockRainView)
 	for _, drop in table.clone(self.falling) do
 		self:removeFalling(drop)
 	end
-	self.shadow.GroupTransparency = 1
+	TweenService:Create(self.shadow, TweenInfo.new(0), { GroupTransparency = 1 }):Play() -- also stops a fade-in
 	self.hint.Visible = false
 	Audio.setHushed(true)
 	local token = self.token
@@ -869,8 +881,8 @@ end
 function BlockRainView.showHeldAt(self: BlockRainView)
 	local drop = self.held
 	if drop then
-		self.gx = math.clamp(self.gx, 0, SIZE - drop.shape.width)
-		self.gy = math.clamp(self.gy, 0, SIZE - drop.shape.height)
+		self.gx = math.clamp(self.gx, 0, SIZE - 1)
+		self.gy = math.clamp(self.gy, 0, SIZE - 1)
 		local position = boardPosition(self, self.gx, self.gy)
 		drop.x, drop.y = position.X.Offset, position.Y.Offset
 		drop.button.Position = position
@@ -1116,7 +1128,7 @@ function BlockRainView.acceptInvite(self: BlockRainView)
 		return
 	end
 	self.inviteGui.Enabled = false
-	self.rain = BlockRain.new(data.house, SIZE, data.noiseShare)
+	self.rain = BlockRain.new(data.house, SIZE, Pieces.BY_ID)
 	self.falling, self.held, self.target, self.busy = {}, nil, nil, false
 	for _, piece in data.house do -- its outline, shown after a few hints
 		for _, cell in piece.cells do
@@ -1153,6 +1165,7 @@ function BlockRainView.showEnding(self: BlockRainView, ending: Ending)
 	end
 	self:arrange()
 	self.hint.Visible = false
+	TweenService:Create(self.shadow, TweenInfo.new(0), { GroupTransparency = 1 }):Play() -- also stops a fade-in
 	Audio.setHushed(true)
 	local token = self.token
 	local reduced = GuiService.ReducedMotionEnabled
@@ -1187,7 +1200,10 @@ function BlockRainView.showEnding(self: BlockRainView, ending: Ending)
 				if image ~= "" then
 					local tile = paint :: ImageLabel
 					tile.Image = image
-					tile.ImageRectOffset = Vector2.new(x * PICTURE_TILE, y * PICTURE_TILE)
+					tile.ImageRectOffset = Vector2.new(
+						math.round(PICTURE_ORIGIN + x * PICTURE_STEP_PX),
+						math.round(PICTURE_ORIGIN + y * PICTURE_STEP_PX)
+					)
 					tile.ImageRectSize = Vector2.new(PICTURE_TILE, PICTURE_TILE)
 					tile.ImageTransparency = if reduced then 0 else 1
 					goal.ImageTransparency = 0
@@ -1263,12 +1279,12 @@ function BlockRainView.describe(self: BlockRainView): string
 			target += 1
 		end
 	end
-	return `phase={self.phase} falling={#self.falling} held={if self.held then self.held.id else "none"} filled={filled}/{target} hint={self.hintAt} shadow={self.shadow.GroupTransparency < 1} busy={self.busy} oneMore={self.oneMore.Visible}`
+	return `phase={self.phase} falling={#self.falling} held={if self.held then self.held.color else "none"} filled={filled}/{target} hint={self.hintAt} shadow={self.shadow.GroupTransparency < 1} busy={self.busy} oneMore={self.oneMore.Visible}`
 end
 
--- For the Studio debug bridge: as if the player caught a falling `id` (made now) and dropped it at (x, y).
-function BlockRainView.debugDrop(self: BlockRainView, id: string, x: number, y: number): boolean
-	if self.phase ~= "rain" or self.busy or not Pieces.BY_ID[id] then
+-- For the Studio debug bridge: as if the player caught a falling block (made now) and dropped it at (x, y).
+function BlockRainView.debugDrop(self: BlockRainView, x: number, y: number): boolean
+	if self.phase ~= "rain" or self.busy then
 		return false
 	end
 	self:spawn()
@@ -1276,7 +1292,6 @@ function BlockRainView.debugDrop(self: BlockRainView, id: string, x: number, y: 
 	if not drop then
 		return false
 	end
-	drop.id, drop.shape = id, Pieces.BY_ID[id]
 	self:hold(drop, "keys")
 	self:release(x, y)
 	return true
