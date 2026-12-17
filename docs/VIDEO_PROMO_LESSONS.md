@@ -78,7 +78,33 @@ Tài liệu này ghi lại toàn bộ sai sót đã xảy ra trong phiên quay &
 
 ---
 
-## 5. Tham chiếu đường dẫn trên máy hiện tại
+## 5. Bài học thực chiến về nội dung & thuật toán Short (2026-12-16): Case study `short_rotation` (~1k view/24h) vs các short trước (~100–200 view)
+
+### Dữ liệu đối chiếu thực tế
+- **`short_rotation` (`23.4s`, đăng 2026-12-15):** đạt **~1,000 view chỉ sau 24 giờ**.
+- **Các short trước (`short_coop` 17.4s, `short_pvp` 24.4s, `short_coop_pov` 13.4s, `ChikaBlocks_60s_60fps` 56.5s):** chỉ quanh mức **100–200 view**.
+
+### 5 yếu tố tạo nên khác biệt lớn nhất
+
+| Yếu tố | Các short trước (~100–200 view) | `short_rotation` (~1k view/24h) |
+|---|---|---|
+| **Khung 0 & tốc độ vào gameplay** | `short_coop` mất **3.6s** (menu invite + thẻ chờ); `short_pvp` mất **4.75s** (menu → loading → VS). | Vào thẳng **bàn cờ 8×8 gần kín** ngay ở `0.0s`, bàn tay đang kéo thanh 1×5 không vừa chỗ nào. |
+| **Hook (0–3s)** | Câu trần thuật sặc mùi quảng cáo (*"This Block Puzzle game let you..."*, *"This Roblox Block Puzzle game has a PVP mode"*). | Câu hỏi trực diện ngôi thứ 2: ***"What would you do in this situation?"*** — đánh thẳng vào não người xem, buộc dừng lướt để giải đố. |
+| **Mức độ đồng cảm (Product-Market Hook)** | Bán tính năng mới (Co-op, PVP) đòi hỏi người xem tốn công hiểu luật; màn PVP chia 2 bàn nhỏ hơi rối trên điện thoại. | Đánh trúng **nỗi đau toàn cầu của người chơi Block Blast** (ra thanh 1×5 + cục 3×3 lúc bàn gần đầy → chắc chắn Game Over), rồi bẻ lái bằng USP xoay khối (*"Normally this would be game over right?"* → *"What if you could rotate your blocks?"*). |
+| **Tính liền mạch & đường cong giữ chân (Retention)** | Cắt ghép nhiều đoạn rời làm điểm nhảy bất nhất (`coop`: `58 → 30 → 134 → 72`; `pvp`: `286` nhảy sang `1,916`); trống chữ suốt 12–18s giữa nên mất mạch dẫn. | **1-take liền tục duy nhất** (`take1_60fps.mp4`, điểm tăng thật `1,380 → 1,475 → 1,567 → 1,606`, vượt Best `1,500`). Dẫn truyện 5 nhịp rõ ràng: **Tension** (2 lần `05 invalid` tắc) → **Twist** (zoom `1.18x` nút `Rotate: 1 free`) → **Mega Payoff** ở 55–75% video (3-line cross `Combo x2` → mở hố 3×3 → `+129 Combo x3` + `newBest` → bàn sạch trơn). |
+| **Endcard & CTA** | Endcard dài (`short_coop_pov` chiếm **22.4%**, `short_coop` chiếm **17.2%**); CTA quảng cáo chung chung (*"Try it out on Roblox :D"*). | Endcard gọn **2.4s (10.3% thời lượng)**; CTA thách đấu ***"Can you do it better than me?"*** (kích cái tôi/comment) và **không gắn nhãn "Roblox" ngay hook đầu** (tránh bị lọc tệp người xem 16+/puzzle mobile; người tò mò có xu hướng comment hỏi tên game/nền tảng). |
+
+### Quy tắc bắt buộc rút ra cho các short tiếp theo
+1. **Giây `0.0s` phải vào thẳng gameplay đang có vấn đề/thế bí** — tuyệt đối không mở đầu bằng màn hình Menu, Loading hay thẻ chờ.
+2. **Cấm giọng ad copy ở hook** (tránh *"This game has..."*, *"Check out..."*). Ưu tiên **câu hỏi mở nhắm vào `"you"`** đặt bài toán cụ thể trong 1–2 giây đầu (vd: *"What would you do...?"*, *"Is this even saveable?"*, *"What happens if you rotate a block 22 times?"*).
+3. **Ưu tiên 1-take liền mạch** để bàn cờ và điểm số tăng thật 100%, giữ được cảm giác chân thật và giữ nguyên vòng lặp tò mò (open loop) cho tới cú payoff ở mốc 55–80% video.
+4. **Dẫn mắt bằng caption theo nhịp câu chuyện + tương phản âm thanh** (thất bại/`invalid` hoặc im lặng → bẻ lái → bùng nổ `clear` + `combo` + `newBest`), thay vì chỉ để 1 dòng mở đầu rồi bỏ trống cả đoạn giữa.
+5. **Giữ Endcard ≤ 2.5s (~10% tổng video)** và dùng **CTA kích tương tác/thách đấu** (*"Can you do it better than me?"*, *"Would you have saved it?"*, *"What did it say to you?"*) thay vì mời chơi chung chung.
+6. **Lưu ý kỹ thuật nhỏ từ `short_rotation`:** Khi zoom bàn cờ (`scale 1.18`, `offset_y -0.072` ở giây `9.0–10.5s`), caption ở `offset_y -0.365` bị đè nhẹ lên con số `SCORE 1,380` — các video sau cần nâng nhẹ caption hoặc giữ mức zoom `~1.12x` và kiểm tra khung zoom trên contact sheet; ngoài ra chú ý tránh để lộ dòng giá Robux (`5 for R$ 25`) quá nổi nếu không cần thiết.
+
+---
+
+## 6. Tham chiếu đường dẫn trên máy hiện tại
 
 | Thành phần | Đường dẫn |
 |---|---|
@@ -86,5 +112,5 @@ Tài liệu này ghi lại toàn bộ sai sót đã xảy ra trong phiên quay &
 | Ứng dụng Concat | `D:\TikTok\Concat\concat.exe` |
 | Python (đã cài `dxcam`, `cv2`, `PIL`, `win32gui`) | `D:\python\python.exe` |
 | Bộ quay 60 FPS IPC | `D:\TikTok\ChikaBlock_Promo\daemon_60fps.py`, `start_60fps_recorder.bat` |
-| Thư mục promo chính trên ổ D | `D:\TikTok\ChikaBlock_Promo\` (`raw_clips_60fps\`, `assets\`, `ChikaBlocks_60s_60fps\`, `short_coop\`, `short_pvp\`) |
+| Thư mục promo chính trên ổ D | `D:\TikTok\ChikaBlock_Promo\` (`raw_clips_60fps\`, `assets\`, `ChikaBlocks_60s_60fps\`, `short_coop\`, `short_pvp\`, `short_coop_pov\`, `short_rotation\`, `trailer_game_page\`) |
 | Thư mục tạm cũ trên ổ C (chờ người dùng duyệt xoá) | `C:\Users\cdd\ChikaBlock_Promo_Work\` |
