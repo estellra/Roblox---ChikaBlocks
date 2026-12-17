@@ -37,12 +37,13 @@ function Matchmaker.new(deps: Deps): Matchmaker
 	return setmetatable({ deps = deps, queue = {}, met = {}, nextOrder = 1 }, Matchmaker)
 end
 
---- Puts the player in the queue with these rank points. False when they are in it already.
-function Matchmaker.enqueue(self: Matchmaker, key: any, rating: number): boolean
+--- Puts the player in the queue with these rank points. False when they are in it already. `since` is when they
+--- started waiting (default now), for a queue rebuilt from entries that waited elsewhere (docs/PHASE9.md).
+function Matchmaker.enqueue(self: Matchmaker, key: any, rating: number, since: number?): boolean
 	if self.queue[key] then
 		return false
 	end
-	self.queue[key] = { key = key, rating = rating, since = self.deps.clock(), order = self.nextOrder }
+	self.queue[key] = { key = key, rating = rating, since = since or self.deps.clock(), order = self.nextOrder }
 	self.nextOrder += 1
 	return true
 end
@@ -130,6 +131,9 @@ function Matchmaker.tick(self: Matchmaker): { { any } }
 		table.insert(waiting, entry)
 	end
 	table.sort(waiting, function(x: Entry, y: Entry): boolean
+		if x.since ~= y.since then
+			return x.since < y.since
+		end
 		return x.order < y.order
 	end)
 

@@ -26,7 +26,7 @@ function Seasons.startOf(id: string): number
 		min = 0,
 		sec = 0,
 		isdst = false,
-	}) - Seasons.utcOffset()
+	}) + Seasons.utcOffset() -- os.time read that date as local time: UTC midnight is that much later
 end
 
 --- How many seconds local time is ahead of UTC on this machine (os.time reads a date as local time).

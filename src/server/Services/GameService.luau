@@ -11,6 +11,9 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local CoopRuns = require("../CoopRuns")
+local Arg = require("../Arg")
+local ArgContent = require("../ArgContent")
+local ArgService = require("./ArgService")
 local DataService = require("./DataService")
 local GameRuns = require("../GameRuns")
 local LeaderboardService = require("./LeaderboardService")
@@ -36,12 +39,18 @@ export type Profile = {
 	best: number,
 	gamesPlayed: number,
 	tutorialDone: boolean,
+	coopTutorialDone: boolean, -- no popup offering the Co-op tutorial
+	pvpTutorialDone: boolean, -- no popup offering the PVP tutorial
+	pvpTutorialCompleted: boolean, -- played to the end (the in-match tips stop)
+	pvpHints: boolean, -- the in-match tips are on
 	level: number,
 	exp: number,
 	rotations: number, -- bought rotations left
 	donated: number, -- Robux given through donation products
 	title: string?,
 	rank: Rank, -- ranked PVP
+	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string }, seen: { [string]: boolean }? },
+	volume: PlayerData.Volume,
 }
 
 -- The player's rank, for the menu and the queue screen.
@@ -63,6 +72,8 @@ export type RunRewards = {
 	level: number,
 	exp: number,
 	titles: { string }, -- unlocked during the run, in rank order
+	rotations: number?, -- given for completing the tutorial the first time, with `revives`
+	revives: number?,
 }
 
 -- Progress during the player's current run.
@@ -76,6 +87,7 @@ local profileLimiter = RateLimiter.new(2, 1, os.clock)
 local readyLimiter = RateLimiter.new(1, 5, os.clock)
 local skipLimiter = RateLimiter.new(1, 2, os.clock)
 local runProgress: { [Player]: RunProgress } = {}
+local waitingToStart: { [Player]: true } = {} -- cleared when waitForData returns, which it does when they leave
 local gameOverListeners: { (player: Player, runId: number) -> () } = {}
 local tutorialDoneListeners: { (player: Player) -> () } = {}
 local recentEvents: { string } = {}
@@ -127,11 +139,16 @@ local function profileOf(player: Player, data: PlayerData.PlayerData): Profile
 		best = math.max(runs:getBest(player), data.bestScore),
 		gamesPlayed = data.gamesPlayed,
 		tutorialDone = data.tutorialDone,
+		coopTutorialDone = PlayerData.coopTutorialDone(data),
+		pvpTutorialDone = PlayerData.pvpTutorialDone(data),
+		pvpTutorialCompleted = data.pvpTutorialRewarded,
+		pvpHints = not data.pvpHintsOff,
 		level = data.level,
 		exp = data.exp,
 		rotations = data.rotations,
 		donated = data.robuxDonated,
-		title = Progression.title(data.milestonesClaimed),
+		-- After the ARG's ending the title reads ArgContent.TITLE; the leaderboard keeps the milestone title.
+		title = if data.arg.chapter >= Arg.ENDED then ArgContent.TITLE else Progression.title(data.milestonesClaimed),
 		rank = {
 			rating = data.pvp.rating,
 			tier = Seasons.tier(Config.PVP.TIERS, data.pvp.rating),
@@ -141,6 +158,8 @@ local function profileOf(player: Player, data: PlayerData.PlayerData): Profile
 			season = data.pvp.season,
 			seasonGames = data.pvp.seasonGames,
 		},
+		cosmetics = data.cosmetics,
+		volume = data.volume,
 	}
 end
 
@@ -192,15 +211,24 @@ end
 local function completeTutorial(player: Player, data: PlayerData.PlayerData, runId: number)
 	local progress: RunProgress = { expGranted = 0, levelBefore = data.level, expBefore = data.exp, titles = {} }
 	PlayerData.markTutorialDone(data)
-	if PlayerData.claimTutorialReward(data) then
+	local first = PlayerData.claimTutorialReward(data)
+	if first then
 		-- Level EXP only: it isn't score, so the weekly boards don't count it.
 		progress.expGranted = Config.TUTORIAL.REWARD_EXP
 		Progression.addExp(data, progress.expGranted)
+		PlayerData.addRotations(data, Config.TUTORIAL.REWARD_ROTATIONS)
+		for _ = 1, Config.TUTORIAL.REWARD_REVIVES do
+			PlayerData.addReviveToken(data, #data.reviveTokens) -- the top tier, which pays for any revive
+		end
 	end
 	for _, milestone in RewardService.sync(player, data) do
 		table.insert(progress.titles, milestone.title)
 	end
-	Net.RunRewards:FireClient(player, runId, rewardsOf(progress, data))
+	local rewards = rewardsOf(progress, data)
+	if first then
+		rewards.rotations, rewards.revives = Config.TUTORIAL.REWARD_ROTATIONS, Config.TUTORIAL.REWARD_REVIVES
+	end
+	Net.RunRewards:FireClient(player, runId, rewards)
 	Net.Profile:FireClient(player, profileOf(player, data))
 	notifyTutorialDone(player) -- also when it was skipped before: the level may have gone up
 end
@@ -255,8 +283,14 @@ function GameService.start(_self: any)
 	end)
 
 	Net.StartGame.OnServerEvent:Connect(function(player: Player, mode: unknown)
-		-- The saved best decides "New best!", so the run starts once the data is in.
+		-- The saved best decides "New best!", so the run starts once the data is in. One request waits for it; repeats
+		-- sent meanwhile are dropped rather than each holding a thread.
+		if waitingToStart[player] then
+			return
+		end
+		waitingToStart[player] = true
 		local data = DataService.waitForData(player, DATA_WAIT_SECONDS)
+		waitingToStart[player] = nil
 		if not data then
 			return -- left, or kicked because the data couldn't load
 		end
@@ -273,7 +307,9 @@ function GameService.start(_self: any)
 				telemetry:tutorialStep(player, tostring(state.runId), state.tutorial.lesson)
 			end
 			runProgress[player] = { expGranted = 0, levelBefore = data.level, expBefore = data.exp, titles = {} }
+			ArgService.runStarted(player, state.mode)
 			Net.GameState:FireClient(player, state, "start")
+			ArgService.runShown(player)
 		end
 	end)
 
@@ -283,8 +319,9 @@ function GameService.start(_self: any)
 			if outcome.kind == "accepted" then
 				local data = DataService.get(player)
 				if data then
-					-- A tutorial's score counts for nothing: no best, games played, leaderboards, EXP or milestones.
-					if outcome.mode ~= "tutorial" then
+					-- A tutorial's or a memory run's score counts for nothing: no best, games played, leaderboards, EXP
+					-- or milestones.
+					if outcome.mode == "normal" then
 						-- A run counts as played once, even if it is revived and ends again.
 						if outcome.endsRun then
 							PlayerData.recordRunEnd(data, outcome.score)
@@ -294,6 +331,10 @@ function GameService.start(_self: any)
 						creditProgress(player, data, outcome.score)
 					end
 					telemetry:moveAccepted(player, data, outcome.linesCleared)
+				end
+				ArgService.moved(player, outcome.linesCleared)
+				if outcome.isOver then
+					ArgService.runEnded(player, outcome.endsRun, outcome.mode)
 				end
 				local summary = if outcome.endsRun then runs:summary(player) else nil
 				if summary then
@@ -309,6 +350,9 @@ function GameService.start(_self: any)
 					outcome.best,
 					outcome.tutorial
 				)
+				if outcome.set and not outcome.isOver then
+					ArgService.dealt(player) -- after the set reached the client
+				end
 				local step = outcome.tutorial
 				if step and step.event == "next" then
 					telemetry:tutorialStep(player, tostring(outcome.runId), step.lesson)
@@ -323,12 +367,12 @@ function GameService.start(_self: any)
 					end
 				end
 				local progress = runProgress[player]
-				if outcome.isOver and data and progress then
+				if outcome.isOver and data and progress and outcome.mode == "normal" then
 					Net.RunRewards:FireClient(player, outcome.runId, rewardsOf(progress, data))
 					Net.Profile:FireClient(player, profileOf(player, data))
 					LeaderboardService.flush(player, data, RUN_FLUSH_GAP_SECONDS)
 				end
-				if outcome.isOver then
+				if outcome.isOver and outcome.mode == "normal" then -- a memory run is never revived
 					notifyGameOver(player, outcome.runId)
 				end
 			elseif outcome.kind == "resync" then
@@ -344,6 +388,7 @@ function GameService.start(_self: any)
 		local data = DataService.get(player)
 		local outcome = runs:rotate(player, runId, moveIndex, slot, if data then data.rotations else 0)
 		if outcome.kind == "accepted" then
+			ArgService.turned(player, slot :: number) -- accepted, so slot is a valid tray slot
 			if outcome.charged then
 				telemetry:rotationUsed(player, outcome.charged)
 			end
@@ -365,7 +410,7 @@ function GameService.start(_self: any)
 		local state = runs:state(player)
 		if state then
 			Net.GameState:FireClient(player, state, "resync")
-			if state.session.isOver then
+			if state.session.isOver and state.mode == "normal" then
 				notifyGameOver(player, state.runId) -- the client may have missed the revive offer
 			end
 		end
@@ -399,6 +444,7 @@ function GameService.abandonRun(player: Player, how: Telemetry.RunEnd?)
 	end
 	runs:remove(player)
 	runProgress[player] = nil
+	ArgService.runEnded(player, false, nil)
 end
 
 -- Called with the player once they have finished the tutorial (or skipped it), and again on every later completion.
@@ -481,6 +527,7 @@ function GameService.revive(player: Player, runId: number): boolean
 		return false
 	end
 	telemetry:reviveStep(player, `{before.runId}.{before.revives}`, 4)
+	ArgService.moved(player, 0) -- the run goes on: The Forgotten Move's stillness counts from here
 	Net.GameState:FireClient(player, state, "revive")
 	return true
 end

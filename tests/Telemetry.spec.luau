@@ -203,6 +203,13 @@ return function(t: TestKit.TestKit)
 			})
 		end)
 
+		t.it("logs what went wrong in the shared queue", function()
+			local telemetry, logged = newTelemetry()
+			telemetry:xServer(PLAYER, "arrival_timeout")
+			t.expect(logged)
+				.toEqual({ { kind = "custom", name = "XServer", value = 1, fields = { "arrival_timeout" } } })
+		end)
+
 		t.it("logs a finished PVP match as one event per number, split by kind", function()
 			local telemetry, logged = newTelemetry()
 			telemetry:pvpMatchEnded(PLAYER, {

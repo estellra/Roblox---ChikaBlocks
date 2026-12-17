@@ -3,14 +3,19 @@
 --   button  a chunky outlined button with a colored lip under it that it sinks into when pressed
 --   sky     the pastel sky gradient with soft clouds, behind every screen
 -- Colors, radii and sizes all come from Theme.
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 
+local Audio = require("../Util/Audio")
 local Theme = require("./Theme")
 local create = require("./Create")
 
 export type ButtonStyle = "primary" | "secondary" | "reward"
 
 type ButtonColors = { face: Color3, lip: Color3, text: Color3 }
+-- Colors that replace a button's style (Clay.setColors), outline included; weak, so they go with the button.
+export type CustomColors = { face: Color3, lip: Color3, text: Color3, outline: Color3 }
+local custom: { [Frame]: CustomColors } = setmetatable({}, { __mode = "k" }) :: any
 
 local Clay = {}
 
@@ -108,11 +113,18 @@ function Clay.button(props: ButtonProps): Frame
 	face.MouseLeave:Connect(function()
 		sink(false)
 	end)
+	face.Activated:Connect(function() -- not while disabled: Clay.setEnabled clears Active, which stops Activated
+		Audio.play("click")
+	end)
 	return root
 end
 
 -- Starts `scale` at `from` and settles it at full size with a small overshoot: how things arrive on screen.
 function Clay.popIn(scale: UIScale, from: number, seconds: number)
+	if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: panels appear in place
+		scale.Scale = 1
+		return
+	end
 	scale.Scale = from
 	local info = TweenInfo.new(seconds, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	TweenService:Create(scale, info, { Scale = 1 }):Play()
@@ -126,10 +138,11 @@ end
 local function paint(button: Frame)
 	local disabled = button:GetAttribute("Disabled") == true
 	local theme = Theme.Colors
+	local own = custom[button]
 	local colors: ButtonColors = if disabled
 		then { face = theme.ButtonDisabled, lip = theme.ButtonDisabledShadow, text = theme.ButtonDisabledText }
-		else colorsOf((button:GetAttribute("Style") :: ButtonStyle?) or "primary")
-	local outlineColor = if disabled then theme.ButtonDisabledOutline else theme.Outline
+		else own or colorsOf((button:GetAttribute("Style") :: ButtonStyle?) or "primary")
+	local outlineColor = if disabled then theme.ButtonDisabledOutline elseif own then own.outline else theme.Outline
 	local face = Clay.face(button)
 	local lip = button:FindFirstChild("Lip") :: Frame
 	face.BackgroundColor3 = colors.face
@@ -146,6 +159,13 @@ end
 -- Re-colors a button, e.g. a tab that is now selected.
 function Clay.setStyle(button: Frame, style: ButtonStyle)
 	button:SetAttribute("Style", style)
+	paint(button)
+end
+
+-- Colors a button with `colors` instead of its style (the Keepsake Menu's night palette); nil goes back to the style.
+-- The disabled look still wins while it can't be pressed.
+function Clay.setColors(button: Frame, colors: CustomColors?)
+	custom[button] = colors
 	paint(button)
 end
 
@@ -288,11 +308,15 @@ function Clay.iconButton(props: IconButtonProps): TextButton
 	button.MouseLeave:Connect(function()
 		press(false)
 	end)
+	button.Activated:Connect(function()
+		Audio.play("click")
+	end)
 	return button
 end
 
--- A cloud: a flat base with two bumps, all one solid color (a faded one would show where the bumps overlap).
-local function cloud(width: number, x: number, y: number): Frame
+-- A cloud: a flat base with two bumps, all one solid color (a faded one would show where the bumps overlap). `width`
+-- and the position are shares of the parent; the height follows.
+function Clay.cloud(width: number, x: number, y: number): Frame
 	local function blob(position: UDim2, size: UDim2): Frame
 		return create("Frame", {
 			Position = position,
@@ -328,10 +352,10 @@ function Clay.sky(name: string, swallowClicks: boolean?): Frame
 			Rotation = 90,
 			Color = ColorSequence.new(Theme.Colors.Background, Theme.Colors.SkyBottom),
 		}),
-		cloud(0.18, 0.03, 0.1),
-		cloud(0.13, 0.8, 0.08),
-		cloud(0.16, 0.72, 0.8),
-		cloud(0.12, 0.3, 0.84),
+		Clay.cloud(0.18, 0.03, 0.1),
+		Clay.cloud(0.13, 0.8, 0.08),
+		Clay.cloud(0.16, 0.72, 0.8),
+		Clay.cloud(0.12, 0.3, 0.84),
 	})
 end
 

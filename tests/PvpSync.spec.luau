@@ -95,6 +95,13 @@ return function(t: TestKit.TestKit)
 			t.expect(sync.session.setIndex).toBe(3)
 		end)
 
+		t.it("turns no piece before the match starts", function()
+			local server = PvpSession.new(99, 1, NOW, PVP.MATCH_SECONDS)
+			local sync = PvpSync.new({ PvpSession = PvpSession }, stateOf(server))
+			t.expect(sync:rotate(1, NOW - 1)).toBe(nil)
+			t.expect(sync:rotate(1, NOW) ~= nil).toBe(true)
+		end)
+
 		t.it("replays garbage and a new set at the end of a set", function()
 			local server, sync = setUp()
 			server:receiveAttack(2)

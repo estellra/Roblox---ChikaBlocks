@@ -7,6 +7,7 @@
 --           dragstats | dragpoint <slot> <x> <y> [touch] | pointer
 --           play [normal|tutorial] (leaves the menu like the Play button) | flow (menu, run mode, hints, keys)
 --           leaderboard [open|close] (opens it from the menu and lists what it shows)
+--           wardrobe [open|close|equip <id>] (the wardrobe screen; equip wears an item as its button does)
 --           playdrag <moves> (plays through the drag intents) | stats (leak checks)
 --           touchdrop <slot> <x> <y> (drops through the touch path, reports where the finger had to be)
 --           dragturn <slot> [times] (holds a piece over the board and turns it) | waitfx (the tray's waiting effect)
@@ -14,12 +15,33 @@
 --           coop [open|close|people <n>|invite [id] [seconds]|result <result> [userId]|room [left]|noroom|busy <reason|none>|press <userId> [result...]|cancel]
 --           (opens the Co-op screen and lists it; the rest feed it what the server would send, with the player
 --           themselves as the other party, or press Invite for a made-up person)
+--           cooptutorial [state|open|invite|play|skip|again|close|start|quit|touch <slot>|finish <seconds>]
+--           (the Co-op tutorial: "open" presses the menu's Co-op button, "invite" accepts a made-up invitation, the
+--           popup's buttons, "start" asks for the tutorial, "quit" is its Skip, "finish" plays the player's pieces until
+--           it is complete)
 --           queue [open|keep|practice|close] (the ranked queue screen)
 --           pvp [again|menu] (the PVP match on this screen; again / menu press the result panel's buttons. Start one
 --           against the bot with ServerStorage.ChikaServerDebug "pvpbot")
+--           pvptutorial [state|ranked|practice|offer|play|skip|again|close|start|next|quit|rules|rulesclose|hints|move|finish <seconds>]
+--           (the PVP tutorial: "ranked" presses the menu's Ranked button, "practice" the queue's Practice, "offer" brings
+--           up the popup, then its buttons; "start" asks for the tutorial, "quit" is its Skip; "rules" opens the rules
+--           page, "hints" flips the match tips; "move" plays the hand's move (or any move), "finish" plays moves until
+--           the tutorial is over or the time runs out. Lessons can be jumped with ChikaServerDebug "pvp" nil n "lesson")
 --           coop run | coop play [moves] | coop again | coop leave | coop takeover | coop rotate [slot] | coop revive
+--           coop solo | coop menu
 --           (the Co-op run on this screen: its state, play random moves of the player's own, Play again, Menu / Leave
---           run, Take over. Pair with the practice partner first: ServerStorage.ChikaServerDebug "coopbot")
+--           run, Take over, and the buttons of the card that comes when the partner has gone. Pair with the practice
+--           partner first: ServerStorage.ChikaServerDebug "coopbot")
+--           sounds [clear] (the sound cues asked for lately, oldest first, and the music track; clear empties the list)
+--           arg [line <text> | report <id> | idle] (the ARG state the server sent; line shows an Echo line, report sends
+--           ArgReport, idle acts as if the player had been still long enough for The Forgotten Move.
+--           rain [block <x> <y> | pause] (Block Rain's state; with a block, as if one were caught and dropped there)
+--           volume <music|sfx> <level> (as if the Settings slider were let go at that level)
+--           lobby [door | read <id> | back | remember | light <x> <y>] (the Liminal Lobby's notes; door presses the
+--           menu's door, read a note, back leaves the Lobby, remember answers Yes to "?", light puts the memory's ember
+--           at x, y as shares of the screen)
+--           photo [open | close] (the Keepsake Menu's Polaroid: whether it is open, or open or close it)
+--           Drive the server side with ServerStorage.ChikaServerDebug "arg")
 -- Screen positions are in GUI space (as AbsolutePosition); `inset` is GuiService:GetGuiInset().
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -27,19 +49,30 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local ArgController = require("./ArgController")
+local Audio = require("../Util/Audio")
 local Board = require(ReplicatedStorage.Shared.Board)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local CoopController = require("./CoopController")
 local CoopRunController = require("./CoopRunController")
+local CoopTutorialController = require("./CoopTutorialController")
 local DragController = require("./DragController")
 local DragMath = require("../Util/DragMath")
 local GameController = require("./GameController")
 local GamepadController = require("./GamepadController")
+local CosmeticController = require("./CosmeticController")
+local Net = require(ReplicatedStorage.Shared.Net)
 local LeaderboardController = require("./LeaderboardController")
+local RedeemController = require("./RedeemController")
+local LobbyController = require("./LobbyController")
+local SettingsController = require("./SettingsController")
 local SupportController = require("./SupportController")
 local MenuController = require("./MenuController")
 local PvpRunController = require("./PvpRunController")
+local PvpTutorial = require(ReplicatedStorage.Shared.PvpTutorial)
+local PvpTutorialController = require("./PvpTutorialController")
 local QueueController = require("./QueueController")
 local TutorialController = require("./TutorialController")
 local Theme = require("../Views/Theme")
@@ -306,6 +339,22 @@ local function handle(rng: Random, command: string, ...: any): string
 			LeaderboardController.close()
 		end
 		return `open={LeaderboardController.isOpen()} menuOpen={MenuController.isOpen()}\n{LeaderboardController.describe()}`
+	elseif command == "wardrobe" then
+		local action, id = ...
+		if action == "open" then
+			MenuController.openWardrobe()
+		elseif action == "close" then
+			CosmeticController.close()
+		elseif action == "equip" then
+			local item = Cosmetics.BY_ID[id]
+			Net.EquipCosmetic:FireServer(if item then item.slot else "BlockSkin", id)
+			task.wait(1) -- the server's answer
+		end
+		local worn = Players.LocalPlayer:GetAttribute("BlockSkin")
+		return `open={CosmeticController.isOpen()} menuOpen={MenuController.isOpen()} worn={worn}`
+	elseif command == "sounds" then
+		local cues, track = Audio.history((...) == "clear")
+		return `music={track or "none"} cues={table.concat(cues, " ")}`
 	elseif command == "support" then
 		local action = ...
 		if action == "open" then
@@ -315,6 +364,88 @@ local function handle(rng: Random, command: string, ...: any): string
 			SupportController.close()
 		end
 		return `open={SupportController.isOpen()} menuOpen={MenuController.isOpen()}\n{SupportController.describe()}`
+	elseif command == "lobby" then
+		local action, value = ...
+		if action == "door" then
+			if not MenuController.debugPressDoor() then
+				return "no door on the menu"
+			end
+			task.wait(1) -- the server's answer to entering, if it counts
+		elseif action == "read" then
+			LobbyController.press(tonumber(value) or 0)
+			task.wait(1) -- the server's answer to the house drawing, if it counts
+		elseif action == "back" then
+			LobbyController.close()
+		elseif action == "remember" then
+			LobbyController.remember()
+		elseif action == "light" then
+			LobbyController.light(tonumber(value) or 0.5, tonumber((select(3, ...))) or 0.5)
+			task.wait(0.2) -- a few frames of light
+		end
+		return LobbyController.describe()
+	elseif command == "photo" then
+		local action = ...
+		local open = if action == "open" then true elseif action == "close" then false else nil
+		return `open={MenuController.debugPhoto(open)}`
+	elseif command == "volume" then
+		local channel, level = ...
+		SettingsController.debugSet(channel, tonumber(level) or 0)
+		task.wait(0.5)
+		return `music={Audio.getVolume("music")} sfx={Audio.getVolume("sfx")}`
+	elseif command == "arg" then
+		local action, value = ...
+		if action == "line" then
+			ArgController.showLine(tostring(value))
+		elseif action == "report" then
+			ArgController.report(tostring(value))
+			task.wait(1) -- the server's answer, if it counts
+		elseif action == "idle" then
+			ArgController.debugIdle()
+			task.wait(1.5) -- the next check reports it
+		end
+		return ArgController.describe()
+	elseif command == "rain" then
+		local id, x, y = ...
+		return ArgController.debugRain(id, tonumber(x), tonumber(y))
+	elseif command == "redeem" then
+		local action, code = ...
+		if action == "open" then
+			MenuController.openCodes()
+		elseif action == "submit" then
+			RedeemController.submit(tostring(code))
+			task.wait(1) -- the server's answer
+		elseif action == "close" then
+			RedeemController.close()
+		end
+		return `open={RedeemController.isOpen()} menuOpen={MenuController.isOpen()}\n{RedeemController.describe()}`
+	elseif command == "cooptutorial" then
+		local action, first = ...
+		if action == "open" then
+			MenuController.openCoop()
+		elseif action == "invite" then
+			CoopController.onInvited(1, Players.LocalPlayer.UserId, workspace:GetServerTimeNow() + 30)
+			CoopController.answer(1, true)
+		elseif action == "play" or action == "skip" or action == "again" or action == "close" then
+			CoopController.pressPrompt(action)
+		elseif action == "start" then
+			CoopController.startTutorial()
+		elseif action == "quit" then
+			CoopRunController.skipTutorial()
+		elseif action == "touch" then
+			CoopTutorialController.touch(tonumber(first) or 3)
+		elseif action == "finish" then
+			local deadline = os.clock() + (tonumber(first) or 60)
+			while os.clock() < deadline do
+				local state = CoopRunController.getTutorial()
+				if not state or state.done then
+					break
+				end
+				playOne(rng, false)
+				task.wait(0.5)
+			end
+		end
+		task.wait(0.5)
+		return `{CoopTutorialController.describe()}\nmenuOpen={MenuController.isOpen()}\n{CoopController.describe()}`
 	elseif command == "queue" then
 		-- The ranked queue screen: "open" opens it from the menu (joining the queue); "keep", "practice" and "close"
 		-- press its buttons.
@@ -335,6 +466,61 @@ local function handle(rng: Random, command: string, ...: any): string
 			task.wait(0.5)
 		end
 		return PvpRunController.describe()
+	elseif command == "pvptutorial" then
+		local action, first = ...
+		-- The move the hand shows, else the first that fits, played through GameController like a drop.
+		local function move(): boolean
+			local tutorial = PvpRunController.getTutorial()
+			local side = PvpRunController.getTutorialSession()
+			if not tutorial or not side or tutorial.swapping or tutorial.done then
+				return false
+			end
+			local game = side.game
+			local hint = PvpTutorial.suggestion(tutorial.lesson, game)
+			if hint then
+				return GameController.tryPlace(hint.slot, hint.x, hint.y) ~= nil
+			end
+			for slot, piece in game.tray do
+				if piece then
+					for y = Config.GRID_SIZE - piece.height, 0, -1 do
+						for x = 0, Config.GRID_SIZE - piece.width do
+							if game:canPlace(slot, x, y) and GameController.tryPlace(slot, x, y) then
+								return true
+							end
+						end
+					end
+				end
+			end
+			return false
+		end
+		if action == "ranked" then
+			MenuController.show()
+			if not PvpTutorialController.offer() then
+				MenuController.openRanked()
+			end
+		elseif action == "practice" then
+			QueueController.press("practice")
+		elseif action == "offer" then
+			PvpTutorialController.offer()
+		elseif action == "start" then
+			QueueController.press("how")
+		elseif action == "move" then
+			move()
+		elseif action == "finish" then
+			local deadline = os.clock() + (tonumber(first) or 240)
+			while os.clock() < deadline do
+				local tutorial = PvpRunController.getTutorial()
+				if not tutorial or tutorial.done then
+					break
+				end
+				move()
+				task.wait(0.6)
+			end
+		elseif action and action ~= "state" then
+			PvpTutorialController.press(action)
+		end
+		task.wait(0.5)
+		return `{PvpTutorialController.describe()}\n{PvpRunController.describe()}\nmenuOpen={MenuController.isOpen()}`
 	elseif command == "coop" then
 		local action, first, second = ...
 		local me = Players.LocalPlayer
@@ -388,6 +574,8 @@ local function handle(rng: Random, command: string, ...: any): string
 			GameController.requestMenu()
 		elseif action == "takeover" then
 			CoopRunController.takeOver()
+		elseif action == "solo" or action == "menu" then
+			CoopRunController.pressPartnerGone(action)
 		elseif action == "rotate" then
 			local turned = GameController.tryRotate(tonumber(first) or 1)
 			task.wait(0.1)

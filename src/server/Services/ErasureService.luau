@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Erasure = require("../Erasure")
+local LeaderboardService = require("./LeaderboardService")
 
 local KICK_MESSAGE = "Your data is being erased at your request. You can rejoin to start over."
 
@@ -21,6 +22,7 @@ local function onMessage(message: { Data: unknown })
 		warn("[ChikaBlock] ignored a malformed erase message")
 		return
 	end
+	LeaderboardService.forgetPairsOf(userId) -- also for a player who just left this server
 	local player = Players:GetPlayerByUserId(userId)
 	if player then
 		print(`[ChikaBlock] erasing {userId}: removing the player so the last save lands before the delete`)

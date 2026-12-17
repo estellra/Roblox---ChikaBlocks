@@ -9,17 +9,20 @@
 -- it attaches itself as the run's Source, and from then on this controller asks it for the session to draw,
 -- which pieces can be picked up and how a move is made, until it detaches. A PVP match (PvpRunController) attaches
 -- the same way, as a Source marked isMatch: it has no game over panel, revive or rotation purchase (it ends on its
--- own result screen), and the pause panel's other choice is to forfeit.
+-- own result screen), and the pause panel's other choice is to forfeit. The Co-op tutorial is a Source marked
+-- isTutorial: nothing turns, and it ends on "Tutorial complete" (CoopRunController), never on game over.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local GameSession = require(ReplicatedStorage.Shared.GameSession)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local Tutorial = require(ReplicatedStorage.Shared.Tutorial)
 
+local Audio = require("../Util/Audio")
 local TutorialSync = require("../Util/TutorialSync")
 local BoardView = require("../Views/BoardView")
 local Gui = require("../Views/Gui")
@@ -34,7 +37,7 @@ export type Views = {
 	hud: Hud.Hud,
 }
 
-export type RunMode = "normal" | "tutorial"
+export type RunMode = "normal" | "tutorial" | "memory" -- "memory": the ARG's Pacifist game, no record
 
 -- What a Co-op run gives this controller in place of a solo run's own protocol.
 export type Source = {
@@ -54,12 +57,16 @@ export type Source = {
 	rotationText: (() -> string)?, -- the line under the tray, in place of the one worked out here
 	forfeit: (() -> ())?, -- the pause panel's Forfeit (a match)
 	slotCount: number?, -- pieces per set; default Co-op's
+	isTutorial: boolean?, -- the Co-op tutorial (see above)
+	canRotate: (() -> boolean)?, -- whether anything can be turned; default yes
+	finished: (() -> boolean)?, -- over without being game over: its own panel is up
 }
 -- What the server sends with Profile (see GameService.Profile).
 export type Profile = {
 	best: number,
 	gamesPlayed: number,
 	tutorialDone: boolean,
+	coopTutorialDone: boolean?, -- no popup offering the Co-op tutorial
 	level: number,
 	exp: number,
 	rotations: number, -- bought rotations left
@@ -74,6 +81,8 @@ export type Profile = {
 		season: string,
 		seasonGames: number,
 	}?,
+	cosmetics: Cosmetics.Wardrobe,
+	volume: { music: number, sfx: number }?, -- the Settings sliders
 }
 export type RunRewards = Hud.RunRewards
 
@@ -125,8 +134,15 @@ local sessionReplacedListeners: { () -> () } = {}
 local movePlayedListeners: { (result: GameSession.PlaceResult) -> () } = {}
 local profileListeners: { (profile: Profile) -> () } = {}
 local menuRequestedListeners: { () -> () } = {}
+local memoryOverListeners: { () -> () } = {}
+local settingsRequestedListeners: { (closed: () -> ()) -> () } = {}
 local pieceTurnedListeners: { (slot: number) -> () } = {}
 local tutorialStepListeners: { (step: TutorialSync.Step) -> () } = {}
+
+-- How high `clear` plays by lines cleared at once (1, 2, 3 or more), and `combo` from x2 up to its top at x6.
+local CLEAR_PITCH = { 1, 1.12, 1.25 }
+local COMBO_PITCH_STEP = 0.06
+local COMBO_PITCH_TOP = 6
 
 local function notify<T...>(listeners: { (T...) -> () }, ...: T...)
 	for _, listener in listeners do
@@ -135,6 +151,22 @@ local function notify<T...>(listeners: { (T...) -> () }, ...: T...)
 end
 
 -- The client never deals: new sets arrive from the server with MoveResult.
+-- The sounds of one move, as it is shown: the player's own (predicted, so it plays once and at once) or the Co-op
+-- partner's, which is quieter. Clears, combos and a cleared board sound the same for either.
+local function playMoveSounds(result: GameSession.PlaceResult, mine: boolean)
+	Audio.play(if mine then "place" else "partnerPlace")
+	local lines = #result.clearedRows + #result.clearedCols
+	if lines == 0 then
+		return
+	end
+	Audio.play("clear", CLEAR_PITCH[math.min(lines, #CLEAR_PITCH)])
+	if result.boardCleared then
+		Audio.play("boardClear")
+	elseif result.combo >= 2 then
+		Audio.play("combo", 1 + (math.min(result.combo, COMBO_PITCH_TOP) - 2) * COMBO_PITCH_STEP)
+	end
+end
+
 local function noSet(_board: any, _score: number, _reason: any): { Pieces.Piece }?
 	return nil
 end
@@ -175,7 +207,9 @@ local function refreshRotatable()
 		return
 	end
 	local shown = current()
-	local playing = if source then not shown.isOver else runId > 0 and soloCanRotate() and not shown.isOver
+	local playing = if source
+		then not shown.isOver and (not source.canRotate or source.canRotate())
+		else runId > 0 and soloCanRotate() and not shown.isOver
 	local rotatable: { boolean } = {}
 	for slot = 1, shown.setSize do
 		local piece = shown.tray[slot]
@@ -221,19 +255,17 @@ local function applyReviveOffer()
 	end
 	-- Either Co-op player can pay, and it revives the run for both.
 	local clears = if source then "Clears the center 4×4 for both of you" else "Clears the center 4×4"
-	local text, hint
-	if offer.tokens > 0 then
-		text = "Revive · Free"
-		hint = `You have {offer.tokens} · {clears}`
-	else
-		text = if offer.price then `Revive · R$ {offer.price}` else "Revive"
-		hint = clears
-	end
-	views.hud:setRevive({ text = text, hint = hint })
+	views.hud:setRevive({ count = offer.tokens, price = offer.price, hint = clears })
 end
 
 local function presentGameOver(delaySeconds: number)
 	if not views then
+		return
+	end
+	if source == nil and runMode == "memory" then
+		-- No game over panel, sound or revive: the ARG decides what follows (Pacifist, or back to the Lobby).
+		gameOverPresented = true
+		notify(memoryOverListeners)
 		return
 	end
 	gameOverToken += 1
@@ -245,11 +277,13 @@ local function presentGameOver(delaySeconds: number)
 			return
 		end
 		if source then
+			Audio.play("gameOver")
 			views.hud:showCoopGameOver(source.gameOver())
 			applyReviveOffer() -- either player may pay for it; the offer comes from the server
 			return
 		end
 		local isNewBest = bestBeforeRun > 0 and session.score > bestBeforeRun
+		Audio.play(if isNewBest then "newBest" else "gameOver")
 		views.hud:showGameOver(session.score, best, isNewBest)
 		applyReviveOffer()
 		if runRewards then
@@ -269,9 +303,10 @@ local function hideGameOver()
 	end
 end
 
--- Whether a run that is over gets the game over panel: not a PVP match, which ends on its own result screen.
+-- Whether a run that is over gets the game over panel: not a PVP match, which ends on its own result screen, nor the
+-- Co-op tutorial, which is never lost.
 local function endsWithGameOver(): boolean
-	return source == nil or source.isMatch ~= true
+	return source == nil or (source.isMatch ~= true and source.isTutorial ~= true)
 end
 
 -- What a completed tutorial earned, once the server has said; nothing for one that had been rewarded before.
@@ -315,6 +350,9 @@ end
 -- A move changed the lesson. The server's board is already the new one; the client lets the player see their move
 -- (and what the card says about it) before loading it, and takes no input meanwhile.
 local function onTutorialStep(step: TutorialSync.Step, set: { string }?)
+	if step.event ~= "retry" then
+		Audio.play("lessonDone")
+	end
 	if step.event == "done" then
 		tutorial = { lesson = step.lesson, done = true, swapping = false }
 		notify(tutorialStepListeners, step)
@@ -363,6 +401,7 @@ local function onGameState(state: RunState, reason: string)
 		runRewards = nil
 	elseif reason == "revive" then
 		runRewards = nil -- the run goes on; the next game over brings its own rewards
+		Audio.play("revive")
 	elseif IS_STUDIO then
 		warn(`[ChikaBlock] resynced with the server at move {state.session.moveCount}`)
 	end
@@ -371,8 +410,8 @@ local function onGameState(state: RunState, reason: string)
 	tutorial = if state.tutorial
 		then { lesson = state.tutorial.lesson, done = state.tutorial.done, swapping = false }
 		else nil
-	-- A tutorial's score is no record.
-	best = math.max(best, state.best, if state.mode == "tutorial" then 0 else state.session.score)
+	-- A tutorial's or a memory run's score is no record.
+	best = math.max(best, state.best, if state.mode ~= "normal" then 0 else state.session.score)
 	if views then
 		views.hud:setTutorialPause(runMode == "tutorial" and source == nil)
 	end
@@ -505,12 +544,22 @@ function GameController.start(_self: any)
 					source.takeOver()
 				end
 			end,
+			onSettings = function()
+				local hud = views and views.hud
+				if hud then
+					hud:holdPauseKeys(true)
+					notify(settingsRequestedListeners, function()
+						hud:holdPauseKeys(false)
+					end)
+				end
+			end,
 		}),
 	}
 	local hud, tray = views.hud, views.tray
-	-- A match lays the tray out as a row, as the portrait layout does, whatever the screen.
+	-- A match (and the PVP tutorial) lays the tray out as a row, as the portrait layout does, whatever the screen.
 	local function trayMode(mode: Gui.LayoutMode): Gui.LayoutMode
-		return if gui.getVariant() == "match" then "Portrait" else mode
+		local variant = gui.getVariant()
+		return if variant == "match" or variant == "matchTutorial" then "Portrait" else mode
 	end
 	hud:setLayout(gui.getMode())
 	tray:setLayout(trayMode(gui.getMode()))
@@ -530,19 +579,24 @@ end
 
 -- Asks the server for a new run in `mode`; the board switches over when its state arrives.
 function GameController.startRun(mode: RunMode)
+	Audio.setMusic("play")
 	hideGameOver()
 	requestStart(mode)
 end
 
--- "Play again": a normal run, also after the tutorial. In the middle of the tutorial (the Skip button, and the
--- pause panel's choice) it skips it: the server counts it as done, without the reward.
+-- "Play again": a normal run. In the middle of the tutorial (the Skip button, and the pause panel's choice) it
+-- skips it: the server counts it as done, without the reward. A completed tutorial goes back to the main menu.
 function GameController.restart()
 	if source then
 		source.playAgain()
 		return
 	end
 	local state = tutorial
-	if inTutorial() and state and not state.done then
+	if inTutorial() and state then
+		if state.done then
+			GameController.requestMenu()
+			return
+		end
 		Net.SkipTutorial:FireServer()
 	end
 	GameController.startRun("normal")
@@ -578,6 +632,7 @@ function GameController.requestMenu()
 	if source then
 		source.leave() -- leaves the room and detaches
 	end
+	startToken += 1 -- a StartGame retry still waiting must not start a run behind the menu
 	hideGameOver()
 	notify(menuRequestedListeners)
 end
@@ -607,8 +662,9 @@ end
 function GameController.requestRotations()
 	local now = os.clock()
 	local normal = source ~= nil or runMode == "normal" -- a Co-op run is always a normal one
-	local match = source ~= nil and source.isMatch == true -- bought rotations don't work in PVP
-	if Config.ROTATION_PRODUCT == 0 or not normal or match or now - rotationsAskedAt < ROTATIONS_ASK_GAP_SECONDS then
+	-- Bought rotations don't work in PVP, and the Co-op tutorial turns nothing.
+	local none = source ~= nil and (source.isMatch == true or source.isTutorial == true)
+	if Config.ROTATION_PRODUCT == 0 or not normal or none or now - rotationsAskedAt < ROTATIONS_ASK_GAP_SECONDS then
 		return
 	end
 	rotationsAskedAt = now
@@ -623,7 +679,8 @@ end
 -- whether the piece turned.
 function GameController.tryRotate(slot: unknown): boolean
 	local ui = views
-	if not ui or activeRunId() == 0 or (source == nil and not soloCanRotate()) then
+	local allowed = if source then not source.canRotate or source.canRotate() else soloCanRotate()
+	if not ui or activeRunId() == 0 or not allowed then
 		return false
 	end
 	local inHand = ui.tray:heldSlot()
@@ -660,6 +717,7 @@ function GameController.tryRotate(slot: unknown): boolean
 		Net.RotatePiece:FireServer(runId, moveIndex, slot)
 	end
 	ui.tray:markTurned(result.slot)
+	Audio.play("rotate")
 	render()
 	notify(pieceTurnedListeners, result.slot)
 	return true
@@ -715,19 +773,30 @@ function GameController.getRotationText(): string
 	return rotationLine(session.freeRotations, bought)
 end
 
+-- Whether the run on screen is over without being game over: a completed tutorial, whose panel is up.
+function GameController.isFinished(): boolean
+	if source then
+		return source.finished ~= nil and source.finished()
+	end
+	local state = tutorial
+	return inTutorial() and state ~= nil and state.done
+end
+
 -- Opens the pause panel while a run is being played. The run has no clock, so nothing else changes.
 function GameController.pause()
-	local state = tutorial
-	local completed = inTutorial() and state ~= nil and state.done
-	if views and activeRunId() > 0 and not current().isOver and not completed then
+	if views and activeRunId() > 0 and not current().isOver and not GameController.isFinished() then
 		views.hud:showPause()
 	end
 end
 
 function GameController.resume()
 	if views then
+		if forfeitArmedAt ~= -math.huge then -- armed only in a match: its button reads "Forfeit" again
+			views.hud:setForfeitArmed(false)
+		end
 		views.hud:hidePause()
 	end
+	forfeitArmedAt = -math.huge
 end
 
 function GameController.isPaused(): boolean
@@ -762,12 +831,13 @@ function GameController.tryPlace(slot: unknown, x: unknown, y: unknown): GameSes
 				Net.RequestState:FireServer()
 			end
 		end)
-		if runMode ~= "tutorial" then
+		if runMode == "normal" then
 			best = math.max(best, session.score)
 		end
 		if views then
 			views.board:playMoveEffects(result) -- needs the board as drawn before this move
 		end
+		playMoveSounds(result, true)
 		render()
 		if views then
 			views.hud:showGain(result)
@@ -784,7 +854,9 @@ end
 -- the bar says who the player is with, and the run is asked for everything from now on. A PVP match passes no tray
 -- arrangement (its three pieces are all the player's).
 function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
+	Audio.setMusic(if newSource.isMatch then "pvp" else "play")
 	source = newSource
+	forfeitArmedAt = -math.huge -- the pending "Sure? Tap again" timer must not relabel this source's button
 	startToken += 1 -- a StartGame still waiting for its retry must not start a solo run over this
 	reviveOffer = nil
 	tutorial = nil -- a solo tutorial left for a room is over
@@ -794,8 +866,15 @@ function GameController.attachSource(newSource: Source, tray: TrayView.Coop?)
 	if views then
 		views.hud:setTutorialPause(false)
 		views.tray:configure(tray)
-		views.hud:setPartner(if tray then tray.partnerName else nil)
-		views.hud:setMatchPause(newSource.isMatch == true)
+		-- Reset a match's pause panel first: setPartner sets up the Co-op one, which setMatchPause(false) would undo.
+		views.hud:setMatchPause(false)
+		views.hud:setPartner(if tray then tray.partnerName else nil, if tray then tray.partnerUserId else nil)
+		if newSource.isMatch then
+			views.hud:setMatchPause(true)
+		end
+		if newSource.isTutorial then
+			views.hud:setCoopTutorialPause(newSource.isMatch == true) -- the PVP tutorial keeps Rules
+		end
 		views.hud:setRevive(nil)
 	end
 	render()
@@ -808,6 +887,7 @@ function GameController.detachSource()
 		return
 	end
 	source = nil
+	forfeitArmedAt = -math.huge
 	hideGameOver()
 	if views then
 		views.board:clearPartnerAim()
@@ -819,6 +899,7 @@ function GameController.detachSource()
 		for slot = 1, Config.COOP.SET_SIZE do
 			views.tray:setLocked(slot, false) -- every piece of a solo run can be picked up
 		end
+		views.tray:renderQuietly()
 	end
 	render()
 	notify(sessionReplacedListeners)
@@ -860,6 +941,7 @@ function GameController.sourceChanged(result: GameSession.PlaceResult?, mine: bo
 	end
 	if result then
 		ui.board:playMoveEffects(result) -- needs the board as drawn before this move
+		playMoveSounds(result, mine)
 	end
 	render()
 	if result then
@@ -897,12 +979,27 @@ function GameController.onProfileChanged(callback: (profile: Profile) -> ())
 end
 
 -- Called when the player asks for the main menu.
+-- A memory run (the ARG's Pacifist game) ran out of moves.
+function GameController.onMemoryOver(callback: () -> ())
+	table.insert(memoryOverListeners, callback)
+end
+
 function GameController.onMenuRequested(callback: () -> ())
 	table.insert(menuRequestedListeners, callback)
 end
 
+-- The pause panel's Settings button (SettingsController listens); `closed` goes back to the pause panel.
+function GameController.onSettingsRequested(callback: (closed: () -> ()) -> ())
+	table.insert(settingsRequestedListeners, callback)
+end
+
 function GameController.getSession(): GameSession.GameSession
 	return current()
+end
+
+-- The board on screen, for drawings over it (the ARG's faded blocks); nil before the game screen exists.
+function GameController.getBoardView(): BoardView.BoardView?
+	return if views then views.board else nil
 end
 
 function GameController.getRunId(): number

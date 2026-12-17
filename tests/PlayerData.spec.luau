@@ -13,6 +13,8 @@ local function fresh(): PlayerData.PlayerData
 	data.reviveTokens = { 0, 0, 0 }
 	data.rotations = 0
 	data.robuxDonated = 0
+	data.cosmetics = { owned = {}, equipped = {} }
+	data.volume = table.clone(PlayerData.TEMPLATE.volume)
 	return data
 end
 
@@ -37,6 +39,11 @@ return function(t: TestKit.TestKit)
 				purchaseIds = {},
 				coopBest = 0,
 				coopGamesPlayed = 0,
+				coopTutorialDone = false,
+				coopTutorialRewarded = false,
+				pvpTutorialDone = false,
+				pvpTutorialRewarded = false,
+				pvpHintsOff = false,
 				pvp = {
 					rating = 1000,
 					peak = 1000,
@@ -50,6 +57,18 @@ return function(t: TestKit.TestKit)
 					lastSeason = false,
 					medals = {},
 				},
+				cosmetics = { owned = {}, equipped = {} },
+				volume = { music = 0.5, sfx = 0.8 },
+				redeemed = {},
+				arg = {
+					chapter = 1,
+					found = {},
+					rotateStage = 1,
+					chapterAt = 0,
+					runsInChapter = 0,
+					tries = {},
+					seenChapter = 1,
+				},
 			})
 			t.expect(table.isfrozen(PlayerData.TEMPLATE)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.pvp)).toBe(true)
@@ -60,6 +79,9 @@ return function(t: TestKit.TestKit)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.weekly)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.purchaseIds)).toBe(true)
 			t.expect(table.isfrozen(PlayerData.TEMPLATE.reviveTokens)).toBe(true)
+			t.expect(table.isfrozen(PlayerData.TEMPLATE.redeemed)).toBe(true)
+			t.expect(table.isfrozen(PlayerData.TEMPLATE.arg.found)).toBe(true)
+			t.expect(table.isfrozen(PlayerData.TEMPLATE.arg.tries)).toBe(true)
 		end)
 
 		t.it("keeps the highest Co-op score that counted, and counts Co-op games apart from solo ones", function()
@@ -84,13 +106,45 @@ return function(t: TestKit.TestKit)
 			t.expect(old.version).toBe(PlayerData.VERSION)
 			t.expect(PlayerData.TEMPLATE.coopBest).toBe(0)
 			t.expect(PlayerData.TEMPLATE.coopGamesPlayed).toBe(0)
-			t.expect(PlayerData.VERSION).toBe(3)
+			t.expect(PlayerData.VERSION).toBe(4)
+		end)
+
+		t.it("starts the volume at Config.AUDIO's levels", function()
+			t.expect(PlayerData.TEMPLATE.volume.music).toBe(Config.AUDIO.MUSIC)
+			t.expect(PlayerData.TEMPLATE.volume.sfx).toBe(Config.AUDIO.SFX)
+		end)
+
+		t.it("saves a slider's level rounded to the step", function()
+			local data = fresh()
+			t.expect(PlayerData.setVolume(data, "music", 0.34)).toBe(true)
+			t.expect(data.volume.music).toBe(0.3)
+			t.expect(PlayerData.setVolume(data, "sfx", 0)).toBe(true)
+			t.expect(data.volume.sfx).toBe(0)
+			t.expect(PlayerData.setVolume(data, "sfx", 0.04)).toBe(false) -- rounds to what is saved already
+		end)
+
+		t.it("clamps a volume outside 0..1", function()
+			local data = fresh()
+			PlayerData.setVolume(data, "music", 7)
+			t.expect(data.volume.music).toBe(1)
+			PlayerData.setVolume(data, "music", -2)
+			t.expect(data.volume.music).toBe(0)
+		end)
+
+		t.it("ignores a volume that isn't a finite number or a channel it doesn't know", function()
+			local data = fresh()
+			for _, bad in { 0 / 0, math.huge, -math.huge, "0.5", true } :: { any } do
+				t.expect(PlayerData.setVolume(data, "music", bad)).toBe(false)
+			end
+			t.expect(PlayerData.setVolume(data, "master", 0.2)).toBe(false)
+			t.expect(PlayerData.setVolume(data, nil, 0.2)).toBe(false)
+			t.expect(data.volume).toEqual({ music = 0.5, sfx = 0.8 })
 		end)
 
 		t.it("gives profiles from before PVP starting rank data without a migration", function()
-			-- Reconcile copies the whole `pvp` table in; the version stays 3.
+			-- Reconcile copies the whole `pvp` table in; the version stays as it was.
 			local old = PlayerData.migrate({ version = PlayerData.VERSION, bestScore = 120, coopBest = 50 })
-			t.expect(old.version).toBe(3)
+			t.expect(old.version).toBe(PlayerData.VERSION)
 			t.expect(PlayerData.TEMPLATE.pvp.rating).toBe(Config.PVP.RATING.START)
 			t.expect(PlayerData.TEMPLATE.pvp.peak).toBe(Config.PVP.RATING.START)
 		end)
@@ -201,6 +255,19 @@ return function(t: TestKit.TestKit)
 			t.expect(old.reviveTokens).toEqual({ 0, 0, 4 })
 			local none = PlayerData.migrate({ version = 2 })
 			t.expect(none.reviveTokens).toEqual({ 0, 0, 0 })
+		end)
+
+		t.it("moves the old picture wallpaper to Moonlit Keepsake, owned and worn", function()
+			local old = PlayerData.migrate({
+				version = 3,
+				cosmetics = { owned = { promise = true, memory = true }, equipped = { Wallpaper = "promise" } },
+			})
+			t.expect(old.cosmetics.owned).toEqual({ moonlit = true, memory = true })
+			t.expect(old.cosmetics.equipped).toEqual({ Wallpaper = "moonlit" })
+			local plain =
+				PlayerData.migrate({ version = 3, cosmetics = { owned = {}, equipped = { Wallpaper = "sky" } } })
+			t.expect(plain.cosmetics.equipped.Wallpaper).toBe("sky")
+			t.expect(PlayerData.migrate({ version = 3 }).version).toBe(PlayerData.VERSION)
 		end)
 
 		t.it("remembers handled purchases, the latest hundred", function()

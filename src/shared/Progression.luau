@@ -44,8 +44,8 @@ end
 
 -- Adds EXP, levelling up as many times as it covers. Returns how many levels were gained.
 function Progression.addExp(data: ProgressData, amount: number): number
-	if amount <= 0 then
-		return 0
+	if not (amount > 0 and amount < math.huge) then
+		return 0 -- also NaN, which would spoil the saved EXP for good
 	end
 	local gained = 0
 	data.exp += amount

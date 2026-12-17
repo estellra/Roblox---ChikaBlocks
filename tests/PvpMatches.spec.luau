@@ -368,5 +368,39 @@ return function(t: TestKit.TestKit)
 			t.expect(summary.ended).toBe(false)
 			t.expect(h.matches:summary("C")).toBe(nil)
 		end)
+
+		t.describe("the ARG's ■■■", function()
+			t.it("paints cells on a board without a move, and the opponent sees them", function()
+				local h, matchId = started("bot")
+				local before = h.matches:board("B")
+				assert(before, "B's board")
+				t.expect(h.matches:paint("B", { { x = 2, y = 6 }, { x = 3, y = 6 } }, 5)).toBe(true)
+				local after = h.matches:board("B")
+				assert(after, "B's board")
+				t.expect(after.cells[6 * SIZE + 3]).toBe(5)
+				t.expect(after.cells[6 * SIZE + 4]).toBe(5)
+				t.expect(after.score).toBe(0)
+				t.expect(after.version).toBe(before.version + 1)
+				t.expect(sessionOf(h, "B").game.moveCount).toBe(0)
+				h.matches:finishNow("A")
+				t.expect(h.matches:paint("B", { { x = 0, y = 0 } }, 5)).toBe(false) -- the match is over
+				t.expect(matchId).toBe(1)
+			end)
+
+			t.it("deals the forced piece first in every refill", function()
+				local h, matchId = started("bot")
+				sessionOf(h, "A").forced = Pieces.BY_ID.I4_H
+				local refill = nil
+				for _ = 1, 3 do
+					local outcome = play(h, "A", matchId)
+					assert(outcome.kind == "accepted", "accepted")
+					refill = outcome.refill
+				end
+				assert(refill, "the third move refilled the tray")
+				t.expect(refill.set[1]).toBe("I4_H")
+				local tray = sessionOf(h, "A").game.tray
+				t.expect((tray[1] :: any).id).toBe("I4_H")
+			end)
+		end)
 	end)
 end

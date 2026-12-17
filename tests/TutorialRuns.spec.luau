@@ -293,7 +293,7 @@ return function(t: TestKit.TestKit)
 			"defaults to not rewarded, with no migration, also for old players who finished the old tutorial",
 			function()
 				t.expect(PlayerData.TEMPLATE.tutorialRewarded).toBe(false)
-				t.expect(PlayerData.VERSION).toBe(3)
+				t.expect(PlayerData.VERSION).toBe(4)
 				local old = data()
 				old.tutorialDone = true
 				t.expect(PlayerData.claimTutorialReward(PlayerData.migrate(old))).toBe(true)

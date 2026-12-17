@@ -392,6 +392,32 @@ return function(t: TestKit.TestKit)
 			t.expect((runs:start(PLAYER, "normal") :: GameRuns.RunState).mode).toBe("normal")
 		end)
 
+		t.it("plays a memory run without a record, a revive or a bought rotation", function()
+			local runs, advance = newRuns(SQUARES)
+			local state = runs:start(PLAYER, "memory") :: GameRuns.RunState
+			t.expect(state.mode).toBe("memory")
+			local positions = { { 0, 0 }, { 3, 0 }, { 0, 3 }, { 3, 3 } }
+			local last
+			for move, position in positions do
+				last = runs:place(PLAYER, state.runId, move - 1, ((move - 1) % 3) + 1, position[1], position[2])
+				advance(0.2)
+			end
+			t.expect(last.kind).toBe("accepted")
+			if last.kind == "accepted" then
+				t.expect(last.isOver).toBe(true)
+				t.expect(last.mode).toBe("memory")
+				t.expect(last.best).toBe(0) -- the score was 36, but it is no record
+			end
+			t.expect(runs:revive(PLAYER, state.runId)).toBe(nil)
+			advance(1)
+			t.expect((runs:start(PLAYER) :: GameRuns.RunState).best).toBe(0)
+
+			local turning = newRuns(TURNABLE)
+			local memory = turning:start(PLAYER, "memory") :: GameRuns.RunState
+			t.expect(turning:rotate(PLAYER, memory.runId, 0, 1, 0).kind).toBe("accepted") -- the free one
+			t.expect(turning:rotate(PLAYER, memory.runId, 0, 2, 5).kind).toBe("resync") -- bought ones don't work
+		end)
+
 		t.it("forgets a player who leaves", function()
 			local runs = newRuns()
 			local state = runs:start(PLAYER) :: GameRuns.RunState

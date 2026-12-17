@@ -1,6 +1,7 @@
 --!strict
 -- What is saved per player and the rules for changing it. Pure Luau so Lune can test it; DataService keeps
 -- the live copy in a ProfileStore profile.
+local Arg = require("./Arg")
 
 export type PlayerData = {
 	version: number,
@@ -22,9 +23,26 @@ export type PlayerData = {
 	-- Co-op (see CoopProgress). Never the partner's id: the pair's board row is the only place two players meet.
 	coopBest: number, -- the highest score that counted for Co-op, with any partner
 	coopGamesPlayed: number, -- Co-op runs that ended in game over or had their score fixed by a partner leaving
+	-- The Co-op tutorial. Read "done" through coopTutorialDone(): having played Co-op counts too.
+	coopTutorialDone: boolean, -- completed, skipped or "Don't ask again"
+	coopTutorialRewarded: boolean, -- got the EXP for completing it (skipping doesn't set this)
+	-- The PVP tutorial (M33). Read "done" through pvpTutorialDone(): having played a ranked match counts too.
+	pvpTutorialDone: boolean, -- completed, skipped or "Don't ask again"
+	pvpTutorialRewarded: boolean, -- got the EXP for completing it (skipping doesn't set this)
+	pvpHintsOff: boolean, -- no tips during matches (they show until the tutorial is completed)
 	-- Ranked PVP (see PvpRating). Never the opponent's id and no match history.
 	pvp: PvpData,
+	-- Cosmetics (see Shared.Cosmetics): ids owned among the items that aren't free, slot -> id worn, and the items the
+	-- wardrobe has shown (not in TEMPLATE: CosmeticService fills it with everything visible when it is missing, so only
+	-- items that turn up later are new).
+	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string }, seen: { [string]: boolean }? },
+	volume: Volume, -- the Settings panel's sliders
+	redeemed: { [string]: number }, -- redeem codes claimed: code -> os.time() of the claim (see Shared.RedeemCodes)
+	arg: Arg.State, -- the ARG's progress (see Arg, PHASE10)
 }
+
+-- How loud each sound channel plays, 0..1 in steps of VOLUME_STEP.
+export type Volume = { music: number, sfx: number }
 
 -- A ranked match in progress, written when it starts with the change each result would bring, so leaving can't dodge
 -- a loss (see PvpRating).
@@ -71,10 +89,26 @@ MIGRATIONS[2] = function(data)
 	local old = data.reviveTokens
 	data.reviveTokens = { 0, 0, if type(old) == "number" then old else 0 }
 end
+-- v3 -> v4: the ending's picture wallpaper "promise" became "Moonlit Keepsake" ("moonlit"); whoever had it has the
+-- new one, and wears it if they wore the old.
+MIGRATIONS[3] = function(data)
+	local cosmetics = data.cosmetics
+	if type(cosmetics) ~= "table" then
+		return
+	end
+	if type(cosmetics.owned) == "table" and cosmetics.owned.promise then
+		cosmetics.owned.promise = nil
+		cosmetics.owned.moonlit = true
+	end
+	if type(cosmetics.equipped) == "table" and cosmetics.equipped.Wallpaper == "promise" then
+		cosmetics.equipped.Wallpaper = "moonlit"
+	end
+end
 local CURRENT_VERSION = #MIGRATIONS + 1
 
 local MAX_REMEMBERED_PURCHASES = 100
 local MAX_DONATED = 1e9 -- far beyond any real total; keeps the board's integer safe
+local VOLUME_STEP = 0.1 -- Config.AUDIO.STEP
 
 local PlayerData = {}
 
@@ -100,6 +134,11 @@ PlayerData.TEMPLATE = table.freeze({
 	purchaseIds = table.freeze({}),
 	coopBest = 0,
 	coopGamesPlayed = 0,
+	coopTutorialDone = false, -- no migration: coopTutorialDone() counts players who have a Co-op game
+	coopTutorialRewarded = false,
+	pvpTutorialDone = false, -- no migration: pvpTutorialDone() counts players who have played ranked
+	pvpTutorialRewarded = false,
+	pvpHintsOff = false,
 	pvp = table.freeze({
 		rating = 1000, -- Config.PVP.RATING.START (shared code can't be required from here; a test checks they match)
 		peak = 1000,
@@ -113,6 +152,20 @@ PlayerData.TEMPLATE = table.freeze({
 		lastSeason = false,
 		medals = table.freeze({}),
 	}),
+	cosmetics = table.freeze({ owned = table.freeze({}), equipped = table.freeze({}) }), -- no migration: empty is right
+	-- Config.AUDIO.MUSIC and SFX (a test checks they match). No migration: old players get the defaults.
+	volume = table.freeze({ music = 0.5, sfx = 0.8 }),
+	redeemed = table.freeze({}), -- no migration: empty is right
+	-- Arg.newState; no migration: old players start the ARG at the beginning like new ones.
+	arg = table.freeze({
+		chapter = 1,
+		found = table.freeze({}),
+		rotateStage = 1,
+		chapterAt = 0,
+		runsInChapter = 0,
+		tries = table.freeze({}),
+		seenChapter = 1,
+	}),
 })
 
 -- Brings saved data up to the current version in place. Run before Reconcile.
@@ -122,7 +175,7 @@ function PlayerData.migrate(data: { [string]: any }): PlayerData
 		MIGRATIONS[version](data)
 		version += 1
 	end
-	data.version = CURRENT_VERSION
+	data.version = version -- data from a newer version (after a rollback) keeps its number
 	return data :: any
 end
 
@@ -152,6 +205,54 @@ end
 -- A Co-op run has ended for this player (game over, or a partner leaving fixed its score).
 function PlayerData.recordCoopGame(data: PlayerData)
 	data.coopGamesPlayed += 1
+end
+
+-- Whether the player is past the Co-op tutorial, so they aren't asked about it again: they completed or dismissed it,
+-- or they have played a Co-op game.
+function PlayerData.coopTutorialDone(data: PlayerData): boolean
+	return data.coopTutorialDone or data.coopGamesPlayed > 0
+end
+
+-- Completed, skipped or "Don't ask again". Returns whether this changed anything.
+function PlayerData.markCoopTutorialDone(data: PlayerData): boolean
+	if data.coopTutorialDone then
+		return false
+	end
+	data.coopTutorialDone = true
+	return true
+end
+
+-- Claims the reward for completing the Co-op tutorial; true only the first time, when the caller grants it.
+function PlayerData.claimCoopTutorialReward(data: PlayerData): boolean
+	if data.coopTutorialRewarded then
+		return false
+	end
+	data.coopTutorialRewarded = true
+	return true
+end
+
+-- Whether the player is past the PVP tutorial, so they aren't asked about it again: they completed or dismissed it,
+-- or they have played a ranked match.
+function PlayerData.pvpTutorialDone(data: PlayerData): boolean
+	return data.pvpTutorialDone or data.pvp.games > 0
+end
+
+-- Completed, skipped or "Don't ask again". Returns whether this changed anything.
+function PlayerData.markPvpTutorialDone(data: PlayerData): boolean
+	if data.pvpTutorialDone then
+		return false
+	end
+	data.pvpTutorialDone = true
+	return true
+end
+
+-- Claims the reward for completing the PVP tutorial; true only the first time, when the caller grants it.
+function PlayerData.claimPvpTutorialReward(data: PlayerData): boolean
+	if data.pvpTutorialRewarded then
+		return false
+	end
+	data.pvpTutorialRewarded = true
+	return true
 end
 
 -- Returns whether this changed anything (false when the tutorial was already done).
@@ -230,6 +331,26 @@ function PlayerData.useRotation(data: PlayerData): boolean
 		return false
 	end
 	data.rotations -= 1
+	return true
+end
+
+-- Sets a channel's volume from a client's slider: `channel` must be "music" or "sfx" and `value` a finite number,
+-- which is clamped to 0..1 and rounded to the slider's step. Returns whether anything changed.
+function PlayerData.setVolume(data: PlayerData, channel: unknown, value: unknown): boolean
+	if (channel ~= "music" and channel ~= "sfx") or typeof(value) ~= "number" then
+		return false
+	end
+	local n = value :: number
+	if n ~= n or math.abs(n) == math.huge then
+		return false
+	end
+	local steps = math.round(1 / VOLUME_STEP) -- dividing by a whole number keeps 0.3 equal to the literal 0.3
+	local level = math.round(math.clamp(n, 0, 1) * steps) / steps
+	local key = channel :: "music" | "sfx"
+	if data.volume[key] == level then
+		return false
+	end
+	data.volume[key] = level
 	return true
 end
 

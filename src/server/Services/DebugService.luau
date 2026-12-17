@@ -12,23 +12,39 @@
 -- revive product; pass Config.ROTATION_PRODUCT for the rotation pack); the same purchaseId twice shows
 -- that a purchase is granted once. A donation product counts as paid at the price Roblox lists for it.
 -- boards writes the player's values, reads every leaderboard now (instead of within a minute) and lists them.
+-- coopflags [userId] <coopGamesPlayed> <"00".."11"> sets the Co-op games played and the two Co-op tutorial flags (done,
+-- rewarded), to try the popup and the reward again; it answers with what they were, to put back.
 -- coop lists the Co-op invitations, rooms and rests, every player's CoopBusy and Level attributes, and their Co-op run.
 -- coopbot [userId] [moves per second] pairs the player with a practice partner that plays on the server (it also
--- plays again when the game is over); coopbot nil nil afk / back / leave idles it, wakes it, or takes it out.
+-- plays again when the game is over); coopbot nil nil afk / back / leave / lost idles it, wakes it, takes it out
+-- of the room, or takes it out as if it had left the server.
 -- pvpbot [userId] [moves per second] starts a practice PVP match against a bot that plays on the server (it also plays
 -- again); pvpbot nil nil afk / back / leave as for coopbot; pvpbot nil <points> queue puts a bot with those rank points
 -- in the ranked queue instead. pvp [userId] describes the player's match; pvp nil <n>
 -- garbage puts n garbage lines in their queue; pvp nil nil cornered leaves them one move from being stuck; pvp nil nil
--- end ends the match now, as if the clock had run out.
+-- end ends the match now, as if the clock had run out. pvp nil <n> tutorial starts the PVP tutorial at lesson n; pvp nil
+-- <n> lesson jumps to lesson n; pvp nil nil tutorialend ends its match lesson now.
+-- pvpflags [userId] <pvp.games> <"000".."111"> sets the ranked games played and the PVP tutorial flags (done, rewarded,
+-- hints off), to try the popup, the reward and the in-match tips again; it answers with what they were, to put back.
+-- xserver [userId] nil "<args>" drives the shared queue (MatchmakingService.debug): "state", "queue", "fake <userId>",
+-- "cancel", "match <userId> ...", "read".
+-- arg [userId] nil "<args>" drives the ARG (ArgService): "state", "chapter <n>" (move there, finding nothing),
+-- "find <egg>" (as if the server noticed it), "reset" (back to Chapter 01), "ending" (Pacifist long enough ago, then the
+-- ending), "show <egg>" (plays rotate, silence or forgotten_move on the client without finding it), "turn <n>" (turns
+-- slot 1 n times through the Rotate Secret hook; needs a normal solo run), "idle" (as if the solo run's last move was
+-- long ago). Each answers with the state after it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local ArgConfig = require("../ArgConfig")
+local ArgService = require("./ArgService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local DataService = require("./DataService")
 local GameService = require("./GameService")
 local LeaderboardService = require("./LeaderboardService")
+local MatchmakingService = require("./MatchmakingService")
 local PurchaseService = require("./PurchaseService")
 local PvpService = require("./PvpService")
 local Progression = require(ReplicatedStorage.Shared.Progression)
@@ -151,18 +167,70 @@ function DebugService.start(_self: any)
 			data.rotations = 0
 			data.robuxDonated = 0
 			data.coopBest, data.coopGamesPlayed = 0, 0
+			data.coopTutorialDone, data.coopTutorialRewarded = false, false
+			table.clear(data.cosmetics.owned)
+			table.clear(data.cosmetics.equipped)
+			player:SetAttribute("BlockSkin", "classic")
+			data.pvpTutorialDone, data.pvpTutorialRewarded, data.pvpHintsOff = false, false, false
 			table.clear(data.purchaseIds)
 			data.weekly.week, data.weekly.bestScore, data.weekly.exp = "", 0, 0
 			GameService.getRuns():setBest(player, 0)
 			GameService.sendProfile(player)
 			RoomService.refresh(player) -- tutorialDone is false again, so the player can't be invited
 			return `reset {player.Name}: best=0 games=0 tutorialDone=false onboardingStep=0 level=1 exp=0 milestones=none`
+		elseif command == "coopflags" then
+			local data = DataService.get(player)
+			if not data then
+				return "no data loaded"
+			end
+			local function flag(on: boolean): string
+				return if on then "1" else "0"
+			end
+			local was =
+				`coopGames={data.coopGamesPlayed} flags={flag(data.coopTutorialDone)}{flag(data.coopTutorialRewarded)}`
+			if value then
+				data.coopGamesPlayed = value
+			end
+			if extra then
+				data.coopTutorialDone = string.sub(extra, 1, 1) == "1"
+				data.coopTutorialRewarded = string.sub(extra, 2, 2) == "1"
+			end
+			GameService.sendProfile(player)
+			return `was {was} | now coopGames={data.coopGamesPlayed} flags={flag(data.coopTutorialDone)}{flag(
+				data.coopTutorialRewarded
+			)} level={data.level} exp={data.exp}`
+		elseif command == "pvpflags" then
+			local data = DataService.get(player)
+			if not data then
+				return "no data loaded"
+			end
+			local function flag(on: boolean): string
+				return if on then "1" else "0"
+			end
+			local function flags(): string
+				return `pvpGames={data.pvp.games} flags={flag(data.pvpTutorialDone)}{flag(data.pvpTutorialRewarded)}{flag(
+					data.pvpHintsOff
+				)}`
+			end
+			local was = flags()
+			if value then
+				data.pvp.games = value
+			end
+			if extra then
+				data.pvpTutorialDone = string.sub(extra, 1, 1) == "1"
+				data.pvpTutorialRewarded = string.sub(extra, 2, 2) == "1"
+				data.pvpHintsOff = string.sub(extra, 3, 3) == "1"
+			end
+			GameService.sendProfile(player)
+			return `was {was} | now {flags()} level={data.level} exp={data.exp}`
 		elseif command == "coopbot" then
 			return CoopService.bot(player, extra or "start", value)
 		elseif command == "pvpbot" then
 			return PvpService.bot(player, extra or "start", value)
 		elseif command == "pvp" then
 			return PvpService.debug(player, extra, value)
+		elseif command == "xserver" then
+			return MatchmakingService.debug(player, extra)
 		elseif command == "fakepurchase" then
 			local productId = value or Config.REVIVE_PRODUCTS[1]
 			debugReceipts += 1
@@ -176,6 +244,38 @@ function DebugService.start(_self: any)
 			return `{decision} reviveTokens={if data then tokenSummary(data) else "?"} rotations={if data
 				then data.rotations
 				else "?"}`
+		elseif command == "arg" then
+			local words = string.split(extra or "state", " ")
+			local sub = words[1]
+			if sub == "chapter" then
+				ArgService.debugChapter(player, tonumber(words[2]) or 1)
+			elseif sub == "reset" then
+				ArgService.debugChapter(player, 1, true)
+			elseif sub == "find" then
+				if not ArgService.discover(player, words[2] or "") then
+					return `not found now: {words[2]} | {ArgService.describe(player)}`
+				end
+			elseif sub == "ending" then
+				local data = DataService.get(player)
+				if data then
+					ArgService.debugChapter(player, 5)
+					data.arg.found.pacifist = os.time() - ArgConfig.ENDING_MIN_SECONDS
+					ArgService.discover(player, "ending")
+				end
+			elseif sub == "show" then
+				if not ArgService.debugShow(player, words[2] or "") then
+					return `nothing to show for "{words[2]}"`
+				end
+			elseif sub == "turn" then
+				for _ = 1, tonumber(words[2]) or 1 do
+					ArgService.turned(player, 1)
+				end
+			elseif sub == "idle" then
+				ArgService.debugIdle(player)
+			elseif sub ~= "state" then
+				return `unknown arg command "{sub}"`
+			end
+			return ArgService.describe(player)
 		elseif command == "boards" then
 			local data = DataService.get(player)
 			if data then

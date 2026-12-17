@@ -30,11 +30,20 @@ local PVP_ON = Config.PVP.ENABLED or IS_STUDIO
 local SEASONS = Config.PVP.SEASONS_ENABLED
 local REFRESH_SECONDS = 60
 local REFRESH_SOON_SECONDS = 3 -- how long refreshSoon() waits, for a write to show up in the sorted read
+local NAMES_PER_REFRESH = 100 -- names asked of UserService per refresh (it answers 250 ids a minute)
 local SHUTDOWN_WAIT_SECONDS = 20 -- how long a closing server waits for leaderboard writes (the limit is 30)
 local PAIR_WRITE_GAP_SECONDS = 20 -- a pair's row is written at most this often after a run or a leave
 
 -- A Co-op board entry is a pair: `name` reads "A & B", `userId` is the smaller id and `userIds` has both.
-export type Entry = { rank: number, userId: number, userIds: { number }?, name: string, title: string?, value: number }
+export type Entry = {
+	rank: number,
+	userId: number,
+	userIds: { number }?,
+	name: string,
+	title: string?,
+	level: number?, -- nil on the Co-op and Supporters boards
+	value: number,
+}
 
 -- What a client receives: the boards by key ("Highscore_all", ..., "Coop_all") and the player's own values.
 export type Snapshot = {
@@ -81,9 +90,11 @@ local updatedAt = 0
 local names: { [number]: string } = {} -- display names by user id, kept for the server's lifetime
 local requestLimiter = RateLimiter.new(1, 2, os.clock)
 local refreshQueued = false -- a refreshSoon() is waiting to run
+local refreshing = false -- a refresh() is reading the boards
 local writesInFlight = 0 -- DataStore writes started and not finished, so shutdown can wait for them
 local lastFlush: { [Player]: number } = {} -- when each player's boards were last written
 local coopPairs: { [string]: Pair } = {} -- the Co-op pairs this server has a score for, by row key
+local erased: { [number]: true } = {} -- user ids an erase request came for while they were away (see forgetPairsOf)
 local finalTop: FinalTop? = nil
 local finalTopListeners: { (top: FinalTop) -> () } = {}
 
@@ -178,6 +189,11 @@ function LeaderboardService.recordCoop(a: number, b: number, countedScore: numbe
 	if countedScore <= 0 then
 		return
 	end
+	for _, userId in { a, b } do
+		if erased[userId] then
+			return -- the partner playing on must not write the row back after the erase script deletes it
+		end
+	end
 	local key = Leaderboards.pairKey(a, b)
 	local pair = coopPairs[key]
 	if not pair then
@@ -196,6 +212,17 @@ function LeaderboardService.recordCoop(a: number, b: number, countedScore: numbe
 	end
 end
 
+-- A request to erase `userId`'s data came (see ErasureService): forget the Co-op pairs with them that are waiting to
+-- be written, and write none until they join again, so a later write can't bring back a row the erase script deletes.
+function LeaderboardService.forgetPairsOf(userId: number)
+	erased[userId] = true
+	for key, pair in coopPairs do
+		if table.find(pair.ids, userId) then
+			coopPairs[key] = nil
+		end
+	end
+end
+
 -- Writes every pair whose score isn't stored yet, and forgets the ones that are stored and gone from this server.
 local function flushPairs()
 	for key, pair in coopPairs do
@@ -211,17 +238,15 @@ local function flushPairs()
 end
 
 local function resolveNames(userIds: { number })
-	local missing = {}
 	for _, userId in userIds do
 		if not names[userId] then
 			local player = Players:GetPlayerByUserId(userId)
 			if player then
 				names[userId] = player.DisplayName
-			else
-				table.insert(missing, userId)
 			end
 		end
 	end
+	local missing = Leaderboards.namesToFetch(userIds, names, NAMES_PER_REFRESH)
 	if #missing == 0 then
 		return
 	end
@@ -239,29 +264,30 @@ end
 
 type RawItem = { userId: number, partnerId: number?, value: number }
 
--- Reads the top of every board: the competitive ones, the Co-op board (rows by pair), then the Supporters board (a
--- shorter list of plain Robux totals). A board that fails to load keeps its last good copy.
-function LeaderboardService.refresh()
-	for _, player in Players:GetPlayers() do
-		local data = DataService.get(player)
-		if data then
-			LeaderboardService.flush(player, data)
-		end
-	end
-	flushPairs()
-
-	local now = os.time()
+local function readBoards(supportersOnly: boolean)
 	local reads: { { key: string, top: number } } = {}
-	for _, board in Leaderboards.BOARDS do
-		for _, period in Leaderboards.PERIODS do
-			table.insert(reads, { key = `{board}_{period}`, top = Leaderboards.TOP })
+	if not supportersOnly then
+		for _, player in Players:GetPlayers() do
+			local data = DataService.get(player)
+			if data then
+				LeaderboardService.flush(player, data)
+			end
 		end
-	end
-	table.insert(reads, { key = Leaderboards.COOP_KEY, top = Leaderboards.COOP_TOP })
-	if PVP_ON then
-		table.insert(reads, { key = Leaderboards.RANK_KEY, top = Leaderboards.RANK_TOP })
+		flushPairs()
+
+		for _, board in Leaderboards.BOARDS do
+			for _, period in Leaderboards.PERIODS do
+				table.insert(reads, { key = `{board}_{period}`, top = Leaderboards.TOP })
+			end
+		end
+		table.insert(reads, { key = Leaderboards.COOP_KEY, top = Leaderboards.COOP_TOP })
+		if PVP_ON then
+			table.insert(reads, { key = Leaderboards.RANK_KEY, top = Leaderboards.RANK_TOP })
+		end
 	end
 	table.insert(reads, { key = Leaderboards.SUPPORTERS_KEY, top = Leaderboards.SUPPORTERS_TOP })
+
+	local now = os.time()
 
 	local raw: { [string]: { RawItem } } = {}
 	local userIds: { number } = {}
@@ -300,9 +326,9 @@ function LeaderboardService.refresh()
 		local plain = key == Leaderboards.SUPPORTERS_KEY or key == Leaderboards.COOP_KEY
 		local entries = table.create(#items)
 		for rank, item in items do
-			local stat, titleIndex = item.value, 0
+			local stat, titleIndex, level = item.value, 0, 0
 			if not plain then
-				stat, titleIndex = Leaderboards.decode(item.value)
+				stat, titleIndex, level = Leaderboards.decode(item.value)
 			end
 			local name = names[item.userId] or "Player"
 			local pairIds: { number }? = nil
@@ -316,12 +342,31 @@ function LeaderboardService.refresh()
 				userIds = pairIds,
 				name = name,
 				title = titleFor(titleIndex),
+				level = if level > 0 then level else nil,
 				value = stat,
 			}
 		end
 		boards[key] = entries
 	end
-	updatedAt = now
+	if not supportersOnly then
+		updatedAt = now
+	end
+end
+
+-- Reads the top of every board: the competitive ones, the Co-op board (rows by pair), then the Supporters board (a
+-- shorter list of plain Robux totals); with `supportersOnly`, that last one alone. A board that fails to load keeps
+-- its last good copy. A call while a read is running does nothing: the server's read budget is 5 + 2 per player a
+-- minute and a full read takes 7.
+function LeaderboardService.refresh(supportersOnly: boolean?)
+	if refreshing then
+		return
+	end
+	refreshing = true
+	local ok, problem = pcall(readBoards, supportersOnly == true)
+	refreshing = false
+	if not ok then
+		warn(`[ChikaBlock] leaderboard refresh failed: {problem}`)
+	end
 end
 
 -- Reads the final top of the season that ended, once it has been over for FINAL_TOP_DELAY_SECONDS. Trial seasons give
@@ -342,7 +387,7 @@ local function readFinalTop()
 	if now - Seasons.startOf(current) < Config.PVP.FINAL_TOP_DELAY_SECONDS then
 		return
 	end
-	local store = DataStoreService:GetOrderedDataStore(if IS_STUDIO then `Rank_{ended}_Dev` else `Rank_{ended}`)
+	local store = storeFor(Leaderboards.RANK_KEY, Seasons.startOf(ended))
 	local ok, page = pcall(function()
 		return store:GetSortedAsync(false, Config.PVP.TOP_REWARD):GetCurrentPage()
 	end)
@@ -376,8 +421,9 @@ function LeaderboardService.onFinalTop(callback: (top: FinalTop) -> ())
 	table.insert(finalTopListeners, callback)
 end
 
--- Reads the boards again in a few seconds, e.g. after a donation so the Supporters board shows it. Asking
--- again meanwhile changes nothing.
+-- Reads the Supporters board again in a few seconds, after a donation so the board shows it. Asking again meanwhile
+-- changes nothing.
+-- shortcut: skipped when the minute's full read is running then; the donation shows at the next one.
 function LeaderboardService.refreshSoon()
 	if refreshQueued then
 		return
@@ -385,7 +431,7 @@ function LeaderboardService.refreshSoon()
 	refreshQueued = true
 	task.delay(REFRESH_SOON_SECONDS, function()
 		refreshQueued = false
-		LeaderboardService.refresh()
+		LeaderboardService.refresh(true)
 	end)
 end
 
@@ -501,24 +547,35 @@ function LeaderboardService.start(_self: any)
 		end
 	end)
 
-	Players.PlayerRemoving:Connect(function(player: Player)
-		local data = DataService.get(player)
-		if data then
-			LeaderboardService.flush(player, data)
-		end
-		written[player] = nil
+	-- The last write goes through DataService, which still has the data whatever order the services' PlayerRemoving
+	-- handlers run in, and runs it after the other release callbacks (a ranked match the player left is settled first).
+	DataService.beforeRelease(function(player: Player, data: PlayerData.PlayerData)
+		LeaderboardService.flush(player, data)
+		written[player] = nil -- the writes just started keep their own reference
 		lastFlush[player] = nil
+	end, true)
+	Players.PlayerAdded:Connect(function(player: Player)
+		erased[player.UserId] = nil -- back with fresh data after the erase
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		if DataService.get(player) == nil then -- otherwise the release callback above still needs them, and clears them
+			written[player] = nil
+			lastFlush[player] = nil
+		end
 		requestLimiter:forget(player)
 	end)
 
-	-- A closing server writes what its players have and waits for the writes to finish.
-	game:BindToClose(function()
+	-- A closing server writes what its players have (while DataService still has it) and waits for the writes to finish.
+	DataService.beforeShutdown(function()
 		for _, player in Players:GetPlayers() do
 			local data = DataService.get(player)
 			if data then
 				LeaderboardService.flush(player, data)
 			end
 		end
+	end, true)
+	game:BindToClose(function()
+		DataService.runShutdown() -- if this runs first, start the players' writes before waiting for them
 		for key, pair in coopPairs do
 			flushPair(key, pair, nil)
 		end

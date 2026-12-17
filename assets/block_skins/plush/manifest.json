@@ -1,0 +1,125 @@
+{
+ "tile": 320,
+ "faceScale": 1.0256,
+ "outlines": [
+  "#e0b850",
+  "#62b2e8",
+  "#e8956a",
+  "#74c690",
+  "#e57fa0",
+  "#9f86e6",
+  "#5cc4bc",
+  "#e06a6a",
+  "#9d95a3"
+ ],
+ "colors": [
+  {
+   "color": 1,
+   "name": "butter",
+   "offset": [
+    0,
+    0
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 2,
+   "name": "sky",
+   "offset": [
+    336,
+    0
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 3,
+   "name": "peach",
+   "offset": [
+    672,
+    0
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 4,
+   "name": "mint",
+   "offset": [
+    0,
+    336
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 5,
+   "name": "pink",
+   "offset": [
+    336,
+    336
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 6,
+   "name": "lavender",
+   "offset": [
+    672,
+    336
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 7,
+   "name": "aqua",
+   "offset": [
+    0,
+    672
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 8,
+   "name": "coral",
+   "offset": [
+    336,
+    672
+   ],
+   "size": [
+    320,
+    320
+   ]
+  },
+  {
+   "color": 9,
+   "name": "garbage",
+   "offset": [
+    672,
+    672
+   ],
+   "size": [
+    320,
+    320
+   ]
+  }
+ ]
+}

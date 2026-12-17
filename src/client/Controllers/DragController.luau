@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
+local Audio = require("../Util/Audio")
 local DragMath = require("../Util/DragMath")
 local GameController = require("./GameController")
 local Block = require("../Views/Block")
@@ -141,6 +142,20 @@ local function returnToTray(current: Drag)
 	fly:Play()
 end
 
+-- Whether a piece let go without landing was over the board (a miss worth a sound) rather than put back by the player.
+local function overBoard(current: Drag): boolean
+	if current.hovered then
+		return true -- keys or a gamepad put it over a cell
+	end
+	local grid = gridOf(getViews())
+	local frame = current.frame
+	local center = frame.AbsolutePosition + frame.AbsoluteSize / 2
+	return center.X >= grid.x
+		and center.X <= grid.x + grid.size
+		and center.Y >= grid.y
+		and center.Y <= grid.y + grid.size
+end
+
 -- The dropped piece glides the last bit into the cells it now fills, then goes: the board draws it from here on.
 local function landOnBoard(current: Drag, x: number, y: number)
 	local grid = gridOf(getViews())
@@ -167,11 +182,21 @@ end
 
 -- Intent: lift the piece in `slot` off the tray. Returns false when there is nothing to pick up (or, in Co-op, it is
 -- the partner's).
+-- Something that takes a pick of a slot for itself (the ARG's Wrong Piece): true when it did.
+local pickGuard: ((slot: number, isTouch: boolean) -> boolean)? = nil
+
+function DragController.setPickGuard(guard: ((slot: number, isTouch: boolean) -> boolean)?)
+	pickGuard = guard
+end
+
 function DragController.pick(slot: number, isTouch: boolean): boolean
 	local views = GameController.getViews()
 	local session = GameController.getSession()
 	local piece = session.tray[slot]
 	if drag or not views or session.isOver or not piece or not GameController.canDrag(slot) then
+		return false
+	end
+	if pickGuard and pickGuard(slot, isTouch) then
 		return false
 	end
 	local flying = returning[slot]
@@ -204,6 +229,7 @@ function DragController.pick(slot: number, isTouch: boolean): boolean
 		connections = {},
 	}
 	drag = current
+	Audio.play("pick")
 	local start = views.tray:center(slot)
 	placeFrame(current, start.X, start.Y)
 	views.tray:setHidden(slot, true)
@@ -268,6 +294,9 @@ function DragController.drop(): boolean
 		-- The slot may hold a freshly dealt piece now; make sure its preview shows.
 		getViews().tray:setHidden(current.slot, false)
 		return true
+	end
+	if overBoard(current) then
+		Audio.play("invalid")
 	end
 	returnToTray(current)
 	return false
@@ -381,6 +410,12 @@ local function beginPointerDrag(slot: number, input: InputObject)
 		return
 	end
 	lastInputType = inputType
+	-- A release can go missing (a touch let go off the screen or while the window loses focus), leaving a pointer drag
+	-- nothing will end: a new press takes over. Keyboard and gamepad drags have no connections and are left alone.
+	local stuck = drag
+	if stuck and #stuck.connections > 0 and input.UserInputState == Enum.UserInputState.Begin then
+		DragController.cancel()
+	end
 	if not DragController.pick(slot, isTouch) then
 		return
 	end

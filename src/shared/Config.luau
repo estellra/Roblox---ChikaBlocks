@@ -55,15 +55,51 @@ local Config = {
 	-- have claimed. badgeId is 0 until the badge is created in Creator Hub. Never change an id once shipped
 	-- (saved data refers to it); a cosmetic reward per milestone comes with phase 4.
 	MILESTONES = table.freeze({
-		table.freeze({ id = "score1000", kind = "score", threshold = 1000, title = "Block Rookie", badgeId = 0 }),
-		table.freeze({ id = "level5", kind = "level", threshold = 5, title = "Regular", badgeId = 0 }),
-		table.freeze({ id = "score5000", kind = "score", threshold = 5000, title = "Line Clearer", badgeId = 0 }),
-		table.freeze({ id = "level10", kind = "level", threshold = 10, title = "Puzzler", badgeId = 0 }),
-		table.freeze({ id = "score10000", kind = "score", threshold = 10000, title = "Combo Master", badgeId = 0 }),
-		table.freeze({ id = "level20", kind = "level", threshold = 20, title = "Block Smith", badgeId = 0 }),
-		table.freeze({ id = "score25000", kind = "score", threshold = 25000, title = "Grid Legend", badgeId = 0 }),
-		table.freeze({ id = "level30", kind = "level", threshold = 30, title = "Veteran", badgeId = 0 }),
-		table.freeze({ id = "level50", kind = "level", threshold = 50, title = "Block Master", badgeId = 0 }),
+		table.freeze({
+			id = "score1000",
+			kind = "score",
+			threshold = 1000,
+			title = "Block Rookie",
+			badgeId = 988888251047717,
+		}),
+		table.freeze({ id = "level5", kind = "level", threshold = 5, title = "Regular", badgeId = 2505067032507193 }),
+		table.freeze({
+			id = "score5000",
+			kind = "score",
+			threshold = 5000,
+			title = "Line Clearer",
+			badgeId = 128287376423324,
+		}),
+		table.freeze({ id = "level10", kind = "level", threshold = 10, title = "Puzzler", badgeId = 2439387531188758 }),
+		table.freeze({
+			id = "score10000",
+			kind = "score",
+			threshold = 10000,
+			title = "Combo Master",
+			badgeId = 2537523408093907,
+		}),
+		table.freeze({
+			id = "level20",
+			kind = "level",
+			threshold = 20,
+			title = "Block Smith",
+			badgeId = 213685189627920,
+		}),
+		table.freeze({
+			id = "score25000",
+			kind = "score",
+			threshold = 25000,
+			title = "Grid Legend",
+			badgeId = 2683247654250092,
+		}),
+		table.freeze({ id = "level30", kind = "level", threshold = 30, title = "Veteran", badgeId = 571744576613472 }),
+		table.freeze({
+			id = "level50",
+			kind = "level",
+			threshold = 50,
+			title = "Block Master",
+			badgeId = 3512892174805124,
+		}),
 	}),
 
 	GENERATOR = table.freeze({
@@ -93,9 +129,26 @@ local Config = {
 		TARGET_SCORE = 1000,
 		-- EXP for completing the tutorial, once per player (100 is just enough for level 2).
 		REWARD_EXP = 100,
+		-- Given with the EXP, also once per player.
+		REWARD_ROTATIONS = 3,
+		REWARD_REVIVES = 1,
 		-- Replaces numbers in GENERATOR for free play's pieces: more mercy than a real run.
 		GENERATOR = table.freeze({
 			MERCY_SMALL_MULTIPLIER = 4,
+		}),
+	}),
+
+	-- The Co-op tutorial (see CoopTutorial and docs/PHASE7.md), played with a partner called Blocky.
+	COOP_TUTORIAL = table.freeze({
+		-- The last lesson is free play until the team's score reaches this.
+		TARGET_SCORE = 600,
+		-- How long after the last move Blocky places a piece in free play (the lessons before it set their own).
+		BOT_SECONDS = 1.4,
+		-- Replaces numbers in GENERATOR for free play's sets of four: more mercy than a real run, and the node budget
+		-- Co-op uses.
+		GENERATOR = table.freeze({
+			MERCY_SMALL_MULTIPLIER = 4,
+			SOLVER_NODE_BUDGET = 500,
 		}),
 	}),
 
@@ -120,6 +173,9 @@ local Config = {
 		-- A player who has no move while the partner has one may take over the partner's pieces once nobody has
 		-- moved for this long (the partner is put out of the run).
 		AFK_SECONDS = 45,
+
+		-- EXP for completing the Co-op tutorial, once per player.
+		TUTORIAL_REWARD_EXP = 50,
 
 		-- Replaces numbers in GENERATOR for Co-op's sets (Generator.Overrides). Proving that all four pieces can be
 		-- placed takes much longer than for three: one or two deals in a thousand took over 5 ms, the slowest 10 to
@@ -202,6 +258,12 @@ local Config = {
 		-- After this long without an opponent the queue screen offers practice against the bot and inviting friends.
 		QUEUE_OFFER_SECONDS = 20,
 
+		-- The PVP tutorial (see PvpTutorial and docs/PHASE7.md, M33), played against Blocky. Its last lesson is a match
+		-- as long as a real one (MATCH_SECONDS) in which Blocky places TUTORIAL_BOT_RATE pieces a second (the practice bot
+		-- places 0.6). Completing it the first time gives TUTORIAL_REWARD_EXP.
+		TUTORIAL_REWARD_EXP = 50,
+		TUTORIAL_BOT_RATE = 0.4,
+
 		-- The Rank board (M28): one OrderedDataStore per season, "Rank_<season>" ("Rank_all" with seasons off). A player shows on it once they have
 		-- played RANK_MIN_GAMES ranked games that season. When a season is over, its final top TOP_REWARD get a "Top 10"
 		-- medal (first place "Champion"); servers read that board FINAL_TOP_DELAY_SECONDS after the season ends, so the
@@ -215,13 +277,18 @@ local Config = {
 
 		-- The queue (see Matchmaker): each player accepts an opponent within WINDOW_BASE + WINDOW_PER_SECOND points per
 		-- second waited, at most WINDOW_MAX; two players are matched when each is within the other's window. A pair that
-		-- met in the last RECENT_SECONDS is matched only when nobody else fits. Pairs are made every TICK_SECONDS.
+		-- met in the last RECENT_SECONDS is matched only when nobody else fits. Pairs are made every TICK_SECONDS. A player
+		-- of a public server not matched there after GLOBAL_AFTER seconds moves to the queue every server shares
+		-- (docs/PHASE9.md); when that fails they come back to this server's queue and don't try again for
+		-- GLOBAL_RETRY_SECONDS.
 		QUEUE = table.freeze({
 			WINDOW_BASE = 100,
 			WINDOW_PER_SECOND = 20,
 			WINDOW_MAX = 400,
 			RECENT_SECONDS = 10 * 60,
 			TICK_SECONDS = 1,
+			GLOBAL_AFTER = 8,
+			GLOBAL_RETRY_SECONDS = 30,
 		}),
 
 		-- Rank points for ranked matches (see Elo and PvpRating). A player's change is
@@ -258,6 +325,29 @@ local Config = {
 			table.freeze({ id = "Diamond", from = 1600 }),
 			table.freeze({ id = "Master", from = 1800 }),
 		}),
+	}),
+
+	-- The queue every server shares (see Matchmaking/GlobalQueue and MatchmakingService, docs/PHASE9.md). A waiting
+	-- entry lives ENTRY_TTL seconds and its server renews it every HEARTBEAT_SECONDS; the server holding a mode's lock
+	-- (LOCK_TTL) runs a pass every PASS_SECONDS. A claimed entry lives CLAIM_TTL, a cancelled one CANCEL_TTL, a match
+	-- record MATCH_TTL. A match server waits ARRIVAL_TIMEOUT seconds for its players, then sends those who came back.
+	MATCHMAKING = table.freeze({
+		ENTRY_TTL = 30,
+		CLAIM_TTL = 60,
+		CANCEL_TTL = 15,
+		LOCK_TTL = 10,
+		MATCH_TTL = 10 * 60,
+		HEARTBEAT_SECONDS = 3,
+		PASS_SECONDS = 3,
+		ARRIVAL_TIMEOUT = 30,
+	}),
+
+	-- Volume of the two sound channels, 0..1 (see Util/Audio and the Settings panel): a new player's levels, and the
+	-- step the sliders move by. PlayerData.TEMPLATE repeats the defaults (a test checks they match).
+	AUDIO = table.freeze({
+		MUSIC = 0.5,
+		SFX = 0.8,
+		STEP = 0.1,
 	}),
 }
 

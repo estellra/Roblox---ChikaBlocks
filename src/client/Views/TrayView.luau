@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
 local Pieces = require(ReplicatedStorage.Shared.Pieces)
 local PieceView = require("./PieceView")
@@ -33,7 +34,9 @@ export type LayoutMode = "Portrait" | "Landscape"
 local TrayView = {}
 TrayView.__index = TrayView
 
-export type Coop = { own: { number }, partnerName: string } -- own: the slots that are the player's (the other two are the partner's)
+-- own: the slots that are the player's (the other two are the partner's). fitName: shrink the partner's name to the
+-- card rather than cutting it (the Co-op tutorial's tray is small on a phone).
+export type Coop = { own: { number }, partnerName: string, partnerUserId: number?, fitName: boolean? }
 
 export type TrayView = typeof(setmetatable(
 	{} :: {
@@ -54,6 +57,7 @@ export type TrayView = typeof(setmetatable(
 		rotateButtons: { TextButton }, -- the touch areas; each holds the visible disc
 		rotatable: { boolean }, -- slots whose piece can be turned, as far as the game says
 		turning: number?, -- the slot the next render() spins instead of popping
+		quiet: boolean, -- the next render() draws the pieces without the deal sound
 		slotFades: { number }, -- the transparency each slot is at or fading to
 		shown: { Piece | false },
 		waits: { Frame }, -- the glow that breathes in an empty slot
@@ -90,20 +94,15 @@ function TrayView.new(parent: GuiObject, onRotate: (slot: number) -> ()): TrayVi
 			AutoButtonColor = false,
 			Text = "",
 		})
-		-- The visible disc. The game fonts have no turn arrow; its glyph comes from the emoji fallback.
-		local disc = Clay.iconButton({ name = "Disc", text = "🔄" })
+		-- The visible disc, with the turn arrow.
+		local disc = Clay.iconButton({ name = "Disc", image = Theme.Images.Rotate })
 		disc.AnchorPoint = Vector2.new(0.5, 0.5)
 		disc.Position = UDim2.fromScale(0.5, 0.5)
 		disc.Size = UDim2.fromScale(0.8, 0.8)
 		disc.Interactable = false -- presses fall through to the touch area around it
 		disc.ZIndex = 3
-		local glyph = disc:FindFirstChild("Icon")
-		if glyph and glyph:IsA("TextLabel") then
-			glyph.TextScaled = true
-			glyph.AnchorPoint = Vector2.new(0.5, 0.5)
-			glyph.Position = UDim2.fromScale(0.5, 0.5)
-			glyph.Size = UDim2.fromScale(0.6, 0.6) -- the emoji's square must stay inside the disc
-		end
+		local glyph = disc:FindFirstChild("Icon") :: ImageLabel
+		glyph.Size = UDim2.fromScale(0.66, 0.66)
 		-- The touch area is a square that is never smaller than the minimum touch target, even when the slot is
 		-- tiny (a phone held sideways); the disc inside may be smaller. setLayout() places it.
 		local rotate = create("TextButton", {
@@ -200,7 +199,7 @@ function TrayView.new(parent: GuiObject, onRotate: (slot: number) -> ()): TrayVi
 		TextColor3 = Theme.Colors.Title,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Text = "",
-	})
+	}, { create("UITextSizeConstraint", { MinTextSize = 9, MaxTextSize = 16 }) }) -- only bites when TextScaled
 	local partnerStroke = create("UIStroke", { Color = Theme.Colors.Title, Thickness = 2 })
 	local partnerSlots = create("Frame", {
 		Name = "Slots",
@@ -260,6 +259,7 @@ function TrayView.new(parent: GuiObject, onRotate: (slot: number) -> ()): TrayVi
 		rotateButtons = rotateButtons,
 		rotatable = table.create(SLOT_CAPACITY, false),
 		turning = nil,
+		quiet = false,
 		slotFades = table.create(SLOT_CAPACITY, Theme.Transparency.TraySlot),
 		waits = waits,
 		waitTweens = {},
@@ -299,6 +299,7 @@ function TrayView.configure(self: TrayView, coop: Coop?)
 		end
 	end
 	self.partnerName = coop.partnerName
+	self.partnerLabel.TextScaled = coop.fitName == true
 	self:setPartnerLeft(false)
 	self.partnerPanel.LayoutOrder = ownOrder + 1
 	self.partnerPanel.Parent = self.parent
@@ -334,6 +335,7 @@ local function refreshRotate(self: TrayView, index: number)
 end
 
 function TrayView.render(self: TrayView, tray: { Piece | false })
+	local dealt = false
 	for index, piece in tray do
 		if self.shown[index] == piece then
 			continue
@@ -361,6 +363,7 @@ function TrayView.render(self: TrayView, tray: { Piece | false })
 				local info =
 					TweenInfo.new(Theme.Motion.Deal, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, delay)
 				TweenService:Create(pop, info, { Scale = 1 }):Play()
+				dealt = true
 			end
 		end
 		self.shown[index] = piece
@@ -368,6 +371,15 @@ function TrayView.render(self: TrayView, tray: { Piece | false })
 		refreshRotate(self, index)
 	end
 	self.turning = nil
+	if dealt and not self.quiet then
+		Audio.play("deal")
+	end
+	self.quiet = false
+end
+
+-- The next render() shows pieces that were there all along (the solo run's, back from a Co-op run): no deal sound.
+function TrayView.renderQuietly(self: TrayView)
+	self.quiet = true
 end
 
 -- The next render() shows the piece in `slot` turning into place, rather than arriving.
@@ -392,6 +404,14 @@ function TrayView.setHint(self: TrayView, slot: number?)
 	for index, stroke in self.hintStrokes do
 		stroke.Enabled = index == slot
 		refreshSlot(self, index)
+	end
+end
+
+-- Outlines `slots` as the player's own (the Co-op tutorial), without fading the others; nil leaves only the
+-- tutorial's hint outlined.
+function TrayView.setMarked(self: TrayView, slots: { number }?)
+	for index, stroke in self.hintStrokes do
+		stroke.Enabled = index == self.hint or (slots ~= nil and table.find(slots, index) ~= nil)
 	end
 end
 

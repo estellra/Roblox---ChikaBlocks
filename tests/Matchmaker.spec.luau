@@ -71,6 +71,18 @@ return function(t: TestKit.TestKit)
 			t.expect(queue:isQueued("D")).toBe(true)
 		end)
 
+		t.it("takes a given start of wait, for the window and for who is served first", function()
+			local queue, clock = harness()
+			clock.now = 100
+			queue:enqueue("A", 1000) -- waited 0
+			queue:enqueue("B", 1060, 95) -- waited 5 elsewhere
+			queue:enqueue("C", 1050, 90) -- waited 10, enqueued last but served first
+			t.expect(queue:waited("B")).toBe(5)
+			t.expect(queue:window("C")).toBe(QUEUE.WINDOW_BASE + 10 * QUEUE.WINDOW_PER_SECOND)
+			t.expect(names(queue:tick())).toEqual({ "C+B" })
+			t.expect(queue:isQueued("A")).toBe(true)
+		end)
+
 		t.it("prefers someone the player hasn't just played", function()
 			local queue, clock = harness()
 			queue:enqueue("A", 1000)

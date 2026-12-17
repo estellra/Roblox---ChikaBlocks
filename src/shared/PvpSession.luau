@@ -208,6 +208,9 @@ local function refill(self: PvpSession): Refill
 	applyGarbage(self, garbage)
 	self.setIndex += 1
 	local set = drawSet(self, self.setIndex, Rng.new(Rng.mix(seed, "set", self.setIndex)), "Normal")
+	if self.forced then
+		set[1] = self.forced
+	end
 	self.game:receiveSet(set)
 	return { garbage = garbage, set = idsOf(set) }
 end
@@ -268,9 +271,53 @@ function PvpSession.new(seed: number, seat: number, startAt: number, endAt: numb
 		blockedTotal = 0,
 		takenTotal = 0,
 		stuckCount = 0,
+		forced = nil :: Piece?, -- server only: a piece every refill holds in its first slot (the ARG's ■■■ match)
 	}, PvpSession)
 	self.game:receiveSet(drawSet(self, 1, Rng.new(Rng.mix(seed, "set", 1)), "Normal"))
 	return self
+end
+
+-- A prepared side for a tutorial lesson (see PvpTutorial): its board, its tray (a whole set), the garbage already
+-- waiting (side codes, nearest first) and the combo it starts with.
+export type Setup = { board: Board.Board, tray: { Piece }, pending: { number }?, combo: number? }
+
+--- Server: a side for `seat` built from a tutorial lesson instead of a match seed. It never deals by itself: like a
+--- client's copy, its place() refills nothing and unsticks nothing, so whoever runs the lesson does that with deliver()
+--- and applyStuck(). With `garbageSeed` it can take attacks (receiveAttack); without, it can't. Errors on a malformed
+--- setup (lessons are written by hand, never sent by a client).
+function PvpSession.fromLesson(
+	setup: Setup,
+	seat: number,
+	startAt: number,
+	endAt: number,
+	garbageSeed: number?
+): PvpSession
+	if #setup.tray ~= Config.PIECES_PER_SET then
+		error(`a lesson's tray has {#setup.tray} pieces, expected {Config.PIECES_PER_SET}`, 2)
+	end
+	local pending = setup.pending or {}
+	if not isPendingList(pending) then
+		error("a lesson's garbage queue is malformed", 2)
+	end
+	local game = GameSession.new(noSource, setup.board)
+	game.freeRotations = PVP.FREE_ROTATIONS
+	game.combo = { combo = setup.combo or 0, movesSinceClear = 0 }
+	game:receiveSet(setup.tray)
+	return setmetatable({
+		game = game,
+		seed = nil,
+		garbageRng = if garbageSeed then Rng.new(Rng.mix(garbageSeed, "garbage", seat)) else nil,
+		seat = seat,
+		setIndex = 1,
+		pending = table.clone(pending),
+		startAt = startAt,
+		endAt = endAt,
+		lockedUntil = -math.huge,
+		sentTotal = 0,
+		blockedTotal = 0,
+		takenTotal = 0,
+		stuckCount = 0,
+	}, PvpSession)
 end
 
 --- Client: rebuilds a side from snapshot() output (the server's state). It can predict placements but never deals.
@@ -341,7 +388,8 @@ function PvpSession.place(self: PvpSession, slot: unknown, x: unknown, y: unknow
 	local junk = countJunk(before, move)
 	local lines = #move.clearedRows + #move.clearedCols - junk
 	if junk > 0 then
-		local rescored = Scoring.scoreMove(comboBefore, #move.piece.cells, lines, move.boardCleared and lines > 0)
+		move.boardCleared = move.boardCleared and lines > 0 -- clearing only junk is no board clear, on screen either
+		local rescored = Scoring.scoreMove(comboBefore, #move.piece.cells, lines, move.boardCleared)
 		game.score = scoreBefore + rescored.total
 		game.combo = rescored.nextCombo
 		move.points = rescored.total

@@ -9,10 +9,14 @@
 --   * "Stuck! Board cleared" over the board and the tray locked with a countdown ring (12-match-stuck-locked)
 --   * the result panel (10-result-friendly-loss, 11-result-ranked-win)
 -- The opponent's card is OpponentBoardView; the clock is in the HUD bar. This only draws what PvpRunController tells it.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
+local Audio = require("../Util/Audio")
 local Clay = require("./Clay")
+local EndCard = require("./EndCard")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require("./Format")
 local RankBadge = require("./RankBadge")
@@ -22,6 +26,7 @@ local create = require("./Create")
 local QUEUE = Config.PVP.GARBAGE_QUEUE_MAX
 local GARBAGE = Config.PVP.GARBAGE_COLOR
 local SIZE = Config.GRID_SIZE
+local VS_PILL_TOP = 16 -- the VS screen's "Ranked match" pill, from the top of the safe area
 local IN_WIDTH = 30 -- the IN column's squares
 local IN_GAP = 12 -- between the IN column and the board
 local EDGE_ARROW_SIZE = 30
@@ -29,8 +34,8 @@ local PUSH_SECONDS = 0.25
 local FLASH_SECONDS = 0.15
 local LOCK_RING_SIZE = 64
 local COUNT_POP_SCALE = 1.4 -- each countdown number shrinks in from this
-local PANEL_WIDTH = 420
-local SCORE_BOX_HEIGHT = 84
+local SCORE_BOX_HEIGHT = 116
+local COMPACT_HEIGHT = 480 -- below this (phones held sideways) the result goes two columns
 
 -- Garbage sides as PvpSession codes them: 1 bottom, 2 left, 3 right. An arrow points the way the line moves in.
 local ARROW_ROTATION = { [1] = 0, [2] = 90, [3] = -90 }
@@ -42,7 +47,8 @@ local PUSH_FROM =
 -- One player's card on the VS screen; `tier` adds their rank badge before the subtitle ("Gold · 1,320").
 export type Card = {
 	name: string,
-	initial: string,
+	initial: string, -- shown when there is no avatar (a bot)
+	userId: number?, -- whose avatar fills the circle
 	subtitle: string,
 	color: Color3,
 	subtitleColor: Color3?,
@@ -65,11 +71,22 @@ export type Result = {
 	canPlayAgain: boolean,
 	playAgainText: string, -- "Play again", or "Queue again" after a ranked match
 	rating: RatingChange?, -- a ranked match
+	reward: string?, -- what it earned, under the scores ("Tutorial complete · +50 EXP"), the PVP tutorial's (M33)
+	notesTitle: string?, -- a short list under it, with its heading ("Ranked rules")
+	notes: { string }?,
 }
 
 export type Callbacks = { onPlayAgain: () -> (), onMenu: () -> () }
 
-type VsCardView = { root: Frame, circle: Frame, initial: TextLabel, name: TextLabel, subtitle: TextLabel, badge: Frame }
+type VsCardView = {
+	root: Frame,
+	circle: Frame,
+	avatar: ImageLabel,
+	initial: TextLabel,
+	name: TextLabel,
+	subtitle: TextLabel,
+	badge: Frame,
+}
 
 local PvpView = {}
 PvpView.__index = PvpView
@@ -82,6 +99,9 @@ export type PvpView = typeof(setmetatable(
 		inSlots: { Frame }, -- bottom first
 		inArrows: { Frame },
 		edgeArrow: Frame,
+		nextSide: number?, -- where the next garbage line comes in from, which the edge arrow shows
+		flashToken: number, -- of the arrow's latest flash
+		flashing: boolean, -- the arrow is flashing for a line that just came in
 		countdown: Frame,
 		countLabel: TextLabel,
 		countPop: UIScale,
@@ -91,6 +111,7 @@ export type PvpView = typeof(setmetatable(
 		lockLayer: GuiObject,
 		lock: Frame,
 		lockLabel: TextLabel,
+		vsBackdrop: ScreenGui,
 		vsGui: ScreenGui,
 		vsLabel: TextLabel,
 		vsCards: { VsCardView },
@@ -98,14 +119,19 @@ export type PvpView = typeof(setmetatable(
 		ratingBadge: Frame,
 		ratingText: TextLabel,
 		ratingDelta: TextLabel,
+		resultBackdrop: ScreenGui,
 		resultGui: ScreenGui,
 		resultPanel: Frame,
-		mascot: ImageLabel,
+		endCard: EndCard.EndCard,
+		resultFit: UIScale,
+		rewardLabel: TextLabel,
+		notesFrame: Frame,
+		notesTitle: TextLabel,
+		notesText: TextLabel,
 		resultTitle: TextLabel,
 		resultSubtitle: TextLabel,
-		scoreBoxes: { { root: Frame, caption: TextLabel, value: TextLabel } },
+		scoreBoxes: { { root: Frame, crown: ImageLabel, caption: TextLabel, value: TextLabel } },
 		garbageLabel: TextLabel,
-		rematchNote: TextLabel,
 		playAgainRoot: Frame,
 		menuRoot: Frame,
 		connections: { RBXScriptConnection },
@@ -160,6 +186,12 @@ local function circleWith(initial: TextLabel, size: number): Frame
 		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
 		create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Panel }),
 		initial,
+		create("ImageLabel", {
+			Name = "Avatar",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+		}, { create("UICorner", { CornerRadius = UDim.new(0.5, 0) }) }),
 	})
 end
 
@@ -223,30 +255,35 @@ local function vsCard(order: number): (Frame, Frame, TextLabel, TextLabel, TextL
 	return root, circle, initial, name, subtitle, badge
 end
 
-local function scoreBox(order: number, color: Color3): (Frame, TextLabel, TextLabel)
-	local caption = label("Caption", "", Theme.Fonts.Label, 15, Theme.Colors.Text, 1)
+local function scoreBox(order: number, color: Color3, edge: Color3): (Frame, ImageLabel, TextLabel, TextLabel)
+	local crown = create("ImageLabel", {
+		Name = "Crown",
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundTransparency = 1,
+		Image = Theme.Images.Crown,
+		Visible = false, -- the winner's
+	})
+	local caption = label("Caption", "", Theme.Fonts.Label, 16, Theme.Colors.Text, 2)
 	caption.TextWrapped = false
 	caption.TextTruncate = Enum.TextTruncate.AtEnd
-	local value = label("Value", "0", Theme.Fonts.Title, 34, Theme.Colors.Text, 2)
+	local value = label("Value", "0", Theme.Fonts.Title, 34, Theme.Colors.Text, 3)
 	local root = create("Frame", {
 		Name = `Score{order}`,
 		LayoutOrder = order,
-		Size = UDim2.new(0.5, -5, 0, SCORE_BOX_HEIGHT),
+		Size = UDim2.new(0.5, -7, 1, 0),
 		BackgroundColor3 = color,
 		BorderSizePixel = 0,
 	}, {
 		create("UICorner", { CornerRadius = Theme.Radius.Button }),
+		create("UIStroke", { Color = edge, Thickness = 3 }),
 		create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }),
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 2),
-		}),
+		EndCard.list(2),
+		crown,
 		caption,
 		value,
 	})
-	return root, caption, value
+	return root, crown, caption, value
 end
 
 --- `boardArea` and `board` are the game screen's (Gui.boardArea, BoardView.frame and .grid); `trayArea` the tray's;
@@ -450,7 +487,7 @@ function PvpView.new(
 	local vsPill = create("Frame", {
 		Name = "Kind",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 70),
+		Position = UDim2.new(0.5, 0, 0, VS_PILL_TOP),
 		Size = UDim2.fromOffset(0, 34),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = colors.Panel,
@@ -473,29 +510,43 @@ function PvpView.new(
 		TextColor3 = colors.Reward,
 		Text = "VS",
 	}, { create("UIStroke", { Color = colors.Outline, Thickness = 6 }) })
+	-- Shrinks the cards and the VS between them to the screen: they are 856 px wide, more than a phone has.
+	local vsFit = create("UIScale", { Name = "Fit" })
+	local vsLayout = create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 48),
+	})
+	-- The sky covers the whole screen, a notch too; the pill, cards and VS stay clear of it and of Roblox's buttons.
+	local vsBackdrop = create("ScreenGui", {
+		Name = "PvpVsBackdrop",
+		DisplayOrder = 5,
+		ResetOnSpawn = false,
+		Enabled = false,
+	}, { Clay.sky("Sky", true) })
+	vsBackdrop.IgnoreGuiInset = true
+	vsBackdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
 	local vsGui = create("ScreenGui", {
 		Name = "PvpVs",
 		DisplayOrder = 6,
 		ResetOnSpawn = false,
 		Enabled = false,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
 	}, {
-		Clay.sky("Sky", true),
 		vsPill,
 		create("Frame", {
 			Name = "Row",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.47),
+			-- Centred between the pill above and "Starting…" below (the room fitVs leaves it), so neither is covered.
+			Position = UDim2.new(0.5, 0, 0.5, math.floor((VS_PILL_TOP + 34 - 84) / 2)),
 			Size = UDim2.fromScale(1, 0),
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
 		}, {
-			create("UIListLayout", {
-				FillDirection = Enum.FillDirection.Horizontal,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 48),
-			}),
+			vsFit,
+			vsLayout,
 			youCard,
 			vsText,
 			oppCard,
@@ -512,36 +563,46 @@ function PvpView.new(
 			Text = "Starting…",
 		}),
 	})
-	vsGui.IgnoreGuiInset = true
+	local vsFitQueued = false
+	local function fitVs()
+		vsFitQueued = false
+		local scale = vsFit.Scale
+		local content = vsLayout.AbsoluteContentSize / math.max(scale, 0.01)
+		-- Clear of the pill above and "Starting…" below (from 84 px up), with a margin each side.
+		local room = vsGui.AbsoluteSize - Vector2.new(32, VS_PILL_TOP + 34 + 84 + 16)
+		local wanted = 1
+		if content.X > 0 and content.Y > 0 and room.X > 0 and room.Y > 0 then
+			wanted = math.min(1, room.X / content.X, room.Y / content.Y)
+		end
+		if math.abs(wanted - scale) > 0.01 then
+			vsFit.Scale = wanted
+		end
+	end
+	-- Rescaling changes the content size: deferred and once per frame at most, so it settles instead of recursing.
+	local function queueVsFit()
+		if not vsFitQueued then
+			vsFitQueued = true
+			task.defer(fitVs)
+		end
+	end
 
 	-- Result panel.
-	local mascot = create("ImageLabel", {
-		Name = "Mascot",
-		LayoutOrder = 1,
-		Size = UDim2.fromOffset(84, 84),
-		BackgroundTransparency = 1,
-		Image = Theme.Images.MascotHappy,
-	})
-	local resultTitle = label("Title", "", fonts.Title, Theme.TextSize.Title, colors.Text, 2)
-	local resultSubtitle = label("Subtitle", "", fonts.Label, 15, colors.TextMuted, 3)
-	local youBox, youCaption, youValue = scoreBox(1, colors.Reward)
-	local oppBox, oppCaption, oppValue = scoreBox(2, colors.ButtonDisabled)
+	local resultTitle = label("Title", "", fonts.Title, 32, colors.Text, 1)
+	local resultSubtitle = label("Subtitle", "", fonts.Label, 14, colors.TextMuted, 2)
+	local youBox, youCrown, youCaption, youValue = scoreBox(1, colors.YouCard, colors.YouCardEdge)
+	local oppBox, oppCrown, oppCaption, oppValue = scoreBox(2, colors.RivalCard, colors.RivalCardEdge)
 	local scores = create("Frame", {
 		Name = "Scores",
-		LayoutOrder = 4,
-		Size = UDim2.new(1, 0, 0, SCORE_BOX_HEIGHT),
+		LayoutOrder = 3,
+		Size = UDim2.new(1, -6, 0, SCORE_BOX_HEIGHT),
 		BackgroundTransparency = 1,
 	}, {
-		create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 10),
-		}),
+		EndCard.list(14, Enum.FillDirection.Horizontal),
 		youBox,
 		oppBox,
 	})
-	local garbageLabel = label("Garbage", "", fonts.Label, 15, colors.TextMuted, 5)
+	local garbagePill = Clay.pill({ name = "Garbage", text = "", order = 4 });
+	(garbagePill:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = colors.ScoreCardEdge
 	-- "Gold 1,320 → 1,338 +18" on a pill, after a ranked match.
 	local ratingBadge = RankBadge.new(22, nil, 1)
 	ratingBadge.Visible = Config.PVP.RANK_ICONS_ENABLED
@@ -589,57 +650,55 @@ function PvpView.new(
 		ratingText,
 		ratingDelta,
 	})
-	local rematchNote = label("Rematch", "", fonts.Label, 15, colors.Title, 7)
-	rematchNote.Visible = false
-	local lip = Theme.Spacing.ButtonLip
-	local playAgainRoot = Clay.button({
-		name = "PlayAgain",
-		text = "Play again",
-		style = "primary",
-		order = 8,
-		size = UDim2.new(1, 0, 0, 56 + lip),
+	local rewardLabel = label("Reward", "", fonts.Title, 17, colors.Title, 5)
+	rewardLabel.Visible = false
+	local notesTitle = label("Heading", "", fonts.Title, 17, colors.Text, 1)
+	local notesText = label("Lines", "", fonts.Body, 15, colors.TextMuted, 2)
+	notesText.TextWrapped = true
+	notesText.TextXAlignment = Enum.TextXAlignment.Left
+	notesText.Size = UDim2.fromScale(1, 0)
+	notesText.AutomaticSize = Enum.AutomaticSize.Y
+	local notesFrame = create("Frame", {
+		Name = "Notes",
+		LayoutOrder = 7,
+		Size = UDim2.fromScale(1, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, {
+		create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+		notesTitle,
+		notesText,
 	})
-	local menuRoot = Clay.button({
-		name = "Menu",
-		text = "Menu",
-		style = "secondary",
-		order = 9,
-		size = UDim2.new(1, 0, 0, 56 + lip),
-	})
+	local playAgainRoot = Clay.button({ name = "PlayAgain", text = "Play again", style = "primary" })
+	local menuRoot = Clay.button({ name = "Menu", text = "Menu", style = "secondary" })
+	local endCard = EndCard.new(
+		{ resultTitle, resultSubtitle, scores, garbagePill, rewardLabel, ratingRow, notesFrame },
+		{},
+		playAgainRoot,
+		menuRoot
+	)
+	-- Keeps the buttons about as low as on the game over panel, as in the mockup.
+	local infoHeight = create("UISizeConstraint", { Parent = endCard.info })
+	local infoLayout = endCard.info:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	-- Shrinks the panel to fit short or narrow screens (a phone), never grows it.
+	local resultFit = create("UIScale", { Name = "Fit" })
+	local panelLayout = EndCard.list(0)
 	local resultPanel = create("Frame", {
 		Name = "Panel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(PANEL_WIDTH, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = colors.Panel,
-		BorderSizePixel = 0,
+		BackgroundTransparency = 1,
 	}, {
-		create("UICorner", { CornerRadius = Theme.Radius.Panel }),
-		create("UIStroke", { Color = colors.Outline, Thickness = Theme.Stroke.Panel }),
-		create("UIPadding", {
-			PaddingTop = UDim.new(0, 20),
-			PaddingBottom = UDim.new(0, 20),
-			PaddingLeft = UDim.new(0, 20),
-			PaddingRight = UDim.new(0, 20),
-		}),
-		create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, 10),
-		}),
-		mascot,
-		resultTitle,
-		resultSubtitle,
-		scores,
-		garbageLabel,
-		ratingRow,
-		rematchNote,
-		playAgainRoot,
-		menuRoot,
+		resultFit,
+		panelLayout,
+		endCard.header,
+		endCard.card,
 	})
-	local resultGui = create("ScreenGui", {
-		Name = "PvpResult",
+	-- The dim covers the whole screen, a notch too; the panel stays clear of it and of Roblox's buttons.
+	local resultBackdrop = create("ScreenGui", {
+		Name = "PvpResultBackdrop",
 		DisplayOrder = 7,
 		ResetOnSpawn = false,
 		Enabled = false,
@@ -652,11 +711,21 @@ function PvpView.new(
 			BorderSizePixel = 0,
 			Active = true,
 		}),
-		resultPanel,
 	})
-	resultGui.IgnoreGuiInset = true
+	resultBackdrop.IgnoreGuiInset = true
+	resultBackdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
+	local resultGui = create("ScreenGui", {
+		Name = "PvpResult",
+		DisplayOrder = 8,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		ResetOnSpawn = false,
+		Enabled = false,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+	}, { resultPanel })
 
+	vsBackdrop.Parent = playerGui
 	vsGui.Parent = playerGui
+	resultBackdrop.Parent = playerGui
 	resultGui.Parent = playerGui
 
 	local self = setmetatable({
@@ -666,6 +735,9 @@ function PvpView.new(
 		inSlots = inSlots,
 		inArrows = inArrows,
 		edgeArrow = edgeArrow,
+		nextSide = nil,
+		flashToken = 0,
+		flashing = false,
 		countdown = countdown,
 		countLabel = countLabel,
 		countPop = countPop,
@@ -675,12 +747,14 @@ function PvpView.new(
 		lockLayer = lockLayer,
 		lock = lock,
 		lockLabel = lockLabel,
+		vsBackdrop = vsBackdrop,
 		vsGui = vsGui,
 		vsLabel = vsLabelText,
 		vsCards = {
 			{
 				root = youCard,
 				circle = youCircle,
+				avatar = youCircle:FindFirstChild("Avatar") :: ImageLabel,
 				initial = youInitial,
 				name = youName,
 				subtitle = youSubtitle,
@@ -689,6 +763,7 @@ function PvpView.new(
 			{
 				root = oppCard,
 				circle = oppCircle,
+				avatar = oppCircle:FindFirstChild("Avatar") :: ImageLabel,
 				initial = oppInitial,
 				name = oppName,
 				subtitle = oppSubtitle,
@@ -699,24 +774,80 @@ function PvpView.new(
 		ratingBadge = ratingBadge,
 		ratingText = ratingText,
 		ratingDelta = ratingDelta,
+		resultBackdrop = resultBackdrop,
 		resultGui = resultGui,
 		resultPanel = resultPanel,
-		mascot = mascot,
+		endCard = endCard,
+		resultFit = resultFit,
+		rewardLabel = rewardLabel,
+		notesFrame = notesFrame,
+		notesTitle = notesTitle,
+		notesText = notesText,
 		resultTitle = resultTitle,
 		resultSubtitle = resultSubtitle,
 		scoreBoxes = {
-			{ root = youBox, caption = youCaption, value = youValue },
-			{ root = oppBox, caption = oppCaption, value = oppValue },
+			{ root = youBox, crown = youCrown, caption = youCaption, value = youValue },
+			{ root = oppBox, crown = oppCrown, caption = oppCaption, value = oppValue },
 		},
-		garbageLabel = garbageLabel,
-		rematchNote = rematchNote,
+		garbageLabel = Clay.pillLabel(garbagePill),
 		playAgainRoot = playAgainRoot,
 		menuRoot = menuRoot,
 		connections = {},
 	}, PvpView)
+	-- Shrinks the panel to the screen. Rescaling changes its size, which would call this again at once (and its
+	-- wrapped text may settle a pixel differently at each scale), so it runs deferred, once per frame at most, and
+	-- only for a real change.
+	-- One column as in the mockup; two side by side on phones held sideways.
+	local function layoutResult()
+		local size = resultGui.AbsoluteSize
+		local compact = size.Y > 0 and size.X > size.Y and size.Y < COMPACT_HEIGHT
+		panelLayout.Padding = UDim.new(0, -endCard.arrange(compact))
+		resultPanel.Size = UDim2.fromOffset(if compact then EndCard.WIDE_WIDTH else EndCard.WIDTH, 0)
+		infoHeight.MinSize = Vector2.new(0, if compact then 0 else 300)
+		infoLayout.VerticalAlignment = if compact then Enum.VerticalAlignment.Center else Enum.VerticalAlignment.Top
+		-- On its side the height is what runs out: shorter score cards, and the rules go over the buttons.
+		scores.Size = UDim2.new(1, -6, 0, if compact then 88 else SCORE_BOX_HEIGHT)
+		notesFrame.Parent = if compact then endCard.choices else endCard.info
+	end
+	layoutResult()
+	table.insert(self.connections, resultGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutResult))
+	local fitQueued = false
+	local function fit()
+		fitQueued = false
+		local scale = resultFit.Scale
+		local size = resultPanel.AbsoluteSize / scale
+		local room = resultGui.AbsoluteSize - Vector2.new(16, 24)
+		local wanted = 1
+		if size.X > 0 and size.Y > 0 and room.X > 0 and room.Y > 0 then
+			wanted = math.min(1, room.X / size.X, room.Y / size.Y)
+		end
+		if math.abs(wanted - scale) > 0.01 then
+			resultFit.Scale = wanted
+		end
+	end
+	local function queueFit()
+		if not fitQueued then
+			fitQueued = true
+			task.defer(fit)
+		end
+	end
+	table.insert(self.connections, vsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(queueVsFit))
+	table.insert(self.connections, vsGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueVsFit))
+	table.insert(self.connections, resultPanel:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
+	table.insert(self.connections, resultGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueFit))
 	table.insert(self.connections, Clay.face(playAgainRoot).Activated:Connect(callbacks.onPlayAgain))
 	table.insert(self.connections, Clay.face(menuRoot).Activated:Connect(callbacks.onMenu))
 	return self
+end
+
+-- Points the arrow on the board's edge from `side`, or hides it (nil).
+local function aimEdgeArrow(self: PvpView, side: number?)
+	self.edgeArrow.Visible = side ~= nil
+	if side then
+		self.edgeArrow.Position = EDGE_POSITION[side] or EDGE_POSITION[1]
+		local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
+		chevronFrame.Rotation = ARROW_ROTATION[side] or 0
+	end
 end
 
 --- Shows or hides what belongs on the game screen during a match (the IN column; the rest shows when it has
@@ -731,6 +862,10 @@ function PvpView.setActive(self: PvpView, active: boolean)
 		self:hideVs()
 		self:hideResult()
 		self.grid.Position = UDim2.new()
+		self.flashToken += 1 -- a flash still running doesn't bring the arrow back when it ends
+		self.flashing = false
+		self.edgeArrow.BackgroundColor3 = Theme.Colors.Reward
+		aimEdgeArrow(self, nil)
 	end
 end
 
@@ -739,7 +874,9 @@ function PvpView.showVs(self: PvpView, info: VsInfo)
 	self.vsLabel.Text = info.label
 	for index, card in { info.you, info.opponent } do
 		local view = self.vsCards[index]
+		view.avatar.Image = Format.headshot(card.userId)
 		view.initial.Text = card.initial
+		view.initial.Visible = view.avatar.Image == ""
 		view.circle.BackgroundColor3 = card.color
 		view.name.Text = card.name
 		view.subtitle.Text = card.subtitle
@@ -749,10 +886,12 @@ function PvpView.showVs(self: PvpView, info: VsInfo)
 			RankBadge.paint(view.badge, card.tier)
 		end
 	end
+	self.vsBackdrop.Enabled = true
 	self.vsGui.Enabled = true
 end
 
 function PvpView.hideVs(self: PvpView)
+	self.vsBackdrop.Enabled = false
 	self.vsGui.Enabled = false
 end
 
@@ -760,12 +899,17 @@ function PvpView.isVsOpen(self: PvpView): boolean
 	return self.vsGui.Enabled
 end
 
---- "3", "2", "1" over the dimmed board, each popping in; nil hides it.
-function PvpView.setCountdown(self: PvpView, number: number?)
+--- "3", "2", "1" over the dimmed board, each popping in; nil hides it, with "go" when `ranOut` (the match is on,
+--- rather than over or left during the count).
+function PvpView.setCountdown(self: PvpView, number: number?, ranOut: boolean?)
 	self.countdown.Visible = number ~= nil
 	if number and number ~= self.countShown then
+		Audio.play("countdown")
 		self.countLabel.Text = tostring(number)
 		Clay.popIn(self.countPop, COUNT_POP_SCALE, Theme.Motion.ScorePop)
+	end
+	if number == nil and self.countShown == 1 and ranOut then
+		Audio.play("go")
 	end
 	self.countShown = number
 end
@@ -781,12 +925,9 @@ function PvpView.setPending(self: PvpView, pending: { number })
 			arrow.Rotation = ARROW_ROTATION[side] or 0
 		end
 	end
-	local next = pending[1]
-	self.edgeArrow.Visible = next ~= nil
-	if next then
-		self.edgeArrow.Position = EDGE_POSITION[next] or EDGE_POSITION[1]
-		local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
-		chevronFrame.Rotation = ARROW_ROTATION[next] or 0
+	self.nextSide = pending[1]
+	if not self.flashing then -- a flash puts the arrow back on the next side when it ends
+		aimEdgeArrow(self, self.nextSide)
 	end
 end
 
@@ -797,21 +938,23 @@ function PvpView.pushBoard(self: PvpView, side: number)
 	if not from then
 		return
 	end
-	self.grid.Position = from
-	local info = TweenInfo.new(PUSH_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(self.grid, info, { Position = UDim2.new() }):Play()
+	if not GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting: only the arrow flashes
+		self.grid.Position = from
+		local info = TweenInfo.new(PUSH_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(self.grid, info, { Position = UDim2.new() }):Play()
+	end
 
-	self.edgeArrow.Position = EDGE_POSITION[side]
-	local chevronFrame = self.edgeArrow:FindFirstChild("Chevron") :: Frame
-	chevronFrame.Rotation = ARROW_ROTATION[side] or 0
-	local wasVisible = self.edgeArrow.Visible
-	self.edgeArrow.Visible = true
+	aimEdgeArrow(self, side)
+	self.flashToken += 1
+	local token = self.flashToken
+	self.flashing = true
 	local flash = TweenInfo.new(FLASH_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 1, true)
 	local tween = TweenService:Create(self.edgeArrow, flash, { BackgroundColor3 = Theme.Colors.Panel })
 	tween.Completed:Once(function()
-		self.edgeArrow.BackgroundColor3 = Theme.Colors.Reward
-		if not wasVisible then
-			self.edgeArrow.Visible = false
+		if token == self.flashToken then -- a later flash took over the arrow otherwise
+			self.flashing = false
+			self.edgeArrow.BackgroundColor3 = Theme.Colors.Reward
+			aimEdgeArrow(self, self.nextSide) -- garbage may have come or gone during the flash
 		end
 	end)
 	tween:Play()
@@ -837,10 +980,12 @@ end
 
 --- The result panel.
 function PvpView.showResult(self: PvpView, result: Result)
-	self.mascot.Image = if result.mood == "win"
-		then Theme.Images.MascotCheer
-		elseif result.mood == "loss" then Theme.Images.MascotSad
-		else Theme.Images.MascotHappy
+	if result.mood == "win" then
+		Audio.play("win")
+	elseif result.mood == "loss" then
+		Audio.play("lose")
+	end
+	self.endCard.setCheer(result.mood ~= "loss")
 	self.resultTitle.Text = result.title
 	self.resultSubtitle.Text = result.subtitle
 	local boxes = self.scoreBoxes
@@ -848,6 +993,8 @@ function PvpView.showResult(self: PvpView, result: Result)
 	boxes[1].value.Text = Format.withCommas(result.scores[1])
 	boxes[2].caption.Text = result.opponentName
 	boxes[2].value.Text = Format.withCommas(result.scores[2])
+	boxes[1].crown.Visible = result.mood == "win"
+	boxes[2].crown.Visible = result.mood == "loss"
 	self.garbageLabel.Text = result.garbage
 	local change = result.rating
 	self.ratingRow.Visible = change ~= nil
@@ -867,26 +1014,49 @@ function PvpView.showResult(self: PvpView, result: Result)
 			self.ratingDelta.TextColor3 = Theme.Colors.TextMuted
 		end
 	end
+	self.rewardLabel.Text = result.reward or ""
+	self.rewardLabel.Visible = result.reward ~= nil
+	local notes = result.notes
+	self.notesFrame.Visible = notes ~= nil and #notes > 0
+	self.notesTitle.Text = result.notesTitle or ""
+	self.notesTitle.Visible = result.notesTitle ~= nil
+	self.notesText.Text = if notes then "• " .. table.concat(notes, "\n• ") else ""
 	Clay.face(self.playAgainRoot).Text = result.playAgainText
 	self.playAgainRoot.Visible = result.canPlayAgain
 	Clay.setEnabled(self.playAgainRoot, true)
-	self.rematchNote.Visible = false
+	self.endCard.setNote(nil)
+	self.resultBackdrop.Enabled = true
 	self.resultGui.Enabled = true
-	self.resultPanel.Position = UDim2.fromScale(0.5, 0.56)
-	local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-	TweenService:Create(self.resultPanel, slide, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+	if GuiService.ReducedMotionEnabled then
+		self.resultPanel.Position = UDim2.fromScale(0.5, 0.5)
+	else
+		self.resultPanel.Position = UDim2.fromScale(0.5, 0.56)
+		local slide = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		TweenService:Create(self.resultPanel, slide, { Position = UDim2.fromScale(0.5, 0.5) }):Play()
+	end
+	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		GuiService.SelectedObject = Clay.face(if result.canPlayAgain then self.playAgainRoot else self.menuRoot)
+	end
 end
 
---- What Play again does now: enabled or waiting, the line under it ("Mia wants a rematch"), or gone (the opponent left).
+--- What Play again does now: enabled or waiting, the bubble over it ("Mia wants a rematch"), or gone (the opponent left).
 function PvpView.setRematch(self: PvpView, available: boolean, enabled: boolean, note: string?)
 	self.playAgainRoot.Visible = available
 	Clay.setEnabled(self.playAgainRoot, enabled)
-	self.rematchNote.Text = note or ""
-	self.rematchNote.Visible = note ~= nil
+	self.endCard.setNote(note)
+	-- A gamepad's selection on a Play again that just went away or off moves to Menu, so it isn't lost.
+	if not (available and enabled) and GuiService.SelectedObject == Clay.face(self.playAgainRoot) then
+		GuiService.SelectedObject = Clay.face(self.menuRoot)
+	end
 end
 
 function PvpView.hideResult(self: PvpView)
+	self.resultBackdrop.Enabled = false
 	self.resultGui.Enabled = false
+	local selected = GuiService.SelectedObject
+	if selected and selected:IsDescendantOf(self.resultGui) then
+		GuiService.SelectedObject = nil
+	end
 end
 
 function PvpView.isResultOpen(self: PvpView): boolean

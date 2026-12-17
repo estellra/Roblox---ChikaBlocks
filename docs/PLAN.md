@@ -125,10 +125,13 @@ Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
 - [ ] Rewarded video ad: xem quảng cáo đổi 1 lần hồi sinh hoặc 1 lần xoay.
 - [x] AnalyticsService: theo dõi funnel tutorial, lần xóa hàng đầu tiên, game over, mua hồi sinh. (M12: funnel và số liệu ván; funnel `ReviveOffer`, `RotationOffer`, `DonateOffer` làm cùng M8, M15, M16. Số liệu thật chỉ có trên dashboard sau khi publish.)
 - [x] Dọn dẹp sau publish (M18, đã thử trong Studio trên PC; còn điện thoại dọc, tay cầm, script xóa với API thật): hiệu ứng chờ bộ khối mới, nút xoay đủ cỡ chạm trên điện thoại ngang, xoay khối khi đang kéo, công cụ xóa dữ liệu người chơi theo yêu cầu. Chi tiết: [PHASE3.md](PHASE3.md).
-- [ ] Hoãn lại (theo bạn): badge (chờ tạo ID), SFX và nhạc, Rewarded video ad, toàn bộ GĐ4 Cosmetic.
+- [ ] Hoãn lại (theo bạn): badge (chờ tạo ID), Rewarded video ad, GĐ4 Cosmetic (đã làm riêng skin cho khối, xem dưới).
 
 ### Giai đoạn 4: Cosmetic
-- [ ] Theme cho bảng chơi, skin cho khối, gói VFX và SFX khi combo.
+Kế hoạch và kết quả: [PHASE4.md](PHASE4.md)
+
+- [x] Skin cho khối: Gem, Plush, Sketch (miễn phí; thay skin mèo ngày 2026-12-04) và tủ đồ trong menu. Còn lượt thử hai tài khoản và thiết bị thật sau khi publish.
+- [ ] Theme cho bảng chơi, gói VFX và SFX khi combo.
 - [ ] Cửa hàng cosmetic.
 - [ ] Crate (nếu làm): bắt buộc công bố tỉ lệ rơi, kiểm tra `PolicyService` vì vật phẩm ngẫu nhiên trả phí bị cấm ở một số quốc gia.
 - [ ] Vật phẩm limited theo sự kiện.
@@ -136,16 +139,33 @@ Kế hoạch chi tiết: [PHASE3.md](PHASE3.md)
 ### Giai đoạn 5: Coop 2 người
 Kế hoạch chi tiết (đã duyệt): [PHASE5.md](PHASE5.md)
 
-- [ ] Hai người dùng chung một bảng, mỗi người 2 khối, đặt tự do cùng lúc. Chỉ khi cả hai đặt hết thì mới sinh bộ khối tiếp theo.
-- [ ] Server giữ trạng thái chung. Mời bạn trong cùng server. Một người rời thì người kia chơi tiếp, điểm Coop chốt tại lúc đó.
-- [ ] Leaderboard riêng cho Coop, xếp theo cặp.
+- [x] Hai người dùng chung một bảng, mỗi người 2 khối, đặt tự do cùng lúc. Chỉ khi cả hai đặt hết thì mới sinh bộ khối tiếp theo. (M20, M21)
+- [x] Server giữ trạng thái chung. Mời bạn trong cùng server. Một người rời thì người kia chơi tiếp, điểm Coop chốt tại lúc đó. (M19, M21)
+- [x] Leaderboard riêng cho Coop, xếp theo cặp. (M22; M23 thêm xoay khối và hồi sinh cho cả đội.)
+- Code xong M19–M23. Còn lượt thử hai tài khoản thật sau khi publish ([LAUNCH.md](LAUNCH.md)).
 
 ### Giai đoạn 6: PVP Ranked
 Kế hoạch chi tiết (đã duyệt): [PHASE6.md](PHASE6.md)
 
 - [x] Chốt luật PVP: đua điểm 3 phút, cùng nguồn khối, kèm hàng rác đẩy từ đáy, trái hoặc phải (quyết định BB đến BF trong [PHASE6.md](PHASE6.md)).
-- [ ] Hệ thống ELO, matchmaking (trong server, hoặc liên server bằng MemoryStore và reserved server).
-- [ ] Leaderboard rank và quà theo mùa.
+- [x] Luật PVP, ván giao hữu và bot luyện tập. (M24, M26)
+- [x] Hệ thống ELO, matchmaking trong server. (M25, M27) Ghép liên server bằng MemoryStore và reserved server (M29) chỉ làm khi số liệu hàng chờ cho thấy cần.
+- [x] Leaderboard rank và quà theo mùa. (M28) Từ 2026-11-26 PVP đã bật, nhưng mùa, quà theo hạng và icon hạng đang tắt; bảng Rank tạm là `Rank_all` toàn thời gian.
+
+### Giai đoạn 7: Tutorial nhiều bước
+Kế hoạch chi tiết: [PHASE7.md](PHASE7.md)
+
+- [x] Tutorial solo 7 bài: kéo khối, xóa cột, xóa nhiều đường, combo, xoay, dọn sạch bảng, chơi tự do tới đủ điểm. (M30 server, M31 client)
+- [x] Tutorial Co-op với bạn chơi máy. (M32)
+- [x] Tutorial PVP 6 bài với đối thủ máy. (M33)
+- Code xong M30–M33. Còn lượt thử hai tài khoản, cảm ứng và tay cầm sau khi publish ([LAUNCH.md](LAUNCH.md)).
+
+### Giai đoạn 8: Âm thanh, nhạc và hiệu ứng
+Kế hoạch chi tiết: [PHASE8.md](PHASE8.md). Nhạc lo-fi dễ thương. Asset điền ngày 2026-12-05: SFX tạo bằng ElevenLabs, nhạc tự làm.
+
+- [x] Hệ thống âm thanh, thanh trượt âm lượng Music/SFX lưu trong profile, nhạc menu, ván thường và PVP. (M34; asset điền 2026-12-05)
+- [x] SFX cho mọi chế độ chơi và tutorial. (M35; asset điền 2026-12-05, còn nghe lại trên bản publish)
+- [ ] VFX bổ sung: lấp lánh khi xóa đường, combo leo thang, dọn sạch bảng, kỷ lục mới, rác PVP. (M36)
 
 ## 5. Rủi ro và cách xử lý
 

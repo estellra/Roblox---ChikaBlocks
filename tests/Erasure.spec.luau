@@ -35,20 +35,25 @@ return function(t: TestKit.TestKit)
 
 		t.it("lists every leaderboard store that exists, with a weekly store for each week since the start", function()
 			local names = Erasure.orderedStoreNames(NOV_10_2026)
-			for _, expected in { "Highscore", "Level", "RobuxDonated" } do
+			-- Each board with a level in its values has its "_v2" store and the older one before it.
+			for _, expected in { "Highscore", "Highscore_v2", "Level", "Level_v2", "RobuxDonated" } do
 				t.expect(has(names, expected)).toBe(true)
 			end
+			t.expect(has(names, "RobuxDonated_v2")).toBe(false)
 			-- 2026-10-30 is a Friday of week 44; week 46 is the current one.
 			for _, week in { "2026W44", "2026W45", "2026W46" } do
 				t.expect(has(names, `Highscore_{week}`)).toBe(true)
+				t.expect(has(names, `Highscore_{week}_v2`)).toBe(true)
 				t.expect(has(names, `Level_{week}`)).toBe(true)
+				t.expect(has(names, `Level_{week}_v2`)).toBe(true)
 			end
 			t.expect(has(names, "Highscore_2026W43")).toBe(false)
 			t.expect(has(names, "Highscore_2026W47")).toBe(false)
 			-- Plus one Rank store per season since ranked began (November 2026), after all the others.
-			t.expect(names[#names]).toBe("Rank_2026M11")
+			t.expect(names[#names]).toBe("Rank_2026M11_v2")
 			t.expect(has(names, "Rank_all")).toBe(true)
-			t.expect(#names).toBe(3 + 2 * 3 + 2)
+			t.expect(has(names, "Rank_all_v2")).toBe(true)
+			t.expect(#names).toBe(5 + 4 * 3 + 4)
 		end)
 
 		t.it(
@@ -62,7 +67,18 @@ return function(t: TestKit.TestKit)
 						table.insert(ranks, name)
 					end
 				end
-				t.expect(ranks).toEqual({ "Rank_all", "Rank_2026M11", "Rank_2026M12", "Rank_2027M01", "Rank_2027M02" })
+				t.expect(ranks).toEqual({
+					"Rank_all",
+					"Rank_all_v2",
+					"Rank_2026M11",
+					"Rank_2026M11_v2",
+					"Rank_2026M12",
+					"Rank_2026M12_v2",
+					"Rank_2027M01",
+					"Rank_2027M01_v2",
+					"Rank_2027M02",
+					"Rank_2027M02_v2",
+				})
 				for index, name in before do
 					if string.sub(name, 1, 5) ~= "Rank_" then
 						t.expect(later[index]).toBe(name)

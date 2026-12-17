@@ -5,6 +5,7 @@
 -- playMoveEffects() animates a placement; call it before rendering the new board.
 -- setNoMoves() darkens the board with "No moves left" when the run ends.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 
 local Board = require(ReplicatedStorage.Shared.Board)
@@ -23,6 +24,7 @@ local PLACE_START_SCALE = 0.72 -- a placed cell grows from this
 local LINE_START_SCALE = 0.86 -- a line lighting up grows from this
 local PUNCH_SCALE = 1.02 -- how far the board swells on a big clear
 local ACCENT_THICKNESS = 5 -- the outline of a piece that was just placed by the partner
+local PAPER_GRID = 856 / 1024 -- the grid's share of a board paper image (board-river-sketchbook-manifest.json)
 
 local BoardView = {}
 BoardView.__index = BoardView
@@ -48,6 +50,9 @@ export type BoardView = typeof(setmetatable(
 		punch: UIScale,
 		noMoves: Frame,
 		noMovesLabel: TextLabel,
+		echo: CanvasGroup, -- the Echo's faded blocks (PHASE10): pictures only, never cells of the board
+		echoToken: number,
+		hint: Frame, -- a dashed outline where a piece goes (the match against ■■■)
 	},
 	BoardView
 ))
@@ -76,6 +81,54 @@ local function cellWithBlock(name: string, x: number, y: number, blockProps: { [
 	return cell, block
 end
 
+local DASHES = 3 -- per side of a ghost cell
+local DASH_THICKNESS = 2
+
+-- A cell drawn as a ghost (MOCKUP_CH05 A4, A5): a see-through fill and a dashed edge.
+local function ghostCell(x: number, y: number, fill: Color3, fillTransparency: number, edge: Color3): Frame
+	local inset = Theme.Spacing.CellInset
+	local dashes: { Instance } = { create("UICorner", { CornerRadius = Theme.Radius.Cell }) }
+	local long = 0.6 / DASHES
+	for i = 0, DASHES - 1 do
+		local at = (i + 0.2) / DASHES
+		for _, side in
+			{
+				{ Vector2.zero, UDim2.fromScale(at, 0), UDim2.new(long, 0, 0, DASH_THICKNESS) },
+				{ Vector2.new(0, 1), UDim2.fromScale(at, 1), UDim2.new(long, 0, 0, DASH_THICKNESS) },
+				{ Vector2.zero, UDim2.fromScale(0, at), UDim2.new(0, DASH_THICKNESS, long, 0) },
+				{ Vector2.new(1, 0), UDim2.fromScale(1, at), UDim2.new(0, DASH_THICKNESS, long, 0) },
+			}
+		do
+			table.insert(
+				dashes,
+				create("Frame", {
+					AnchorPoint = side[1],
+					Position = side[2],
+					Size = side[3],
+					BackgroundColor3 = edge,
+					BorderSizePixel = 0,
+				})
+			)
+		end
+	end
+	return create("Frame", {
+		Name = "Ghost",
+		Position = UDim2.fromScale(x / SIZE, y / SIZE),
+		Size = UDim2.fromScale(1 / SIZE, 1 / SIZE),
+		BackgroundTransparency = 1,
+	}, {
+		create("Frame", {
+			Name = "Fill",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1 - inset, 1 - inset),
+			BackgroundColor3 = fill,
+			BackgroundTransparency = fillTransparency,
+			BorderSizePixel = 0,
+		}, dashes),
+	})
+end
+
 local function layer(name: string, zIndex: number): Frame
 	return create("Frame", {
 		Name = name,
@@ -91,6 +144,14 @@ function BoardView.new(parent: GuiObject): BoardView
 	local aimLayer = layer("PartnerAim", 2) -- drawn before the ghosts: the player's own ghost stays on top
 	local ghostLayer = layer("Ghosts", 2)
 	local effects = layer("Effects", 3)
+	local echo = create("CanvasGroup", {
+		Name = "Echo",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		GroupTransparency = 1,
+		ZIndex = 2,
+	})
+	local hint = layer("Hint", 2)
 
 	local blocks, scales = table.create(SIZE * SIZE), table.create(SIZE * SIZE)
 	for y = 0, SIZE - 1 do
@@ -184,6 +245,8 @@ function BoardView.new(parent: GuiObject): BoardView
 		grid,
 		aimLayer,
 		ghostLayer,
+		echo,
+		hint,
 		effects,
 		noMoves,
 	})
@@ -209,11 +272,17 @@ function BoardView.new(parent: GuiObject): BoardView
 		punch = punch,
 		noMoves = noMoves,
 		noMovesLabel = noMovesLabel,
+		echo = echo,
+		echoToken = 0,
+		hint = hint,
 	}, BoardView)
 end
 
 -- The whole board swells into place: a new board has arrived (the next tutorial lesson).
 function BoardView.popIn(self: BoardView)
+	if GuiService.ReducedMotionEnabled then -- the player's Reduce Motion setting
+		return
+	end
 	local info = TweenInfo.new(Theme.Motion.Panel, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 	self.punch.Scale = 0.9
 	TweenService:Create(self.punch, info, { Scale = 1 }):Play()
@@ -363,8 +432,7 @@ function BoardView.playMoveEffects(self: BoardView, result: GameSession.PlaceRes
 			TweenInfo.new(Theme.Motion.Clear, Enum.EasingStyle.Back, Enum.EasingDirection.In, 0, false, delay)
 		local fadeInfo =
 			TweenInfo.new(Theme.Motion.Clear, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, delay)
-		TweenService:Create(block, fadeInfo, { BackgroundColor3 = Color3.new(1, 1, 1) }):Play()
-		TweenService:Create(block:FindFirstChild("Edge") :: UIStroke, fadeInfo, { Transparency = 1 }):Play()
+		Block.flash(block, fadeInfo)
 		local shrink = TweenService:Create(scale, shrinkInfo, { Scale = 0 })
 		shrink.Completed:Once(function()
 			cell:Destroy()
@@ -384,7 +452,7 @@ function BoardView.playMoveEffects(self: BoardView, result: GameSession.PlaceRes
 		end
 	end
 
-	if #result.clearedRows + #result.clearedCols >= 2 then
+	if #result.clearedRows + #result.clearedCols >= 2 and not GuiService.ReducedMotionEnabled then
 		self.punch.Scale = PUNCH_SCALE
 		local settle = TweenInfo.new(Theme.Motion.Punch, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 		TweenService:Create(self.punch, settle, { Scale = 1 }):Play()
@@ -398,17 +466,71 @@ function BoardView.accent(self: BoardView, result: GameSession.PlaceResult, colo
 		local index = Board.index(result.x + cell.x, result.y + cell.y)
 		local value = self.shown[index]
 		if value ~= 0 and value ~= nil then
-			local edge = self.blocks[index]:FindFirstChild("Edge") :: UIStroke
-			local thickness = edge.Thickness
-			edge.Color = color
-			edge.Thickness = ACCENT_THICKNESS
 			local info = TweenInfo.new(Theme.Motion.Accent, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			TweenService:Create(edge, info, { Color = Theme.Colors.PieceOutlines[value], Thickness = thickness }):Play()
+			Block.accent(self.blocks[index], color, ACCENT_THICKNESS, info)
 		end
 	end
 end
 
 -- Darkens the board with "No moves left" (fading in), or removes that.
+-- A ghost of a piece of colour `color` over `cells` ({ x, y } board cells): a see-through pastel fill with a dashed
+-- edge of the same colour (MOCKUP_CH05 A5); fades in, stays `seconds`, fades out. Only a picture: the board's cells
+-- don't change. A new one replaces the one showing; clearEcho() takes it away at once.
+function BoardView.flashEcho(self: BoardView, cells: { { x: number, y: number } }, color: number, seconds: number)
+	self:clearEcho()
+	local token = self.echoToken
+	local tone = Theme.Colors.Pieces[color] or Theme.Colors.Pieces[1]
+	for _, cell in cells do
+		ghostCell(cell.x, cell.y, tone, Theme.Transparency.EchoGhost, tone).Parent = self.echo
+	end
+	local fade = TweenInfo.new(0.9, Enum.EasingStyle.Sine)
+	TweenService:Create(self.echo, fade, { GroupTransparency = 0 }):Play()
+	task.delay(0.9 + seconds, function()
+		if self.echoToken == token then
+			TweenService:Create(self.echo, fade, { GroupTransparency = 1 }):Play()
+		end
+	end)
+end
+
+-- Adds faded blocks that stay (the Third Player places them one piece at a time) until fadeEcho or clearEcho.
+function BoardView.addEcho(self: BoardView, cells: { { x: number, y: number } }, color: number)
+	for _, cell in cells do
+		local frame, block = cellWithBlock("Echo", cell.x, cell.y, {})
+		Block.paint(block, color)
+		frame.Parent = self.echo
+	end
+	local fade = TweenInfo.new(0.9, Enum.EasingStyle.Sine)
+	TweenService:Create(self.echo, fade, { GroupTransparency = Theme.Transparency.Echo }):Play()
+end
+
+-- Fades the Echo's blocks out, then takes them away.
+function BoardView.fadeEcho(self: BoardView)
+	self.echoToken += 1
+	local token = self.echoToken
+	local fade = TweenService:Create(self.echo, TweenInfo.new(0.9, Enum.EasingStyle.Sine), { GroupTransparency = 1 })
+	fade.Completed:Once(function()
+		if self.echoToken == token then
+			self.echo:ClearAllChildren()
+		end
+	end)
+	fade:Play()
+end
+
+-- A dashed sky-blue outline over `cells` where a piece goes, until setHint(nil).
+function BoardView.setHint(self: BoardView, cells: { { x: number, y: number } }?)
+	self.hint:ClearAllChildren()
+	for _, cell in cells or {} do
+		ghostCell(cell.x, cell.y, Theme.Colors.HintFill, Theme.Transparency.Hint, Theme.Colors.HintEdge).Parent =
+			self.hint
+	end
+end
+
+function BoardView.clearEcho(self: BoardView)
+	self.echoToken += 1
+	self.echo.GroupTransparency = 1
+	self.echo:ClearAllChildren()
+end
+
 function BoardView.setNoMoves(self: BoardView, visible: boolean)
 	local frame, label = self.noMoves, self.noMovesLabel
 	if not visible then
@@ -426,8 +548,40 @@ function BoardView.setNoMoves(self: BoardView, visible: boolean)
 	TweenService:Create(label, info, { TextTransparency = 0 }):Play()
 end
 
+-- Board theme paper (River's Sketchbook): `image` behind see-through cells, in place of the board's fill and outline.
+-- The image's 8×8 grid spans GRID_RECT of its width, so it is sized to put that grid on the cells. "" is the default.
+function BoardView.setPaper(self: BoardView, image: string)
+	local paper = self.frame:FindFirstChild("Paper") :: ImageLabel?
+	if (if paper then paper.Image else "") == image then
+		return
+	end
+	if paper then
+		paper:Destroy()
+	end
+	if image ~= "" then
+		create("ImageLabel", {
+			Name = "Paper",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1 / PAPER_GRID, 1 / PAPER_GRID), -- of the padded area, which is the grid
+			BackgroundTransparency = 1,
+			Image = image,
+			ZIndex = 0,
+			Parent = self.frame,
+		})
+	end
+	self.frame.BackgroundTransparency = if image ~= "" then 1 else 0
+	(self.frame:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = image == ""
+	for _, block in self.blocks do
+		block:SetAttribute("Paper", if image ~= "" then true else nil)
+		Block.paint(block, block:GetAttribute("Color") :: number? or 0, block:GetAttribute("Skin") :: string?)
+	end
+end
+
 function BoardView.destroy(self: BoardView)
 	self.frame:Destroy()
 end
+
+BoardView.ghostCell = ghostCell -- Block Rain draws the house's outline with it
 
 return BoardView

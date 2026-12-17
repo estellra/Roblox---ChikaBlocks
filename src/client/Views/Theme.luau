@@ -32,6 +32,11 @@ export type Theme = {
 		ButtonDisabledOutline: Color3,
 		RowBorder: Color3, -- the thin edge of a white list row
 		Lavender: Color3, -- soft purple card (the Co-op room), edged with Title
+		CoopArt: Color3, -- the Co-op screen's picture: pink, with a soft pink edge
+		CoopArtEdge: Color3,
+		FriendsButton: Color3, -- the Co-op screen's Invite friends: lavender face and lip
+		FriendsButtonShadow: Color3,
+		Online: Color3, -- the dot on an avatar of somebody in this server
 		PartnerCard: Color3, -- the Co-op partner's side of the tray
 		Reward: Color3, -- gold: revive, combo
 		RewardShadow: Color3,
@@ -50,6 +55,10 @@ export type Theme = {
 		Tiers: { [string]: Color3 }, -- the badge of each rank tier (Config.PVP.TIERS ids)
 		RankUp: Color3, -- a rise in rank points
 		RankDown: Color3, -- a fall in rank points
+		Paper: Color3, -- a note in the Liminal Lobby (PHASE10)
+		Faded: Color3, -- the old-photo wash over the Liminal Lobby
+		HintFill: Color3, -- where the floor goes in the match against ■■■ (MOCKUP_CH05 A4)
+		HintEdge: Color3,
 	},
 	Transparency: {
 		Overlay: number,
@@ -59,6 +68,10 @@ export type Theme = {
 		PartnerAim: number, -- where the Co-op partner's held piece would land
 		Blocked: number, -- a piece held with keys over cells it can't land on
 		NoMoves: number, -- board dimmer at game over
+		Echo: number, -- the Third Player's faded blocks on the board (PHASE10)
+		EchoGhost: number, -- the fill of a remembered piece's ghost (The Forgotten Move, The Board Remembers)
+		Hint: number, -- the fill of the floor's dashed outline in the match against ■■■
+		Faded: number, -- the Liminal Lobby's wash, before the ending
 	},
 	Motion: { -- durations in seconds
 		Pickup: number,
@@ -136,8 +149,15 @@ export type Theme = {
 		ButtonLip: number, -- pixels of the colored edge under a button
 	},
 	Images: { [string]: string }, -- rbxassetid:// of the exported mockup images (assets/)
+	-- Sound effects and music tracks (see Util/Audio): rbxassetid:// and the cue's own volume, under the player's
+	-- slider. An empty id keeps the cue silent until its asset exists.
+	Sounds: { [string]: SoundAsset },
+	Music: { [string]: SoundAsset },
+	Ambient: { [string]: SoundAsset }, -- looping background sounds under the SFX slider, apart from the music
 	MinTouchTarget: Vector2,
 }
+
+export type SoundAsset = { id: string, volume: number }
 
 local FREDOKA = "rbxasset://fonts/families/FredokaOne.json" -- one heavy weight, closest to Fredoka Bold
 local NUNITO = "rbxasset://fonts/families/Nunito.json"
@@ -171,6 +191,11 @@ local Theme: Theme = {
 		ButtonDisabledOutline = Color3.fromHex("#a9a6b0"),
 		RowBorder = Color3.fromHex("#ece2e8"),
 		Lavender = Color3.fromHex("#f1ebfd"),
+		CoopArt = Color3.fromHex("#fbdbe1"),
+		CoopArtEdge = Color3.fromHex("#f3c9d1"),
+		FriendsButton = Color3.fromHex("#c6c8fb"),
+		FriendsButtonShadow = Color3.fromHex("#8f92e0"),
+		Online = Color3.fromHex("#5cc46e"),
 		PartnerCard = Color3.fromHex("#faf8ff"),
 		Reward = Color3.fromHex("#ffd36e"),
 		RewardShadow = Color3.fromHex("#e0a93a"),
@@ -184,6 +209,25 @@ local Theme: Theme = {
 		Title = Color3.fromHex("#9f86e6"),
 		ExpTrack = Color3.fromHex("#eaf4fb"),
 		ExpFill = Color3.fromHex("#74c690"),
+		Paper = Color3.fromHex("#fff4d6"),
+		-- The "Tutorial complete!" panel (its mockup).
+		ScoreCard = Color3.fromHex("#fff0e4"),
+		ScoreCardEdge = Color3.fromHex("#f8ddd0"),
+		LevelPill = Color3.fromHex("#ffe9b0"),
+		ReviveTile = Color3.fromHex("#ffe3da"),
+		-- The end screens (their mockup): the Revive button's price or item count, and the PVP score cards.
+		PriceTag = Color3.fromHex("#ffefbc"),
+		PriceTagEdge = Color3.fromHex("#e3b95c"),
+		CountTag = Color3.fromHex("#cff0d6"),
+		CountTagEdge = Color3.fromHex("#74c690"),
+		YouCard = Color3.fromHex("#ffecbd"),
+		YouCardEdge = Color3.fromHex("#e8c274"),
+		RivalCard = Color3.fromHex("#d8ecfb"),
+		RivalCardEdge = Color3.fromHex("#93bcdc"),
+		Faded = Color3.fromHex("#efe4d2"),
+		HintFill = Color3.fromHex("#8ccfff"),
+		HintEdge = Color3.fromHex("#4c96cc"),
+		Stray = Color3.fromHex("#8b8196"), -- the Wrong Piece (PHASE10, MOCKUP_CH05 A5): a colour no skin has
 		Pieces = {
 			Color3.fromHex("#ffe08a"), -- 1 butter (Dot)
 			Color3.fromHex("#9fd8ff"), -- 2 sky (Bar)
@@ -225,6 +269,10 @@ local Theme: Theme = {
 		PartnerAim = 0.6,
 		Blocked = 0.6,
 		NoMoves = 0.45,
+		Echo = 0.45, -- 55 % (MOCKUP_CH05 A5)
+		EchoGhost = 0.65, -- 35 %
+		Hint = 0.78, -- 22 %
+		Faded = 0.45,
 	},
 	Motion = {
 		Pickup = 0.14,
@@ -274,7 +322,7 @@ local Theme: Theme = {
 		GainMin = 20,
 		GainMax = 44,
 		HintMin = 12,
-		HintMax = 20,
+		HintMax = 30,
 		MenuTitle = 56,
 		Label = 18,
 		Title = 34,
@@ -310,11 +358,74 @@ local Theme: Theme = {
 		Sound = "rbxassetid://124579777068793",
 		Close = "rbxassetid://103108059044688",
 		Crown = "rbxassetid://81606146791219",
+		Rotate = "rbxassetid://109343890077056", -- assets/rotate.png
+		Revive = "rbxassetid://74569385411903", -- assets/revive.png
+		TutorialMascot = "rbxassetid://114142645840470", -- assets/tutorial_mascot.png, 480×300
+		SparkleWhite = "rbxassetid://72787740105663", -- assets/sparkle_white.png, tinted with ImageColor3
+		SadMascot = "rbxassetid://137636840278501", -- assets/sad_mascot_header.png, framed like TutorialMascot
+		Exit = "rbxassetid://93995573972294", -- assets/exit.png: the Co-op partner left the room
+		WifiOff = "rbxassetid://85641502714154", -- assets/wifi_off.png: the Co-op partner lost connection
 		Hand = "rbxassetid://124249155588203",
 		Sparkle = "rbxassetid://133617760185793",
 		MascotHappy = "rbxassetid://118309270467534",
 		MascotCheer = "rbxassetid://93948772498372",
-		MascotSad = "rbxassetid://112838677243386",
+		-- The Co-op screen (its landscape mockup; assets/coop/, cut by cut.py). An icon left "" shows its text alone.
+		CoopArt = "rbxassetid://81448069903890", -- two buns building on one board, its "Team up on one board!" ribbon drawn in
+		IconDuel = "rbxassetid://93446250391508", -- crossed swords: Duel, Duel with Blocky
+		IconInvite = "rbxassetid://89421561153162", -- an envelope: Invite
+		IconBot = "rbxassetid://97275457886262", -- a robot face: Co-op with Blocky
+		IconTicket = "rbxassetid://95894233036726", -- a ticket: Invite friends
+		IconPeople = "rbxassetid://108388407590851", -- three friends: In this server
+		-- The Leaderboard screen (its landscape mockup; assets/leaderboard/, cut by cut.py).
+		LeaderboardConfetti = "rbxassetid://111404283638814", -- confetti and stars over a pink wash, behind the podium
+		LeaderboardBunting = "rbxassetid://88110607752325", -- a row of pastel pennants, hung under the podium's stage
+		LeaderboardRibbon = "rbxassetid://102556036868829", -- a gold scroll ribbon (text drawn in code): "Your best: ..."
+		LeaderboardBlockGold = "rbxassetid://114778261537066", -- the podium's blocks with their coins (blocks.py)
+		LeaderboardBlockSilver = "rbxassetid://85896747254298",
+		LeaderboardBlockBronze = "rbxassetid://82851368054981",
+		-- The Cosmetic screen (its landscape mockups; assets/cosmetic, cut.py).
+		CosmeticIconBlocks = "rbxassetid://118977925410258", -- the tabs' icons: three pink blocks
+		CosmeticIconWallpaper = "rbxassetid://75325698555163", -- a cloud
+		CosmeticIconBoard = "rbxassetid://121631776740179", -- a grid in a rounded square
+		CosmeticIconComboFx = "rbxassetid://77161310612459", -- a burst of sparkles
+		CosmeticIconSfx = "rbxassetid://130777958271062", -- two music notes
+		CosmeticSparkle = "rbxassetid://72875929435421", -- a gold four-point star, around the title and on the cards
+		CosmeticMascot = "rbxassetid://91659117218800", -- the bun waving from the block preview's bottom left corner
+		CosmeticTape = "rbxassetid://129570654788324", -- beige plaid washi tape (about 4.2:1) on a card's corner
+		CosmeticNote = "rbxassetid://108026669493668", -- a taped scrap of grid paper on the secret cards' edges
+		-- The Main Menu (its landscape mockup; assets/menu/, cut by cut.py). An image left "" has a stand-in: the text
+		-- logo, MascotHappy, the old gear, the drawn sky, no ribbon, or a button's text alone.
+		MenuLogo = "rbxassetid://112006291864051", -- the two-line "Chika Blocks" logo with its crown and blocks (menu_logo.png, LOGO_RATIO wide)
+		MenuMascot = "rbxassetid://129852823378132", -- the bun sitting with its puzzle cube (menu_mascot.png)
+		MenuBackground = "rbxassetid://134474350820970", -- the sky with its clouds (menu_background.png)
+		MenuRibbon = "rbxassetid://138961666651095", -- the Leaderboard's ribbon in pink, under the tagline (menu_ribbon.png)
+		MenuIconPlay = "rbxassetid://127680494151558", -- a white play triangle
+		MenuIconRanked = "rbxassetid://114839995362320", -- a gold star medal
+		MenuIconCoop = "rbxassetid://100151690085159", -- the bun and its crowned purple friend
+		MenuIconLeaderboard = "rbxassetid://70391181694007", -- a trophy on a podium
+		MenuIconCosmetic = "rbxassetid://79269825279109", -- a hanger with the puzzle cube and a tag
+		MenuIconSettings = "rbxassetid://98086854122991", -- a brown gear
+		MenuIconTutorial = "rbxassetid://126235810558067", -- an open book
+		MenuIconSupport = "rbxassetid://74061848181675", -- a heart (icon_heart.png; the "+♥" bubble is drawn)
+		MenuIconCodes = "rbxassetid://126583381470100", -- a gift box
+		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" is plain paper.
+		NoteScrapA = "rbxassetid://91381352468251",
+		NoteScrapB = "rbxassetid://119074266414993",
+		NoteScrapC = "rbxassetid://103973890696863",
+		-- The 3A-2 pointer (docs/mockups/ch05/assets/cursor-3a2-{idle,hold}-128.png, hotspot 35, 28): the Lobby's second
+		-- pointer and Block Rain's. "" until uploaded: the Lobby shows no second pointer.
+		CursorIdle = "rbxassetid://119097485393961",
+		CursorHold = "rbxassetid://106893405095195",
+		-- The ending's picture (docs/mockups/ch05/assets/picture-ending-tiles-1024.png: 8×8 tiles of 128 px). "" until
+		-- uploaded: the tiles are drawn in ArgPatterns.PICTURE's colours.
+		EndingPicture = "rbxassetid://107743645568512",
+		-- Enter code screen (assets/redeem/, cut from the mockup by cut_layers.py; RedeemView places them).
+		RedeemTitle = "rbxassetid://117765308589436",
+		RedeemMascot = "rbxassetid://103878828437042",
+		RedeemBar = "rbxassetid://115444822018050",
+		RedeemSubmit = "rbxassetid://98681969485311",
+		RedeemDecorLeft = "rbxassetid://78407209698331",
+		RedeemDecorRight = "rbxassetid://128402219713109",
 		-- Rank badges (Figma component set "RankBadge" 81:6639, exported to assets/rank/ at 256 px).
 		RankBronze = "rbxassetid://76245593339217",
 		RankSilver = "rbxassetid://135553059458816",
@@ -324,6 +435,46 @@ local Theme: Theme = {
 		RankMaster = "rbxassetid://88711728501403",
 		RankTop10 = "rbxassetid://106595571953368",
 		RankChampion = "rbxassetid://112100581145450",
+	},
+	-- Placeholders: the assets are made later (PHASE8.md). Cues for M35 are listed so they can be filled in one go.
+	Sounds = {
+		click = { id = "rbxassetid://135371842685220", volume = 0.5 }, -- any Clay button
+		open = { id = "rbxassetid://117131709916745", volume = 0.5 }, -- a panel opens
+		pick = { id = "rbxassetid://71322370744624", volume = 0.6 },
+		place = { id = "rbxassetid://125476364500916", volume = 0.7 },
+		invalid = { id = "rbxassetid://79660438882856", volume = 0.5 }, -- dropped where it doesn't fit: back to the tray
+		rotate = { id = "rbxassetid://107870499380068", volume = 0.6 },
+		clear = { id = "rbxassetid://97375425262076", volume = 0.8 }, -- higher with more lines at once
+		combo = { id = "rbxassetid://119514590031111", volume = 0.8 }, -- higher with the combo
+		boardClear = { id = "rbxassetid://113366877839365", volume = 0.9 },
+		deal = { id = "rbxassetid://92381272353228", volume = 0.5 },
+		gameOver = { id = "rbxassetid://134175596802218", volume = 0.8 },
+		newBest = { id = "rbxassetid://107945063838793", volume = 0.9 },
+		revive = { id = "rbxassetid://87902051859351", volume = 0.8 },
+		levelUp = { id = "rbxassetid://133075540098205", volume = 0.8 },
+		lessonDone = { id = "rbxassetid://116119625318429", volume = 0.7 },
+		partnerPlace = { id = "rbxassetid://121802505688797", volume = 0.4 },
+		invite = { id = "rbxassetid://105167140422154", volume = 0.7 },
+		matchFound = { id = "rbxassetid://101219996688737", volume = 0.8 },
+		countdown = { id = "rbxassetid://137239390904785", volume = 0.7 },
+		go = { id = "rbxassetid://74306674273182", volume = 0.8 },
+		tick = { id = "rbxassetid://114399969439273", volume = 0.5 },
+		garbageSend = { id = "rbxassetid://70851900445783", volume = 0.7 },
+		garbageHit = { id = "rbxassetid://114654372057475", volume = 0.8 },
+		win = { id = "rbxassetid://109885434835802", volume = 0.9 },
+		lose = { id = "rbxassetid://111074236354716", volume = 0.8 },
+		knock = { id = "rbxassetid://90968282073528", volume = 0.5 }, -- a soft knock as an odd line or faded block appears (PHASE10)
+	},
+	-- Looping lo-fi tracks. A track without an asset falls back to `play`, then to silence.
+	Music = {
+		menu = { id = "rbxassetid://125228306769015", volume = 0.6 },
+		play = { id = "rbxassetid://71485689502747", volume = 0.5 },
+		pvp = { id = "rbxassetid://138290984247672", volume = 0.5 },
+	},
+	-- PHASE10: nothing that gives the story away lives here (those ids come from the server).
+	Ambient = {
+		whisper = { id = "rbxassetid://126379555075540", volume = 0.35 }, -- a soft whispered line in Japanese, 16 s loop
+		wind = { id = "rbxassetid://85185751001332", volume = 0.3 }, -- a light wind, ~30 s loop (the Liminal Lobby)
 	},
 	MinTouchTarget = Vector2.new(44, 44),
 }

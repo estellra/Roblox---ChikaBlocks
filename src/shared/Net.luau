@@ -2,7 +2,7 @@
 -- Every remote in the game, in one place. The server creates them; clients wait for them.
 --
 -- Client -> server
---   StartGame(mode)                              start or restart the player's run; mode "normal" or "tutorial"
+--   StartGame(mode)                              start or restart the player's run; mode "normal", "tutorial" or "memory"
 --   RequestProfile()                             send the saved profile (best, games played, tutorial done)
 --   ClientReady()                                the client finished loading and shows the menu (analytics)
 --   SkipTutorial()                               the player skipped the tutorial (counts as done, no reward)
@@ -26,6 +26,13 @@
 --   CoopRequestState()                           the client thinks it is out of step; send the full Co-op state
 --   CoopTakeOver(runId)                          the partner has been idle too long: take their pieces and play on
 --   CoopRematch()                                Play again after a Co-op game over; needs both players
+--   CoopTutorialStart()                          play the Co-op tutorial (see CoopTutorial); ignored unless the player has
+--                                                done the solo one and is in no room
+--   CoopPractice()                               play Co-op with Blocky, a partner that plays on the server; ignored
+--                                                unless the player has done the solo tutorial and is in no room
+--   CoopTutorialSkip(playing)                    don't offer the Co-op tutorial again (its Skip, or "Don't ask again");
+--                                                playing true: they go on to play it, so it isn't counted as a skip.
+--                                                Leaving it is CoopLeave
 --   CoopHover(slot, x, y)                        (unreliable) the board cell a Co-op piece is aimed at, for the partner to
 --                                                see; sent when the cell changes, at most 10 a second. No arguments: the
 --                                                piece is no longer aimed
@@ -37,6 +44,24 @@
 --   PvpRematch(matchId)                          Play again after a friendly or practice match; needs both players
 --   PvpQueue(join)                               join (true) or leave (false) the ranked queue
 --   PvpPractice()                                play a practice match against the bot (from the queue screen)
+--   PvpTutorialStart()                           play the PVP tutorial (see PvpTutorial, M33); ignored unless the player has
+--                                                done the solo one and is in no room, queue or match. While it is on,
+--                                                PvpPlace, PvpRotate and PvpRequestState go to it, and PvpForfeit leaves it
+--   PvpTutorialNext(matchId)                     the player has read what the passed lesson taught: send the next one
+--   PvpTutorialSkip(playing)                     don't offer the PVP tutorial again (its Skip, or "Don't ask again");
+--                                                playing true: they go on to play it, so it isn't counted as a skip
+--   PvpHints(on)                                 the in-match tips for players who haven't done the PVP tutorial: on or off
+--   EquipCosmetic(slot, id)                      wear an owned cosmetic (see Cosmetics); answered with Profile
+--   SeenCosmetics()                              the wardrobe was opened: every item it shows is seen (no more "New!" on
+--                                                the menu); answered with Profile
+--   SetVolume(channel, level)                    save a Settings slider: channel "music" or "sfx", level 0..1 (no answer:
+--                                                the client has already applied it)
+--   RedeemCode(code)                             claim a redeem code as typed (see RedeemCodes); answered with RedeemResult
+--   ArgReport(id)                                something only the client sees has happened (server-side Arg.report
+--                                                checks it; nothing is answered unless it counts)
+--   ArgClock(offsetMinutes)                      the player's time zone, minutes from UTC; answered with ArgState
+--   ArgAccept(inviteId)                          accept an invitation sent with ArgEvent "invite" (checked against the one
+--                                                the server holds for this player)
 -- Server -> client
 --   GameState(state, reason)                     full run state; reason is "start", "resync" or "revive". A tutorial
 --                                                run's state also has tutorial = { lesson, done }
@@ -47,13 +72,20 @@
 --                                                middle) or "done". With "next" and "retry", board is the new 64 cells
 --                                                and set the new tray. After "done", RunRewards says what the player
 --                                                earned (expGained 0 when the reward had been given before)
---   Profile(profile)                             { best, gamesPlayed, tutorialDone, level, exp, rotations, donated, title? }
+--   Profile(profile)                             { best, gamesPlayed, tutorialDone, coopTutorialDone, level, exp, rotations,
+--                                                donated, title?, cosmetics = { owned, equipped, seen? }, volume = { music, sfx } }
 --   RunRewards(runId, rewards)                   after a game over or a completed tutorial: EXP gained, level before and after,
 --                                                titles unlocked during the run (see GameService)
 --   ReviveOffer(runId, offer)                    after a game over: { tokens, price? }, the revives already paid for and
 --                                                the Robux price of the next one. A Co-op run offers it to both players
 --   ReviveResult(runId, ok)                      the revive didn't happen (purchase cancelled or not possible)
 --   Donated(amount, total)                       a donation was granted: its Robux, and the player's total
+--   RedeemResult(result)                         the answer to RedeemCode: { status, rewards?, egg?, retryIn? }
+--                                                (RedeemCodes.Result); a claimed code also sends Profile
+--   ArgState(state)                              what the client needs of the ARG now (Arg.ClientState); after ArgClock
+--                                                and whenever it changes
+--   ArgEvent(name, data)                         one moment of the ARG, with the words or cells it shows; "line" is
+--                                                { text } for EchoLine. Only ever to the player it is about
 --   Leaderboard(snapshot)                        top entries of every board (the Co-op board by pair) and the
 --                                                player's own values (see LeaderboardService.Snapshot)
 --   CoopInvited(inviteId, fromUserId, expiresAt, mode)
@@ -66,8 +98,11 @@
 --                                                present and userIds go by seat; nil when the player has no room
 --   CoopState(state, reason)                     the full Co-op run: { runId, seq, seat, userIds, session, takeOverAt? } with the
 --                                                CoopSession snapshot; reason is "start", "resync", "takeover" (the
---                                                partner is gone and every piece is the player's now) or "revive" (the
---                                                run was revived: a new set and a cleared middle)
+--                                                player took over: every piece is theirs now), "left" or "lost" (the
+--                                                partner left the room, or the server: every piece is the player's
+--                                                now and they are asked whether to play on) or "revive" (the
+--                                                run was revived: a new set and a cleared middle). A tutorial run's state also
+--                                                has tutorial = { lesson, done }
 --   CoopEvent("move", runId, seq, seat, moveId, slot, x, y, score, set, isOver, takeOverAt)
 --                                                an accepted move, in the order the server took them (seq counts the
 --                                                run's moves and turns); set = new piece ids when it used the last piece of
@@ -78,6 +113,9 @@
 --                                                on purpose: only the events of a single RemoteEvent are guaranteed to
 --                                                arrive in the order they were sent, and a turn that overtook the move before
 --                                                it would put the partner's copy out of step
+--   CoopEvent("lesson", state)                   the tutorial's lesson changed: the full state as CoopState carries it,
+--                                                with tutorial = { lesson, done, event } where event is "next", "retry" or
+--                                                "done". It has a new runId unless it is "done"
 --   CoopReject(runId, moveId)                    that move or turn doesn't work (a move: the partner got there first); only the sender
 --   CoopRematchVotes(votes)                      who has pressed Play again, by seat
 --   CoopRewards(runId, rewards)                  after a Co-op game over, to each player still in the run: EXP gained,
@@ -95,6 +133,11 @@
 --   PvpEvent("end", info)                        the match is over: { matchId, kind, reason, results, scores, sent,
 --                                                blocked } by seat (see PvpMatches.EndInfo)
 --   PvpEvent("votes", matchId, votes)            who has pressed Play again, by seat
+--   PvpEvent("tutorial", matchId, step)          the PVP tutorial's move passed its lesson or starts it over: { event
+--                                                ("next" or "retry"), lesson }; the next lesson's "start" follows (after PvpTutorialNext for "next"). A
+--                                                tutorial's lessons are matches of kind "tutorial" whose state also carries
+--                                                tutorial = { lesson, total, swapping }, and the last one's "end" carries
+--                                                taken, stuck and rewards (what completing it earned, nil after the first time)
 --                                                Everything about a match goes through PvpEvent, one remote, so it arrives
 --                                                in the order it was sent
 --   PvpQueueState(state)                         the player's place in the ranked queue: { queued, since?, others,
@@ -107,7 +150,7 @@
 --   PvpOpponentBoard(board)                      (unreliable) the opponent's board as a 39-byte buffer (PvpBoardCodec),
 --                                                after each of their moves and again every second
 -- Who is free to be invited is published on each Player as attributes: CoopBusy ("room", "tutorial", "loading" or
--- nil when free) and Level.
+-- nil when free) and Level. BlockSkin is the id of the block skin they wear.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -170,6 +213,9 @@ return {
 	CoopRequestState = remoteEvent("CoopRequestState"),
 	CoopTakeOver = remoteEvent("CoopTakeOver"),
 	CoopRematch = remoteEvent("CoopRematch"),
+	CoopTutorialStart = remoteEvent("CoopTutorialStart"),
+	CoopPractice = remoteEvent("CoopPractice"),
+	CoopTutorialSkip = remoteEvent("CoopTutorialSkip"),
 	CoopState = remoteEvent("CoopState"),
 	CoopEvent = remoteEvent("CoopEvent"),
 	CoopReject = remoteEvent("CoopReject"),
@@ -183,11 +229,25 @@ return {
 	PvpRematch = remoteEvent("PvpRematch"),
 	PvpQueue = remoteEvent("PvpQueue"),
 	PvpPractice = remoteEvent("PvpPractice"),
+	PvpTutorialStart = remoteEvent("PvpTutorialStart"),
+	PvpTutorialNext = remoteEvent("PvpTutorialNext"),
+	PvpTutorialSkip = remoteEvent("PvpTutorialSkip"),
+	PvpHints = remoteEvent("PvpHints"),
+	EquipCosmetic = remoteEvent("EquipCosmetic"),
+	SeenCosmetics = remoteEvent("SeenCosmetics"),
+	SetVolume = remoteEvent("SetVolume"),
+	RedeemCode = remoteEvent("RedeemCode"),
+	ArgReport = remoteEvent("ArgReport"),
+	ArgClock = remoteEvent("ArgClock"),
+	ArgAccept = remoteEvent("ArgAccept"),
+	ArgState = remoteEvent("ArgState"),
+	ArgEvent = remoteEvent("ArgEvent"),
 	PvpQueueState = remoteEvent("PvpQueueState"),
 	PvpEvent = remoteEvent("PvpEvent"),
 	PvpOpponentBoard = unreliableEvent("PvpOpponentBoard"),
 	CoopPartnerHover = unreliableEvent("CoopPartnerHover"),
 	Donated = remoteEvent("Donated"),
+	RedeemResult = remoteEvent("RedeemResult"),
 	GameState = remoteEvent("GameState"),
 	MoveResult = remoteEvent("MoveResult"),
 	Profile = remoteEvent("Profile"),

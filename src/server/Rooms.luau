@@ -7,7 +7,7 @@
 --   * A player has at most one invitation out and `maxIncoming` waiting for an answer. An invitation lasts
 --     `inviteSeconds`; one that is declined or runs out puts the pair on a `cooldownSeconds` rest.
 --   * Nobody can invite themselves, someone in a room, or someone who can't play yet (`canPlay`); the inviter has
---     to be able to play and be out of a room too.
+--     to be able to play and be out of a room too. Both still have to be able to play when it is accepted.
 --   * If A invites B while B's invitation to A is open, that counts as A accepting it.
 --   * Whoever joins a room drops everything else: the invitations they sent are withdrawn and the ones waiting
 --     for them are answered "busy".
@@ -58,7 +58,11 @@ export type InviteOutcome =
 	| { kind: "joined", room: Room } -- the invitation answered one the target had sent
 	| { kind: "refused", reason: Refusal }
 
-export type ReplyOutcome = { kind: "joined", room: Room } | { kind: "declined" } | { kind: "ignored", reason: string }
+export type ReplyOutcome =
+	{ kind: "joined", room: Room }
+	| { kind: "declined" }
+	| { kind: "refused", reason: Refusal } -- one of them can't play any more; the invitation ended as "busy"
+	| { kind: "ignored", reason: string }
 
 type Invite = { id: number, from: any, to: any, mode: Mode, expiresAt: number }
 type InternalRoom = { id: number, mode: Mode, players: { any }, present: { boolean } }
@@ -241,10 +245,23 @@ local function makeRoom(self: Rooms, host: any, guest: any, mode: Mode, inviteId
 	return snapshot
 end
 
--- Makes a room of the invitation's two players; the inviter is the host.
-local function formRoom(self: Rooms, invite: Invite): Room
+-- Makes a room of the invitation's two players; the inviter is the host. Either may have become unable to play since
+-- it went out (queued for ranked): then it ends as "busy" and the refusal says who.
+local function formRoom(self: Rooms, invite: Invite): (Room?, Refusal?)
+	local reason: Refusal? = if not self.deps.canPlay(invite.from)
+		then "inviterNotReady"
+		elseif not self.deps.canPlay(invite.to) then "targetNotReady"
+		else nil
+	if reason then
+		inviteeBusy(self, invite)
+		return nil, reason
+	end
 	drop(self, invite)
-	return makeRoom(self, invite.from, invite.to, invite.mode, invite.id)
+	return makeRoom(self, invite.from, invite.to, invite.mode, invite.id), nil
+end
+
+local function joinedOrRefused(room: Room?, reason: Refusal?): any
+	return if room then { kind = "joined", room = room } else { kind = "refused", reason = reason }
 end
 
 -- Invites `to` to a room in `mode` (default "coop"). Refusals that the inviter should hear about are emitted as
@@ -269,7 +286,9 @@ function Rooms.invite(self: Rooms, from: any, to: any, mode: unknown?): InviteOu
 	-- The target already invited the inviter to the same kind of room: say yes to that one instead of sending a second.
 	for _, theirs in self.incoming[from] or {} do
 		if theirs.from == to and theirs.mode == roomMode then
-			return { kind = "joined", room = formRoom(self, theirs) }
+			local room, reason = formRoom(self, theirs)
+			-- `from` was checked above, so only the target, who sent `theirs`, can be the one not ready
+			return joinedOrRefused(room, if reason then "targetNotReady" else nil)
 		end
 	end
 
@@ -350,7 +369,7 @@ function Rooms.reply(self: Rooms, player: any, inviteId: unknown, accept: unknow
 		decline(self, invite)
 		return { kind = "declined" }
 	end
-	return { kind = "joined", room = formRoom(self, invite) }
+	return joinedOrRefused(formRoom(self, invite))
 end
 
 -- The inviter takes back their open invitation. False when they had none.

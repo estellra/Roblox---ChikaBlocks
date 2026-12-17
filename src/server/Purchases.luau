@@ -96,7 +96,11 @@ function Purchases.process(receipt: Receipt, deps: Deps): Decision
 		return "notProcessedYet"
 	end
 	if isNew then
-		deps.afterGrant(receipt.PlayerId, data, product, donated)
+		-- The purchase is saved: a failure in what follows must not keep it from being reported granted.
+		local ok, problem = pcall(deps.afterGrant, receipt.PlayerId, data, product, donated)
+		if not ok then
+			warn(`[ChikaBlock] after granting purchase {purchaseId}: {problem}`)
+		end
 	end
 	return "granted"
 end

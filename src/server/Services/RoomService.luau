@@ -33,9 +33,11 @@ local replyLimiter = RateLimiter.new(4, 2, os.clock)
 local cancelLimiter = RateLimiter.new(1, 1, os.clock)
 local leaveLimiter = RateLimiter.new(1, 1, os.clock)
 local formedListeners: { (room: Rooms.Room, inviteId: number?) -> () } = {}
-local leftListeners: { (room: Rooms.Room, player: Player, seat: number) -> () } = {}
+export type LeftHow = "room" | "server" -- left the room (or was put out of it), or left the server
+local leftListeners: { (room: Rooms.Room, player: Player, seat: number, how: LeftHow) -> () } = {}
 local closedListeners: { (room: Rooms.Room) -> () } = {}
 local queued: { [Player]: boolean } = {} -- in the ranked queue: can't be invited (PvpService says)
+local leavingServer: { [Player]: boolean } = {} -- being taken out of their room because they left the server
 
 -- The Co-op remotes do nothing until the mode is playable, except in Studio where it is being built. Duels likewise.
 local function enabled(): boolean
@@ -127,8 +129,9 @@ local function emit(event: Rooms.Event)
 			task.spawn(listener, event.room, event.inviteId)
 		end
 	elseif event.kind == "memberLeft" then
+		local how: LeftHow = if leavingServer[event.player] then "server" else "room"
 		for _, listener in leftListeners do
-			task.spawn(listener, event.room, event.player :: Player, event.seat)
+			task.spawn(listener, event.room, event.player :: Player, event.seat, how)
 		end
 	else
 		for _, listener in closedListeners do
@@ -214,14 +217,10 @@ function RoomService.start(_self: any)
 	for _, player in Players:GetPlayers() do
 		task.spawn(onPlayerAdded, player)
 	end
-	Players.PlayerRemoving:Connect(function(player: Player)
-		queued[player] = nil
-		rooms:remove(player)
-		inviteLimiter:forget(player)
-		replyLimiter:forget(player)
-		cancelLimiter:forget(player)
-		leaveLimiter:forget(player)
-	end)
+	Players.PlayerRemoving:Connect(RoomService.forget)
+	-- Also while their data is still here, so a Co-op run they leave counts for them whatever order PlayerRemoving
+	-- handlers run in.
+	DataService.beforeRelease(RoomService.forget)
 
 	while true do
 		task.wait(SWEEP_SECONDS)
@@ -235,8 +234,8 @@ function RoomService.onRoomFormed(callback: (room: Rooms.Room, inviteId: number?
 	table.insert(formedListeners, callback)
 end
 
--- Called with the room (as it is after) when a player leaves it, by leaving or by leaving the server.
-function RoomService.onMemberLeft(callback: (room: Rooms.Room, player: Player, seat: number) -> ())
+-- Called with the room (as it is after) when a player leaves it, by leaving or by leaving the server (`how`).
+function RoomService.onMemberLeft(callback: (room: Rooms.Room, player: Player, seat: number, how: LeftHow) -> ())
 	table.insert(leftListeners, callback)
 end
 
@@ -261,6 +260,20 @@ function RoomService.setQueued(player: Player, on: boolean)
 	refreshStatus(player)
 end
 
+-- The player left the server: out of their room (members-left listeners run now), their invitations ended, their
+-- limits forgotten. Safe to call again: services whose own PlayerRemoving needs the room gone first call it there,
+-- since the order of PlayerRemoving handlers across services is not fixed.
+function RoomService.forget(player: Player)
+	queued[player] = nil
+	leavingServer[player] = true
+	rooms:remove(player)
+	leavingServer[player] = nil
+	inviteLimiter:forget(player)
+	replyLimiter:forget(player)
+	cancelLimiter:forget(player)
+	leaveLimiter:forget(player)
+end
+
 -- Takes the player out of their room, if they are in one.
 function RoomService.leave(player: Player): boolean
 	return rooms:leave(player)
@@ -270,6 +283,7 @@ end
 -- "coop") with a practice partner (a table with UserId, Name and IsBot, which is not in Players and hears nothing).
 -- False when the player can't be invited.
 function RoomService.pairWithBot(player: Player, bot: any, mode: Rooms.Mode?): boolean
+	rooms:cancel(player) -- an invitation still out would refuse this one; playing the bot takes it back
 	local outcome = rooms:invite(player, bot, mode or "coop")
 	if outcome.kind ~= "sent" then
 		return false
