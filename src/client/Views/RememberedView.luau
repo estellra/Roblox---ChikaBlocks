@@ -4,12 +4,14 @@
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Clay = require("./Clay")
 local Theme = require("./Theme")
 local create = require("./Create")
 
 local DIM = 0.56 -- 44 %
+local PORTRAIT_WIDTH = 600 -- narrower screens get the phone size, as EchoLine
 local FADE = TweenInfo.new(0.8, Enum.EasingStyle.Sine)
 local CONTINUE_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.ButtonA] = true,
@@ -101,6 +103,9 @@ end
 function RememberedView.show(self: RememberedView, message: string, onContinue: () -> ())
 	self.onContinue = onContinue
 	self.line.Text, self.shadow.Text = message, message
+	local camera = Workspace.CurrentCamera
+	local size = if camera and camera.ViewportSize.X < PORTRAIT_WIDTH then 18 else 30
+	self.line.TextSize, self.shadow.TextSize = size, size
 	local face = Clay.face(self.continue)
 	local gamepad = UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 	face.Text = if gamepad then "Continue  [A]" else "Continue"
