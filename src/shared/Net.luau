@@ -52,6 +52,8 @@
 --                                                playing true: they go on to play it, so it isn't counted as a skip
 --   PvpHints(on)                                 the in-match tips for players who haven't done the PVP tutorial: on or off
 --   EquipCosmetic(slot, id)                      wear an owned cosmetic (see Cosmetics); answered with Profile
+--   SeenCosmetics()                              the wardrobe was opened: every item it shows is seen (no more "New!" on
+--                                                the menu); answered with Profile
 --   SetVolume(channel, level)                    save a Settings slider: channel "music" or "sfx", level 0..1 (no answer:
 --                                                the client has already applied it)
 --   RedeemCode(code)                             claim a redeem code as typed (see RedeemCodes); answered with RedeemResult
@@ -71,7 +73,7 @@
 --                                                and set the new tray. After "done", RunRewards says what the player
 --                                                earned (expGained 0 when the reward had been given before)
 --   Profile(profile)                             { best, gamesPlayed, tutorialDone, coopTutorialDone, level, exp, rotations,
---                                                donated, title?, cosmetics = { owned, equipped }, volume = { music, sfx } }
+--                                                donated, title?, cosmetics = { owned, equipped, seen? }, volume = { music, sfx } }
 --   RunRewards(runId, rewards)                   after a game over or a completed tutorial: EXP gained, level before and after,
 --                                                titles unlocked during the run (see GameService)
 --   ReviveOffer(runId, offer)                    after a game over: { tokens, price? }, the revives already paid for and
@@ -232,6 +234,7 @@ return {
 	PvpTutorialSkip = remoteEvent("PvpTutorialSkip"),
 	PvpHints = remoteEvent("PvpHints"),
 	EquipCosmetic = remoteEvent("EquipCosmetic"),
+	SeenCosmetics = remoteEvent("SeenCosmetics"),
 	SetVolume = remoteEvent("SetVolume"),
 	RedeemCode = remoteEvent("RedeemCode"),
 	ArgReport = remoteEvent("ArgReport"),

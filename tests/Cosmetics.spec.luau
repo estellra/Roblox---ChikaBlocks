@@ -33,6 +33,18 @@ return function(t: TestKit.TestKit)
 	end)
 
 	t.describe("Cosmetics rules", function()
+		t.it("marks an item new only once it is visible and the wardrobe hasn't shown it", function()
+			local owned: { [string]: boolean } = {}
+			t.expect(Cosmetics.hasNew({ owned = owned, equipped = {} })).toBe(false) -- not tracked yet
+			local seen = Cosmetics.visibleSet(owned)
+			t.expect(seen.classic).toBe(true)
+			t.expect(seen.memory).toBe(nil) -- a secret item stays hidden until owned
+			t.expect(Cosmetics.hasNew({ owned = owned, equipped = {}, seen = seen })).toBe(false)
+			owned.memory = true
+			t.expect(Cosmetics.hasNew({ owned = owned, equipped = {}, seen = seen })).toBe(true)
+			t.expect(Cosmetics.hasNew({ owned = owned, equipped = {}, seen = Cosmetics.visibleSet(owned) })).toBe(false)
+		end)
+
 		t.it("lets anyone wear a free item", function()
 			t.expect(Cosmetics.canEquip({}, "BlockSkin", "classic")).toBe(true)
 			t.expect(Cosmetics.canEquip({}, "BlockSkin", "gem")).toBe(true)

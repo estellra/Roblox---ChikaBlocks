@@ -393,6 +393,21 @@ local Theme: Theme = {
 		CosmeticMascot = "rbxassetid://91659117218800", -- the bun waving from the block preview's bottom left corner
 		CosmeticTape = "rbxassetid://129570654788324", -- beige plaid washi tape (about 4.2:1) on a card's corner
 		CosmeticNote = "rbxassetid://108026669493668", -- a taped scrap of grid paper on the secret cards' edges
+		-- The Main Menu (its landscape mockup; assets/menu/, cut by cut.py). An image left "" has a stand-in: the text
+		-- logo, MascotHappy, the old gear, the drawn sky, no ribbon, or a button's text alone.
+		MenuLogo = "rbxassetid://112006291864051", -- the two-line "Chika Blocks" logo with its crown and blocks (menu_logo.png, LOGO_RATIO wide)
+		MenuMascot = "rbxassetid://129852823378132", -- the bun sitting with its puzzle cube (menu_mascot.png)
+		MenuBackground = "rbxassetid://134474350820970", -- the sky with its clouds (menu_background.png)
+		MenuRibbon = "rbxassetid://138961666651095", -- the Leaderboard's ribbon in pink, under the tagline (menu_ribbon.png)
+		MenuIconPlay = "rbxassetid://127680494151558", -- a white play triangle
+		MenuIconRanked = "rbxassetid://114839995362320", -- a gold star medal
+		MenuIconCoop = "rbxassetid://100151690085159", -- the bun and its crowned purple friend
+		MenuIconLeaderboard = "rbxassetid://70391181694007", -- a trophy on a podium
+		MenuIconCosmetic = "rbxassetid://79269825279109", -- a hanger with the puzzle cube and a tag
+		MenuIconSettings = "rbxassetid://98086854122991", -- a brown gear
+		MenuIconTutorial = "rbxassetid://126235810558067", -- an open book
+		MenuIconSupport = "rbxassetid://74061848181675", -- a heart (icon_heart.png; the "+♥" bubble is drawn)
+		MenuIconCodes = "rbxassetid://126583381470100", -- a gift box
 		-- Lobby note paper (docs/mockups/ch05/assets/note-scrap-{a,b,c}-512.png); "" is plain paper.
 		NoteScrapA = "rbxassetid://91381352468251",
 		NoteScrapB = "rbxassetid://119074266414993",

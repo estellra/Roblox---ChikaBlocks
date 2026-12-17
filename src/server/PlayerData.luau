@@ -32,8 +32,10 @@ export type PlayerData = {
 	pvpHintsOff: boolean, -- no tips during matches (they show until the tutorial is completed)
 	-- Ranked PVP (see PvpRating). Never the opponent's id and no match history.
 	pvp: PvpData,
-	-- Cosmetics (see Shared.Cosmetics): ids owned among the items that aren't free, and slot -> id worn.
-	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
+	-- Cosmetics (see Shared.Cosmetics): ids owned among the items that aren't free, slot -> id worn, and the items the
+	-- wardrobe has shown (not in TEMPLATE: CosmeticService fills it with everything visible when it is missing, so only
+	-- items that turn up later are new).
+	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string }, seen: { [string]: boolean }? },
 	volume: Volume, -- the Settings panel's sliders
 	redeemed: { [string]: number }, -- redeem codes claimed: code -> os.time() of the claim (see Shared.RedeemCodes)
 	arg: Arg.State, -- the ARG's progress (see Arg, PHASE10)

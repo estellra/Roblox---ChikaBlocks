@@ -314,8 +314,9 @@ function Clay.iconButton(props: IconButtonProps): TextButton
 	return button
 end
 
--- A cloud: a flat base with two bumps, all one solid color (a faded one would show where the bumps overlap).
-local function cloud(width: number, x: number, y: number): Frame
+-- A cloud: a flat base with two bumps, all one solid color (a faded one would show where the bumps overlap). `width`
+-- and the position are shares of the parent; the height follows.
+function Clay.cloud(width: number, x: number, y: number): Frame
 	local function blob(position: UDim2, size: UDim2): Frame
 		return create("Frame", {
 			Position = position,
@@ -351,10 +352,10 @@ function Clay.sky(name: string, swallowClicks: boolean?): Frame
 			Rotation = 90,
 			Color = ColorSequence.new(Theme.Colors.Background, Theme.Colors.SkyBottom),
 		}),
-		cloud(0.18, 0.03, 0.1),
-		cloud(0.13, 0.8, 0.08),
-		cloud(0.16, 0.72, 0.8),
-		cloud(0.12, 0.3, 0.84),
+		Clay.cloud(0.18, 0.03, 0.1),
+		Clay.cloud(0.13, 0.8, 0.08),
+		Clay.cloud(0.16, 0.72, 0.8),
+		Clay.cloud(0.12, 0.3, 0.84),
 	})
 end
 

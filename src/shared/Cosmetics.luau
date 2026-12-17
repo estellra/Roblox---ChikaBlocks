@@ -9,8 +9,9 @@ export type Source = "free" | "level" | "product" | "secret"
 -- on its small card (its description shows in the big preview).
 export type Item = { id: string, slot: Slot, name: string, source: Source, description: string?, tag: string? }
 
--- What a player owns (only ids of items that aren't free) and wears (slot -> id); saved in PlayerData.
-export type Wardrobe = { owned: { [string]: boolean }, equipped: { [string]: string } }
+-- What a player owns (only ids of items that aren't free) and wears (slot -> id); saved in PlayerData. `seen`: the
+-- items the wardrobe has shown them (nil until the server first fills it in, see CosmeticService).
+export type Wardrobe = { owned: { [string]: boolean }, equipped: { [string]: string }, seen: { [string]: boolean }? }
 
 local Cosmetics = {}
 
@@ -121,6 +122,32 @@ end
 function Cosmetics.isVisible(owned: { [string]: boolean }, id: string): boolean
 	local item = byId[id]
 	return item ~= nil and (item.source ~= "secret" or owned[id] == true)
+end
+
+-- Every item the wardrobe shows a player owning `owned`, as a set: what `seen` becomes once they have looked.
+function Cosmetics.visibleSet(owned: { [string]: boolean }): { [string]: boolean }
+	local set = {}
+	for _, item in Cosmetics.ITEMS do
+		if Cosmetics.isVisible(owned, item.id) then
+			set[item.id] = true
+		end
+	end
+	return set
+end
+
+-- Whether the wardrobe has an item the player hasn't seen yet (the menu's "New!"). Nothing is new before `seen` is
+-- filled in.
+function Cosmetics.hasNew(wardrobe: Wardrobe): boolean
+	local seen = wardrobe.seen
+	if not seen then
+		return false
+	end
+	for id in Cosmetics.visibleSet(wardrobe.owned) do
+		if not seen[id] then
+			return true
+		end
+	end
+	return false
 end
 
 -- The id worn in `slot`: the saved choice, or the default when there is none or it left the catalog.

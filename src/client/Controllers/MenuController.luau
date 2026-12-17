@@ -7,7 +7,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Progression = require(ReplicatedStorage.Shared.Progression)
 local CoopController = require("./CoopController")
 local CosmeticController = require("./CosmeticController")
 local GameController = require("./GameController")
@@ -37,7 +39,13 @@ end
 local function refresh(view: MenuView.MenuView)
 	local profile = GameController.getProfile()
 	if profile then
-		view:setReady(GameController.getBest(), profile.level, profile.title)
+		view:setReady(
+			GameController.getBest(),
+			profile.level,
+			profile.title,
+			profile.exp / Progression.expToNext(profile.level)
+		)
+		view:setNewCosmetic(Cosmetics.hasNew(profile.cosmetics))
 	end
 end
 
@@ -91,8 +99,15 @@ function MenuController.openCodes()
 	RedeemController.open(MenuController.show)
 end
 
--- Swaps the menu for the wardrobe; going back brings the menu back.
+-- Swaps the menu for the wardrobe; going back brings the menu back. Whatever it shows is seen from now on.
 function MenuController.openWardrobe()
+	if menu then
+		menu:setNewCosmetic(false)
+	end
+	local profile = GameController.getProfile()
+	if profile and Cosmetics.hasNew(profile.cosmetics) then
+		Net.SeenCosmetics:FireServer()
+	end
 	MenuController.hide()
 	CosmeticController.open(MenuController.show)
 end

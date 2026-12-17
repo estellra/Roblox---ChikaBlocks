@@ -1,6 +1,7 @@
 --!strict
 -- Wearing cosmetics: checks EquipCosmetic, saves the choice, sends the profile back and mirrors the block skin
--- onto the Player as an attribute, so an opponent's client can draw their board with it.
+-- onto the Player as an attribute, so an opponent's client can draw their board with it. Also keeps the items the
+-- wardrobe has shown (SeenCosmetics), for the menu's "New!".
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -26,6 +27,10 @@ local function onPlayerAdded(player: Player)
 	local data = DataService.waitForData(player, DATA_WAIT_SECONDS)
 	if data then
 		publish(player, data)
+		if not data.cosmetics.seen then -- tracking starts now: what they have already isn't new
+			data.cosmetics.seen = Cosmetics.visibleSet(data.cosmetics.owned)
+			GameService.sendProfile(player)
+		end
 	end
 end
 
@@ -44,6 +49,15 @@ function CosmeticService.start(_self: any)
 		end
 		data.cosmetics.equipped[slotName] = itemId
 		publish(player, data)
+		GameService.sendProfile(player)
+	end)
+
+	Net.SeenCosmetics.OnServerEvent:Connect(function(player: Player)
+		local data = DataService.get(player)
+		if not data or not limiter:allow(player) then
+			return
+		end
+		data.cosmetics.seen = Cosmetics.visibleSet(data.cosmetics.owned)
 		GameService.sendProfile(player)
 	end)
 

@@ -5,6 +5,7 @@
 -- and mascot beside the buttons; portrait stacks them.
 -- Play works by click/tap, Enter or Space, and the gamepad A button (Play is selected for gamepads).
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -34,13 +35,19 @@ local PLAY_KEYS: { [Enum.KeyCode]: boolean } = {
 	[Enum.KeyCode.Space] = true,
 }
 
-local SHORT_HEIGHT = 420 -- a safe area lower than this puts the three mode buttons on one row
 local LANDSCAPE_MIN_RATIO = 1.1 -- width / height of the safe area
+-- The shortest Play and mode tiles get (and their lip: 43 px to press), a little under Clay's 44 px touch target so
+-- the column fits under the corner buttons on the lowest phones held sideways.
+local MENU_TOUCH = 38
+local PHONE_MAX_SIDE = 500 -- a safe area whose shorter side is under this is a phone's: its own layout, no pennants
 local DECOR_CELL = 26 -- pixels per cell of the floating blocks
 local OPEN_START_SCALE = 0.96 -- the menu grows from this as it opens
-local CORNER_ROW = 12 + 44 + Theme.Spacing.ButtonLip + 8 -- Support us, Settings and Tutorial along the top, and a gap
 local KEEPSAKE_MARGIN = 24 -- the Keepsake Menu's logo and buttons from the screen's sides
-local CODES_ROW_MIN_WIDTH = 12 + 124 + 10 + 124 + 10 + 44 + 10 + 124 + 12 -- Codes fits in the top row
+-- The corner buttons (mockups): face height as a share of the screen's shorter side, each button's width in face
+-- heights, and the gap between neighbours in face heights.
+local CORNER_HEIGHT_SHARE = 0.075
+local CORNER_WIDTHS = { Support = 3.1, Codes = 2.3, HowToPlay = 2.7 }
+local CORNER_GAP = 0.33
 -- Floating blocks: piece, position (share of the screen), tilt in degrees. Kept near the edges, clear of the logo and
 -- the buttons, in every block colour.
 local DECOR = {
@@ -60,6 +67,135 @@ local DOOR_DRIFT = TweenInfo.new(7, Enum.EasingStyle.Sine, Enum.EasingDirection.
 local DOOR_REACH = Vector2.new(20, -11) -- pixels it drifts, back and forth, in place (MOCKUP_CH05 A2)
 local DOOR_PAD = 16 -- the door's touch target reaches this far past the block
 
+-- The mockup's buttons: face, the lip under it, the outline round both, the words, and the words' own outline (white
+-- words). paintNight puts these back after the night.
+type Look = { face: Color3, lip: Color3, outline: Color3, text: Color3, textOutline: Color3? }
+local function looks(face: string, lip: string, outline: string, text: string, textOutline: string?): Look
+	return {
+		face = Color3.fromHex(face),
+		lip = Color3.fromHex(lip),
+		outline = Color3.fromHex(outline),
+		text = Color3.fromHex(text),
+		textOutline = if textOutline then Color3.fromHex(textOutline) else nil,
+	}
+end
+local LOOKS: { [string]: Look } = {
+	Play = looks("#ff7397", "#f15278", "#c42c54", "#ffffff", "#c42c54"),
+	Ranked = looks("#ffd75c", "#f6a236", "#ce7a23", "#ffffff", "#c97a26"),
+	Coop = looks("#9ddff8", "#6cb8da", "#438eb9", "#ffffff", "#438eb9"),
+	Leaderboard = looks("#a9c2fe", "#7591d5", "#5772af", "#ffffff", "#5772af"),
+	Wardrobe = looks("#deaaf7", "#ac75ca", "#8d58b1", "#ffffff", "#8d58b1"),
+	Support = looks("#a2d9f4", "#6eadde", "#40799f", "#24476b"),
+	HowToPlay = looks("#9dd8f6", "#80b9e3", "#4675a3", "#24476b"),
+	Codes = looks("#fed45a", "#f4b748", "#b67b36", "#5a3412"),
+}
+local BUTTON_ROUNDING = UDim.new(0.22, 0) -- of the face's height
+-- The player's card and its Best pill (mockup).
+local CARD = Color3.fromHex("#fff7e3")
+local CARD_EDGE = Color3.fromHex("#cc9376")
+local CARD_TEXT = Color3.fromHex("#4a2c1e")
+local EXP_TRACK = Color3.fromHex("#fff2db")
+local EXP_EDGE = Color3.fromHex("#d6a568")
+local EXP_FILL = ColorSequence.new(Color3.fromHex("#ffe172"), Color3.fromHex("#f7c443"))
+local BEST = Color3.fromHex("#ffd660")
+local BEST_EDGE = Color3.fromHex("#cb8731")
+local SETTINGS = Color3.fromHex("#ffebc9")
+local SETTINGS_EDGE = Color3.fromHex("#b78868")
+local SUPPORT_BADGE = Color3.fromHex("#ff5f86") -- the "+♥" bubble on Support us
+local SUPPORT_BADGE_EDGE = Color3.fromHex("#c93a5e")
+local SEAT_EDGE = Color3.fromHex("#a9cbe6") -- the line round the mascot's cloud
+local NEW_TEXT = Color3.fromHex("#ffe27a") -- "New!" on the wardrobe
+local NEW_EDGE = Color3.fromHex("#d98a2a")
+local TAGLINE_TEXT = Color3.fromHex("#5b3240")
+-- The tagline's ribbon (Theme.Images.MenuRibbon, the Leaderboard's ribbon in pink): its folded ends keep their shape.
+local RIBBON_PIXELS = Vector2.new(463, 72)
+local RIBBON_SLICE = Rect.new(73, 14, 390, 45)
+-- The pennants hung from the top corners: a stretch of Theme.Images.LeaderboardBunting (pixels: offset, size) for each
+-- corner, and the tilt of the string.
+local BUNTING_LEFT = { Vector2.new(0, 0), Vector2.new(270, 109) }
+local BUNTING_RIGHT = { Vector2.new(704, 0), Vector2.new(320, 109) }
+local BUNTING_TILT = 17
+local LOGO_RATIO = 1.585 -- width / height of Theme.Images.MenuLogo
+local MASCOT_RATIO = 0.945 -- of Theme.Images.MenuMascot
+
+-- An icon just left of a Clay button's centred text, `share` of the face's height. "" (not uploaded yet) leaves the
+-- text alone.
+local function sideIcon(root: Frame, image: string, share: number)
+	if image == "" then
+		return
+	end
+	local face = Clay.face(root)
+	local padding = create("UIPadding", { Parent = face })
+	local icon = create("ImageLabel", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = image,
+		ZIndex = face.ZIndex,
+		Parent = face,
+	})
+	-- The padding makes the icon's room: the text is centred in what is left, the icon goes just left of it.
+	local function place()
+		local side = math.floor(face.AbsoluteSize.Y * share)
+		local gap = math.floor(face.AbsoluteSize.Y * 0.16)
+		icon.Size = UDim2.fromOffset(side, side)
+		padding.PaddingLeft = UDim.new(0, side + gap)
+		icon.Position = UDim2.new(0.5, -face.TextBounds.X / 2 - gap, 0.5, 0)
+	end
+	face:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	face:GetPropertyChangedSignal("TextBounds"):Connect(place)
+	place()
+end
+
+-- A mode tile's picture over its word (the word moves to the bottom). "" (not uploaded yet) leaves the text alone.
+local function tileIcon(root: Frame, image: string)
+	if image == "" then
+		return
+	end
+	local face = Clay.face(root)
+	local icon = create("ImageLabel", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, -0.05), -- a little over the top edge, as in the mockup
+		Size = UDim2.new(1, -16, 0.72, 0),
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = image,
+		ZIndex = face.ZIndex,
+		Parent = face,
+	})
+	create("UIPadding", { Name = "TilePadding", PaddingBottom = UDim.new(0.1, 0), Parent = face })
+	face.TextYAlignment = Enum.TextYAlignment.Bottom
+	root:GetAttributeChangedSignal("Disabled"):Connect(function()
+		icon.ImageTransparency = if root:GetAttribute("Disabled") == true then 0.5 else 0
+	end)
+end
+
+-- Gives a Clay button its mockup look: colours, rounder corners, and white words get their own outline ("TextStroke").
+local function restyle(root: Frame)
+	local look = LOOKS[root.Name]
+	Clay.setColors(root, { face = look.face, lip = look.lip, text = look.text, outline = look.outline })
+	local face = Clay.face(root)
+	for _, part in { face :: GuiObject, root:FindFirstChild("Lip") :: GuiObject } do
+		(part:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius = BUTTON_ROUNDING
+	end
+	local textOutline = look.textOutline
+	if textOutline then
+		local stroke = create("UIStroke", {
+			Name = "TextStroke",
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+			Color = textOutline,
+			Thickness = 2.5,
+			LineJoinMode = Enum.LineJoinMode.Round,
+			Parent = face, -- after the face's own outline, which Clay finds first
+		})
+		root:GetAttributeChangedSignal("Disabled"):Connect(function()
+			stroke.Enabled = root:GetAttribute("Disabled") ~= true
+		end)
+	end
+end
+
 local MenuView = {}
 MenuView.__index = MenuView
 
@@ -74,10 +210,14 @@ export type MenuView = typeof(setmetatable(
 		logoLayout: UIListLayout,
 		logoTop: TextLabel,
 		logoBottom: TextLabel,
+		logoImage: ImageLabel,
 		mascot: ImageLabel,
 		actions: Frame,
 		bestPill: Frame,
-		levelPill: Frame,
+		levelPill: Frame, -- the player's card (headshot, level, EXP bar), with the Best pill on its edge
+		pills: Frame,
+		expFill: Frame,
+		newBadge: TextLabel,
 		playButton: TextButton,
 		leaderboardButton: TextButton,
 		coopButton: TextButton,
@@ -95,12 +235,16 @@ export type MenuView = typeof(setmetatable(
 		secondaryRow: Frame,
 		showRanked: boolean,
 		showCoop: boolean,
-		short: boolean, -- a low landscape screen: Ranked, Co-op and Leaderboard share one row
+		plain: boolean, -- without the mockup's art (hideArt): the Liminal Lobby
 		helpButton: TextButton,
 		supportButton: TextButton,
 		codesRoot: Frame,
 		codesButton: TextButton,
-		codesStacked: boolean,
+		cornerBottom: number, -- how far down the corner buttons reach, and a gap
+		rightReserve: number, -- a phone held sideways: the width the corner buttons keep on the right
+		apart: boolean, -- a phone held sideways: its own layout (layout, placeCorners, placeCodes)
+		cornerHeight: number, -- the corner buttons' face height
+		buntings: { ImageLabel },
 		settingsButton: TextButton,
 		floaters: { Tween },
 		floaterFrames: { Frame },
@@ -179,7 +323,7 @@ function MenuView.new(
 	onSettings: () -> (),
 	onCodes: () -> ()
 ): MenuView
-	local colors, fonts = Theme.Colors, Theme.Fonts
+	local colors, fonts, images = Theme.Colors, Theme.Fonts, Theme.Images
 	local lip = Theme.Spacing.ButtonLip
 
 	-- Opaque full-screen sky under the notch and top bar; the content sits in the safe area above it.
@@ -192,6 +336,22 @@ function MenuView.new(
 	}, { sky })
 	backdrop.IgnoreGuiInset = true
 	backdrop.ScreenInsets = Enum.ScreenInsets.None -- after IgnoreGuiInset, which would reset it
+	if images.MenuBackground ~= "" then
+		for _, child in sky:GetChildren() do
+			if child.Name == "Cloud" then
+				child:Destroy() -- the picture has its own
+			end
+		end
+		create("ImageLabel", {
+			Name = "Background",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ScaleType = Enum.ScaleType.Crop,
+			Image = images.MenuBackground,
+			ZIndex = 1, -- the backdrop's ZIndex is global: over the sky, under the floating blocks made after it
+			Parent = sky,
+		})
+	end
 	local floaters, floaterFrames = addFloaters(sky)
 	local doorButton = create("TextButton", {
 		Name = "Door",
@@ -213,7 +373,8 @@ function MenuView.new(
 		Parent = floaterFrames[DOOR],
 	})
 
-	-- Logo: two lines of chunky text, the second pink with an outline, slightly overlapping the first.
+	-- Logo: the mockup's picture once uploaded; until then two lines of chunky text, the second pink with an outline,
+	-- slightly overlapping the first (the Liminal Lobby spells its letters from these).
 	local logoTop = text("Chika", 1, Theme.Text.LogoLines[1], fonts.Title, 72, colors.Text)
 	local logoBottom = text("Blocks", 2, Theme.Text.LogoLines[2], fonts.Title, 72, colors.Button)
 	create("UIStroke", {
@@ -222,6 +383,16 @@ function MenuView.new(
 		LineJoinMode = Enum.LineJoinMode.Round,
 		Parent = logoBottom,
 	})
+	local logoImage = create("ImageLabel", {
+		Name = "LogoImage",
+		LayoutOrder = 0,
+		BackgroundTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		Image = images.MenuLogo,
+		Visible = images.MenuLogo ~= "",
+	})
+	logoTop.Visible = images.MenuLogo == ""
+	logoBottom.Visible = images.MenuLogo == ""
 	local logoLayout = create("UIListLayout", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -232,14 +403,29 @@ function MenuView.new(
 		Size = UDim2.fromScale(0, 0),
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundTransparency = 1,
-	}, { logoLayout, logoTop, logoBottom })
+	}, { logoLayout, logoImage, logoTop, logoBottom })
+	-- The mascot sits in a cloud that hides its bottom edge.
+	local seat = Clay.cloud(1.1, -0.05, 0.72)
+	seat.Name = "Seat"
+	-- White, with a blue line round its outside (mockup): the blobs outlined, then white copies over them that hide
+	-- the lines where they overlap.
+	for _, blob in seat:GetChildren() do
+		if blob:IsA("Frame") then
+			blob.BackgroundColor3 = Color3.new(1, 1, 1)
+			local cover = blob:Clone()
+			cover.ZIndex = 2
+			cover.Parent = seat
+			create("UIStroke", { Color = SEAT_EDGE, Thickness = 3, Parent = blob })
+		end
+	end
 	local mascot = create("ImageLabel", {
 		Name = "Mascot",
 		LayoutOrder = 2,
 		Size = UDim2.fromOffset(160, 160),
 		BackgroundTransparency = 1,
-		Image = Theme.Images.MascotHappy,
-	})
+		ScaleType = Enum.ScaleType.Fit,
+		Image = if images.MenuMascot ~= "" then images.MenuMascot else images.MascotHappy,
+	}, { seat })
 	local heroLayout = create("UIListLayout", {
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -252,29 +438,77 @@ function MenuView.new(
 		Size = UDim2.fromScale(0, 0),
 		AutomaticSize = Enum.AutomaticSize.XY,
 		BackgroundTransparency = 1,
-	}, { heroLayout, logo, mascot })
+	}, {
+		heroLayout,
+		logo,
+		mascot,
+		create("UIPadding", { Name = "SeatRoom" }), -- room for the cloud under the mascot (a phone held sideways)
+	})
 
-	-- Buttons side: the Best and level pills, Play, Leaderboard and the tagline.
-	local bestPill = Clay.pill({ name = "Best", text = "Best —", icon = Theme.Images.Crown, order = 1 })
-	local levelPill = Clay.pill({ name = "Level", text = "Lv 1", order = 2 })
-	Clay.pillLabel(levelPill).TextColor3 = colors.Title
+	-- Buttons side: the player's card, Play, the four mode tiles and the tagline ribbon.
+	-- The card: the player's headshot, "Lv. 11 • title", the EXP bar, and the Best pill on its bottom edge. Its parts are
+	-- its direct children, sized by layout(), so it reads like a pill (Clay.pillLabel) to paintNight and the Lobby.
+	local bestPill = Clay.pill({ name = "Best", text = "Best —", icon = images.Trophy, style = "reward" })
+	bestPill.AnchorPoint = Vector2.new(0.5, 0.5)
+	bestPill.ZIndex = 2
+	bestPill.BackgroundColor3 = BEST
+	local bestEdge = bestPill:FindFirstChildOfClass("UIStroke") :: UIStroke
+	bestEdge.Color = BEST_EDGE
+	bestEdge.Thickness = 2.5
+	Clay.pillLabel(bestPill).TextColor3 = CARD_TEXT
+	local expFill = create("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIGradient", { Rotation = 90, Color = EXP_FILL }),
+	})
+	local levelPill = create("Frame", {
+		Name = "Level",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		BackgroundColor3 = CARD,
+		BorderSizePixel = 0,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+		create("UIStroke", { Color = CARD_EDGE, Thickness = 3 }),
+		create("ImageLabel", {
+			Name = "Avatar",
+			AnchorPoint = Vector2.new(0, 0.5),
+			BackgroundColor3 = colors.Lavender,
+			Image = `rbxthumb://type=AvatarHeadShot&id={Players.LocalPlayer.UserId}&w=150&h=150`,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke", { Color = CARD_EDGE, Thickness = 3 }),
+		}),
+		create("TextLabel", {
+			Name = "Text",
+			BackgroundTransparency = 1,
+			FontFace = fonts.Title,
+			TextColor3 = CARD_TEXT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = "Lv. 1",
+		}),
+		create("Frame", {
+			Name = "Exp",
+			BackgroundColor3 = EXP_TRACK,
+			BorderSizePixel = 0,
+		}, {
+			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke", { Color = EXP_EDGE, Thickness = 2 }),
+			expFill,
+		}),
+		bestPill,
+	})
 	local pills = create("Frame", {
 		Name = "Pills",
 		LayoutOrder = 1,
 		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-	}, {
-		create("UIListLayout", {
-			FillDirection = Enum.FillDirection.Horizontal,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Wraps = true,
-			Padding = UDim.new(0, 8),
-		}),
-		bestPill,
-		levelPill,
-	})
+	}, { levelPill })
 	local playRoot = Clay.button({
 		name = "Play",
 		text = "Loading…",
@@ -283,8 +517,9 @@ function MenuView.new(
 		size = UDim2.new(1, 0, 0, 72 + lip),
 		textSize = 30,
 	})
-	-- Ranked (gold) and Co-op side by side once they are on (see setModes), and Leaderboard on its own row under them
-	-- (mockup 06-menu-ranked-button). The wardrobe shares Leaderboard's row. The text shrinks to fit a half-width button.
+	sideIcon(playRoot, images.MenuIconPlay, 0.5)
+	-- Ranked (gold) and Co-op side by side once they are on (see setModes), and Leaderboard and the wardrobe on the row
+	-- under them: tiles with a picture over the word (mockup). The text shrinks to fit a half-width button.
 	local function secondaryButton(name: string, label: string, order: number, style: Clay.ButtonStyle?): Frame
 		local root = Clay.button({
 			name = name,
@@ -295,13 +530,43 @@ function MenuView.new(
 		})
 		local face = Clay.face(root)
 		face.TextScaled = true
-		create("UITextSizeConstraint", { MaxTextSize = Theme.TextSize.Button, MinTextSize = 12, Parent = face })
+		create("UITextSizeConstraint", { MaxTextSize = Theme.TextSize.Button, MinTextSize = 9, Parent = face })
 		return root
 	end
 	local leaderboardRoot = secondaryButton("Leaderboard", "Leaderboard", 1)
 	local rankedRoot = secondaryButton("Ranked", "Ranked", 1, "reward")
 	local coopRoot = secondaryButton("Coop", "Co-op", 2)
 	local wardrobeRoot = secondaryButton("Wardrobe", "Cosmetic", 4) -- a word, not the shirt icon (MOCKUP_CH05)
+	tileIcon(rankedRoot, images.MenuIconRanked)
+	tileIcon(coopRoot, images.MenuIconCoop)
+	tileIcon(leaderboardRoot, images.MenuIconLeaderboard)
+	tileIcon(wardrobeRoot, images.MenuIconCosmetic)
+	-- "New!" over the wardrobe's top-right corner while it has an item the player hasn't seen (setNewCosmetic).
+	local newBadge = create("TextLabel", {
+		Name = "New",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 8, 0, 2),
+		Size = UDim2.fromScale(0, 0),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundTransparency = 1,
+		FontFace = fonts.Title,
+		TextSize = 22,
+		TextColor3 = NEW_TEXT,
+		Text = "New!",
+		Rotation = 10,
+		ZIndex = 3,
+		Visible = false,
+		Parent = wardrobeRoot,
+	}, {
+		create("UIStroke", { Color = NEW_EDGE, Thickness = 3, LineJoinMode = Enum.LineJoinMode.Round }),
+	})
+	for _, root in { playRoot, rankedRoot, coopRoot, leaderboardRoot, wardrobeRoot } do
+		restyle(root)
+		local floor = root:FindFirstChildOfClass("UISizeConstraint")
+		if floor then
+			floor.MinSize = Vector2.new(floor.MinSize.X, MENU_TOUCH + lip)
+		end
+	end
 	rankedRoot.Visible = false
 	coopRoot.Visible = false
 	local function row(name: string, order: number, children: { Instance }): Frame
@@ -338,18 +603,27 @@ function MenuView.new(
 		Text = "",
 		Visible = false,
 	})
+	-- The tagline on the pink ribbon (the Leaderboard's, in pink), its band across the middle (sized by sizeActions).
 	local tagline = create("TextLabel", {
 		Name = "Tagline",
-		LayoutOrder = 6,
-		Size = UDim2.fromScale(1, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42), -- the band, above the folded ends
+		Size = UDim2.fromScale(0.72, 0.5),
 		BackgroundTransparency = 1,
-		FontFace = fonts.Body,
-		TextSize = 14,
-		TextWrapped = true,
-		TextColor3 = colors.TextMuted,
-		Text = "Drag blocks. Clear lines. Stay cozy.",
-	})
+		FontFace = fonts.Title,
+		TextScaled = true, -- shrinks to the band on a small phone
+		TextColor3 = TAGLINE_TEXT,
+		Text = "Drag blocks • Clear lines • Stay cozy 💕",
+		ZIndex = 2,
+	}, { create("UITextSizeConstraint", { MaxTextSize = 20 }) })
+	local ribbon = create("ImageLabel", {
+		Name = "Ribbon",
+		LayoutOrder = 6,
+		BackgroundTransparency = 1,
+		Image = images.MenuRibbon,
+		ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = RIBBON_SLICE,
+	}, { tagline })
 	local actions = create("Frame", {
 		Name = "Actions",
 		LayoutOrder = 2,
@@ -362,12 +636,13 @@ function MenuView.new(
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			Padding = UDim.new(0, 14),
 		}),
+		create("UIPadding", { Name = "Lift" }), -- lifts the column to the screen's middle (a phone held sideways)
 		pills,
 		playRoot,
 		modeRow,
 		rankedNote,
 		secondaryRow,
-		tagline,
+		ribbon,
 	})
 
 	local pop = create("UIScale", { Name = "Pop" })
@@ -390,44 +665,86 @@ function MenuView.new(
 		actions,
 	})
 
-	-- Out of the main column, so a short phone screen has room for them: Tutorial in the top-right corner and Support
-	-- us in the top-left one, small buttons of the same size.
-	local helpRoot = Clay.button({
-		name = "HowToPlay",
-		text = "Tutorial",
-		style = "secondary",
-		size = UDim2.fromOffset(124, 44 + lip),
-		textSize = Theme.TextSize.Label,
-	})
+	-- Out of the main column, so a phone screen has room for them: Tutorial in the top-right corner and Support
+	-- us in the top-left one, small buttons of the same size, each with its icon.
+	-- Sized by layout().
+	local function cornerButton(name: string, label: string, style: Clay.ButtonStyle, icon: string): Frame
+		local root = Clay.button({ name = name, text = label, style = style })
+		-- As small as the phone mockup draws them (30 px and the lip) rather than Clay's 44 px touch target, so the
+		-- four fit on one row of an upright phone.
+		local floor = root:FindFirstChildOfClass("UISizeConstraint")
+		if floor then
+			floor:Destroy()
+		end
+		sideIcon(root, icon, 0.58)
+		restyle(root)
+		return root
+	end
+	local helpRoot = cornerButton("HowToPlay", "Tutorial", "secondary", images.MenuIconTutorial)
 	helpRoot.AnchorPoint = Vector2.new(1, 0)
 	helpRoot.Position = UDim2.new(1, -12, 0, 12)
-	local supportRoot = Clay.button({
-		name = "Support",
-		text = "Support us",
-		style = "secondary",
-		size = UDim2.fromOffset(124, 44 + lip),
-		textSize = Theme.TextSize.Label,
-	})
+	local supportRoot = cornerButton("Support", "Support us", "secondary", images.MenuIconSupport)
 	supportRoot.Position = UDim2.fromOffset(12, 12)
-	-- Codes (redeem codes) right of Support us; layout() moves it right of Settings on a short screen.
-	local codesRoot = Clay.button({
-		name = "Codes",
-		text = "Codes",
-		style = "reward",
-		size = UDim2.fromOffset(124, 44 + lip),
-		textSize = Theme.TextSize.Label,
+	-- The "+♥" bubble on its top-right corner.
+	create("TextLabel", {
+		Name = "Badge",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -6, 0, -4), -- hangs out past the corner, clear of Codes
+		Size = UDim2.fromScale(0.24, 0.48),
+		Rotation = 6,
+		BackgroundColor3 = SUPPORT_BADGE,
+		FontFace = fonts.Title,
+		TextScaled = true,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "+♥",
+		ZIndex = 3,
+		Parent = supportRoot,
+	}, {
+		create("UICorner", { CornerRadius = UDim.new(0.3, 0) }),
+		create("UIStroke", {
+			Color = SUPPORT_BADGE_EDGE,
+			Thickness = 2.5,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
+		create("UIPadding", { PaddingTop = UDim.new(0.14, 0), PaddingBottom = UDim.new(0.14, 0) }),
 	})
-	codesRoot.Position = UDim2.fromOffset(12 + 124 + 10, 12)
+	-- Codes (redeem codes) right of Support us; layout() moves it under Support us when the top row is full.
+	local codesRoot = cornerButton("Codes", "Codes", "reward", images.MenuIconCodes)
 	-- Settings: a round icon left of Tutorial, as tall as the button's face.
-	local settingsButton = Clay.iconButton({ name = "Settings", image = Theme.Images.Settings })
+	local settingsButton = Clay.iconButton({
+		name = "Settings",
+		image = if images.MenuIconSettings ~= "" then images.MenuIconSettings else images.Settings,
+	})
 	settingsButton.AnchorPoint = Vector2.new(1, 0)
-	settingsButton.Position = UDim2.new(1, -12 - 124 - 10, 0, 12)
-	settingsButton.Size = UDim2.fromOffset(44, 44)
+	settingsButton.BackgroundColor3 = SETTINGS
+	local settingsEdge = settingsButton:FindFirstChildOfClass("UIStroke") :: UIStroke
+	settingsEdge.Color = SETTINGS_EDGE
+	if images.MenuIconSettings ~= "" then
+		local gear = settingsButton:FindFirstChild("Icon") :: ImageLabel
+		gear.Size = UDim2.fromScale(0.7, 0.7)
+	end
+	-- Pennants hung from under Support us and Tutorial, down past the screen's sides (placed by layout()).
+	local buntings: { ImageLabel } = {}
+	for index, stretch in { BUNTING_LEFT, BUNTING_RIGHT } do
+		table.insert(
+			buntings,
+			create("ImageLabel", {
+				Name = "Bunting",
+				AnchorPoint = Vector2.new(if index == 1 then 1 else 0, 0),
+				BackgroundTransparency = 1,
+				Image = images.LeaderboardBunting,
+				ImageRectOffset = stretch[1],
+				ImageRectSize = stretch[2],
+				Rotation = if index == 1 then -BUNTING_TILT else BUNTING_TILT,
+				ZIndex = 0, -- under the corner buttons
+			})
+		)
+	end
 	local content = create("Frame", {
 		Name = "Content",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-	}, { main, helpRoot, supportRoot, codesRoot, settingsButton })
+	}, { buntings[1], buntings[2], main, helpRoot, supportRoot, codesRoot, settingsButton })
 	local gui = create("ScreenGui", {
 		Name = "Menu",
 		DisplayOrder = 11,
@@ -435,6 +752,7 @@ function MenuView.new(
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		ClipToDeviceSafeArea = false, -- the pennants run on past the notch to the screen's sides; the rest stays inside
 		Enabled = false,
 	}, { content })
 
@@ -455,6 +773,7 @@ function MenuView.new(
 		logoLayout = logoLayout,
 		logoTop = logoTop,
 		logoBottom = logoBottom,
+		logoImage = logoImage,
 		mascot = mascot,
 		tagline = tagline,
 		house = nil,
@@ -464,6 +783,9 @@ function MenuView.new(
 		actions = actions,
 		bestPill = bestPill,
 		levelPill = levelPill,
+		pills = pills,
+		expFill = expFill,
+		newBadge = newBadge,
 		playButton = playButton,
 		leaderboardButton = leaderboardButton,
 		coopButton = coopButton,
@@ -481,12 +803,16 @@ function MenuView.new(
 		secondaryRow = secondaryRow,
 		showRanked = false,
 		showCoop = false,
-		short = false,
+		plain = false,
 		helpButton = helpButton,
 		supportButton = supportButton,
 		codesRoot = codesRoot,
 		codesButton = codesButton,
-		codesStacked = false,
+		cornerBottom = 0,
+		rightReserve = 0,
+		apart = false,
+		cornerHeight = 44,
+		buntings = buntings,
 		settingsButton = settingsButton,
 		floaters = floaters,
 		floaterFrames = floaterFrames,
@@ -584,6 +910,22 @@ function MenuView.new(
 			self:layout()
 		end)
 	)
+	-- The top bar's free part holds Settings and Tutorial on a phone held sideways.
+	table.insert(
+		self.connections,
+		GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(function()
+			self:layout()
+		end)
+	)
+	-- Codes follows the wardrobe's row on a phone held sideways.
+	for _, property in { "AbsolutePosition", "AbsoluteSize" } do
+		table.insert(
+			self.connections,
+			self.secondaryRow:GetPropertyChangedSignal(property):Connect(function()
+				self:placeCodes()
+			end)
+		)
+	end
 	-- Its height settles after layout() (automatic size), and follows the Ranked note.
 	table.insert(
 		self.connections,
@@ -606,45 +948,71 @@ function MenuView.layout(self: MenuView)
 		return
 	end
 	local landscape = size.X / size.Y >= LANDSCAPE_MIN_RATIO
+	local phone = math.min(size.X, size.Y) < PHONE_MAX_SIDE
+	self.apart = phone and landscape and self.house == nil
+	-- The corner buttons first: the main column goes under them.
+	self:placeCorners(size, phone, landscape)
+	local free = size.Y - self:cornerRow() - 8
 	local logoSize, mascotSize, actionsWidth, gap
-	if landscape then
-		logoSize = math.clamp(size.Y * 0.17, 34, 96)
-		mascotSize = math.clamp(size.Y * 0.28, 72, 200)
-		-- Narrower on the Keepsake Menu, so the moon and the two friends in the middle of its picture stay clear.
-		actionsWidth = math.clamp(size.X * (if self.house then 0.3 else 0.34), 240, if self.house then 330 else 380)
-		gap = size.X * 0.06
+	local heroWidth, padBetween, lift, seatRoom = 0, 0, 0, 0
+	if self.apart then
+		-- A phone held sideways: the logo over the mascot as tall as the screen on the left, the card over Play and the
+		-- tiles in the middle, centred on the screen's height, Codes beside the wardrobe (placeCodes), Settings and
+		-- Tutorial in the top-right corner and Support us in the bottom-right one.
+		local tall = size.Y - 24
+		local logoHeight = tall * 0.42
+		logoSize = logoHeight / 2
+		-- The cloud reaches 1.19 of the mascot's height down (its bottom may sink into the margin) and is 1.1 of its
+		-- width.
+		mascotSize = (tall - logoHeight - 12) / 1.1
+		seatRoom = math.floor(mascotSize * 0.1)
+		heroWidth = math.floor(math.max(logoHeight * LOGO_RATIO, mascotSize * MASCOT_RATIO))
+		-- The column: the widest that fits 0.96 of the screen's height and the room between the hero and what the
+		-- corner buttons and Codes keep on the right.
+		local zoneLeft = 12 + heroWidth + 16
+		local zoneRight = size.X - 12 - self.rightReserve - 16
+		actionsWidth = math.floor(math.clamp(math.min(size.X * 0.42, zoneRight - zoneLeft), 120, 720))
+		while actionsWidth > 120 and self:columnHeight(actionsWidth) > tall * 0.96 do
+			actionsWidth -= 2
+		end
+		local columnLeft = zoneLeft + math.floor((zoneRight - zoneLeft - actionsWidth) / 2)
+		padBetween = math.max(16, columnLeft - (12 + heroWidth))
+		-- Both sit on the bottom margin; the column's padding below it lifts it to the middle.
+		lift = math.max(0, math.floor((tall - self:columnHeight(actionsWidth)) / 2))
+		gap = 0
+	elseif landscape then
+		logoSize = math.clamp(size.Y * 0.14, 20, 130)
+		mascotSize = math.clamp(size.Y * 0.36, 48, 400)
+		-- Narrower on the Keepsake Menu, so the moon and the two friends in the middle of its picture stay clear. The
+		-- column is about 1.2 widths tall (and the lips): the height left under the corner buttons caps it.
+		actionsWidth = if self.house
+			then math.clamp(size.X * 0.3, 200, 330)
+			else math.clamp(math.min(size.X * 0.35, (free - 20) / 1.2), 140, 720)
+		gap = size.X * 0.08
 	else
-		logoSize = math.clamp(size.X * 0.16, 34, 80)
-		mascotSize = math.clamp(math.min(size.X * 0.4, size.Y * 0.2), 72, 170)
-		actionsWidth = math.clamp(size.X * 0.9, 240, 380)
-		gap = size.Y * 0.04
+		logoSize = math.clamp(math.min(size.X * 0.17, size.Y * 0.085), 20, 130)
+		mascotSize = math.clamp(math.min(size.X * 0.36, size.Y * 0.19), 48, 400)
+		gap = size.Y * 0.012
+		-- What the logo and the mascot leave of the height caps the column.
+		local hero = logoSize * 2 + mascotSize + 12 + gap
+		actionsWidth = math.clamp(math.min(size.X * 0.69, (free - hero - 20) / 1.2), 140, 520)
 	end
 	self.logoTop.TextSize = logoSize
 	self.logoBottom.TextSize = logoSize
 	self.logoLayout.Padding = UDim.new(0, -math.floor(logoSize * 0.14)) -- the second line tucks under the first
-	self.mascot.Size = UDim2.fromOffset(mascotSize, mascotSize)
+	local logoHeight = math.floor(logoSize * 2) -- the picture is as tall as the two lines of text
+	self.logoImage.Size = UDim2.fromOffset(math.floor(logoHeight * LOGO_RATIO), logoHeight)
+	self.mascot.Size = UDim2.fromOffset(math.floor(mascotSize * MASCOT_RATIO), mascotSize)
+	local seat = (self.mascot.Parent :: Frame):FindFirstChild("SeatRoom") :: UIPadding
+	seat.PaddingBottom = UDim.new(0, seatRoom)
+	local columnLift = self.actions:FindFirstChild("Lift") :: UIPadding
+	columnLift.PaddingBottom = UDim.new(0, lift)
 	self.actions.Size = UDim2.fromOffset(actionsWidth, 0)
-	local short = landscape and size.Y < SHORT_HEIGHT
-	if short ~= self.short then
-		self.short = short
-		self:arrangeModes()
-	end
-	-- Settings sits left of Tutorial, over the button column's top (the Level pill) on a short landscape screen: there
-	-- it goes right of Support us, above the logo, which leaves the top-left corner free.
-	self.settingsButton.AnchorPoint = if short then Vector2.zero else Vector2.new(1, 0)
-	self.settingsButton.Position = if short
-		then UDim2.fromOffset(12 + 124 + 10, 12)
-		else UDim2.new(1, -12 - 124 - 10, 0, 12)
-	-- Codes goes right of Support us, right of Settings on a short screen, and under Support us when the top row has
-	-- no room for it (a phone held upright).
-	self.codesStacked = size.X < CODES_ROW_MIN_WIDTH
-	self.codesRoot.Position = if self.codesStacked
-		then UDim2.fromOffset(12, CORNER_ROW)
-		elseif short then UDim2.fromOffset(12 + 124 + 10 + 44 + 10, 12)
-		else UDim2.fromOffset(12 + 124 + 10, 12)
+	self:sizeActions(actionsWidth)
 	local layout = self.main:FindFirstChildOfClass("UIListLayout") :: UIListLayout
 	layout.FillDirection = if landscape then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 	layout.Padding = UDim.new(0, math.floor(gap))
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	-- The Keepsake Menu (MOCKUP_CH05 B8) keeps the moon and the two friends clear: logo left and buttons right at the
 	-- top in landscape; upright, both at the bottom (above the little house), under the square picture.
 	local keepsake = self.house ~= nil
@@ -662,15 +1030,214 @@ function MenuView.layout(self: MenuView)
 		local bottom = if landscape or not house then KEEPSAKE_MARGIN else house.AbsoluteSize.Y + KEEPSAKE_MARGIN * 2
 		self.main.Size = UDim2.new(1, -KEEPSAKE_MARGIN * 2, 1, -(top + bottom))
 		self.main.Position = UDim2.new(0.5, 0, 0.5, math.floor((top - bottom) / 2))
+	elseif self.apart then
+		self.main.AutomaticSize = Enum.AutomaticSize.None
+		self.main.Size = UDim2.new(1, -24, 1, -24)
+		self.main.Position = UDim2.fromScale(0.5, 0.5)
+		layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		layout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		layout.Padding = UDim.new(0, padBetween)
 	else
 		self.main.Size = UDim2.fromScale(0, 0)
 		self:placeMain()
 	end
+	self:placeCodes()
 end
 
--- The height the corner buttons take at the top: Codes adds a row under Support us.
+-- Sizes the player's card for a card `cardHeight` tall: headshot, then the level line over the EXP bar, and the Best
+-- pill over its bottom edge. Returns its width and the height it takes with the pill.
+function MenuView.sizeCard(self: MenuView, cardHeight: number): (number, number)
+	local cardWidth = math.floor(cardHeight * 3.5) -- the mockup's card
+	local card = self.levelPill
+	card.Size = UDim2.fromOffset(cardWidth, cardHeight)
+	local avatarSide = cardHeight - 14
+	local avatar = card:FindFirstChild("Avatar") :: ImageLabel
+	avatar.Size = UDim2.fromOffset(avatarSide, avatarSide)
+	avatar.Position = UDim2.new(0, 7, 0.5, 0)
+	local left = avatarSide + math.floor(cardHeight * 0.2)
+	local label = Clay.pillLabel(card)
+	label.TextSize = math.floor(cardHeight * 0.25)
+	label.Position = UDim2.fromOffset(left, math.floor(cardHeight * 0.12))
+	label.Size = UDim2.fromOffset(cardWidth - left - math.floor(cardHeight * 0.3), math.floor(cardHeight * 0.3))
+	local bar = card:FindFirstChild("Exp") :: Frame
+	bar.Position = UDim2.fromOffset(left, math.floor(cardHeight * 0.48))
+	bar.Size =
+		UDim2.fromOffset(cardWidth - left - math.floor(cardHeight * 0.3), math.max(8, math.floor(cardHeight * 0.13)))
+	-- The Best pill centred on the card, over its bottom edge.
+	local pillHeight = math.floor(cardHeight * 0.36)
+	Clay.setPillHeight(self.bestPill, pillHeight)
+	Clay.pillLabel(self.bestPill).TextSize = math.floor(pillHeight * 0.62)
+	local trophy = self.bestPill:FindFirstChild("Icon") :: ImageLabel?
+	if trophy then
+		trophy.Size = UDim2.fromOffset(math.floor(pillHeight * 0.72), math.floor(pillHeight * 0.72))
+	end
+	self.bestPill.Position = UDim2.fromScale(0.5, 0.86)
+	return cardWidth, cardHeight + math.ceil(pillHeight * 0.05)
+end
+
+-- The player's card's height in a column `width` wide; on a phone held sideways it follows the corner buttons instead.
+function MenuView.cardHeight(self: MenuView, width: number): number
+	return if self.apart
+		then math.floor((self.cornerHeight + Theme.Spacing.ButtonLip) * 1.5)
+		else math.floor(math.clamp(width * 0.21, 36, 150))
+end
+
+-- The gap between the column's parts, a share of its width: roomier on a phone held sideways.
+function MenuView.columnGap(self: MenuView): number
+	return if self.apart then 0.08 else 0.05
+end
+
+-- How tall the button column is for a `width` (as sizeActions makes it), the card included.
+function MenuView.columnHeight(self: MenuView, width: number): number
+	local lip = Theme.Spacing.ButtonLip
+	local touch = MENU_TOUCH
+	local row = (if self.plain then 60 else math.max(math.floor(width * 0.21), touch)) + lip
+	local rows = if self.showRanked or self.showCoop then 2 else 1
+	local card = self:cardHeight(width)
+	local parts = {
+		card + math.ceil(math.floor(card * 0.36) * 0.05), -- and the Best pill's overhang (sizeCard)
+		math.max(math.floor(width * 0.2), touch) + lip,
+		math.floor(width * 0.14),
+	}
+	for _ = 1, rows do
+		table.insert(parts, row)
+	end
+	local height = math.floor(width * self:columnGap()) * (#parts - 1)
+	for _, part in parts do
+		height += part
+	end
+	return height
+end
+
+-- Sizes Play, the mode tiles and the ribbon (and the card when it is in the column) for a button column `width` wide
+-- (the mockup's shares of it).
+function MenuView.sizeActions(self: MenuView, width: number)
+	local lip = Theme.Spacing.ButtonLip
+	local list = self.actions:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+	list.Padding = UDim.new(0, math.floor(width * self:columnGap()))
+	local _, cardHeight = self:sizeCard(self:cardHeight(width))
+	self.pills.Size = UDim2.new(1, 0, 0, cardHeight)
+	-- Play, and the tiles (plain 60 px buttons in the Lobby).
+	-- Never under MENU_TOUCH, the floor their size constraints keep (they would push into each other).
+	local touch = MENU_TOUCH
+	local playHeight = math.floor(math.max(width * 0.2, touch))
+	local playRoot = self.playButton.Parent :: Frame
+	playRoot.Size = UDim2.new(1, 0, 0, playHeight + lip)
+	self.playButton.TextSize = math.floor(math.max(width * 0.115, 18))
+	local tall = not self.plain
+	local rowHeight = if tall then math.floor(math.max(width * 0.21, touch)) else 60
+	for _, row in { self.modeRow, self.secondaryRow } do
+		row.Size = UDim2.new(1, 0, 0, rowHeight + lip)
+		local rowList = row:FindFirstChildOfClass("UIListLayout") :: UIListLayout
+		rowList.Padding = UDim.new(0, math.floor(width * (if self.apart then 0.06 else 0.04)))
+	end
+	for _, root in { self.rankedRoot, self.coopRoot, self.leaderboardRoot, self.wardrobeRoot } do
+		local fit = Clay.face(root):FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+		fit.MaxTextSize = if tall then math.floor(math.max(width * 0.062, fit.MinTextSize)) else Theme.TextSize.Button
+	end
+	self.newBadge.TextSize = math.floor(math.max(width * 0.052, 14))
+	-- The ribbon: a little wider than the column, its folded ends kept at the picture's shape.
+	local ribbon = self.tagline.Parent :: ImageLabel
+	local ribbonHeight = math.floor(width * 0.14)
+	ribbon.Size = UDim2.fromOffset(math.floor(width * 1.04), ribbonHeight)
+	ribbon.SliceScale = ribbonHeight / RIBBON_PIXELS.Y
+	local taglineFit = self.tagline:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint
+	taglineFit.MaxTextSize = math.floor(math.max(width * 0.05, 11))
+	self:arrangeModes() -- the tiles' widths follow the rows' new gap
+end
+
+-- Sizes and places the corner buttons and the pennants under them, for a safe area `size`. Support us and Codes in the
+-- top-left corner, Settings and Tutorial in the top-right one, on one row when it has the room; on a phone held upright
+-- (or a row too narrow) Codes goes under Support us and Settings under Tutorial; on a phone held sideways Settings and
+-- Tutorial are in the top-right corner, Support us in the bottom-right one and Codes beside the wardrobe (placeCodes).
+function MenuView.placeCorners(self: MenuView, size: Vector2, phone: boolean, landscape: boolean)
+	local lip = Theme.Spacing.ButtonLip
+	local height = math.floor(math.clamp(math.min(size.X, size.Y) * CORNER_HEIGHT_SHARE, 30, 64))
+	self.cornerHeight = height
+	local gap = math.floor(height * CORNER_GAP)
+	local supportRoot = self.supportButton.Parent :: Frame
+	local helpRoot = self.helpButton.Parent :: Frame
+	local codesRoot = self.codesRoot
+	local settings = self.settingsButton
+	local widths = {}
+	for _, root in { supportRoot, codesRoot, helpRoot } do
+		-- The Lobby's help is a round "?" as tall as the others.
+		widths[root] = if self.plain and root == helpRoot then height else math.floor(height * CORNER_WIDTHS[root.Name])
+		root.Size = UDim2.fromOffset(widths[root], height + lip)
+		Clay.face(root).TextSize = math.floor(height * 0.48)
+	end
+	local disc = height + lip -- Settings is as tall as a button and its lip
+	settings.Size = UDim2.fromOffset(disc, disc)
+	local down = 12 + height + lip + gap -- the second row
+	helpRoot.Position = UDim2.new(1, -12, 0, 12)
+	local row = 12 + widths[supportRoot] + gap + widths[codesRoot] + gap + disc + gap + widths[helpRoot] + 12
+	local twoRows = phone or size.X < row
+	helpRoot.AnchorPoint = Vector2.new(1, 0)
+	settings.AnchorPoint = Vector2.new(1, 0)
+	if phone and landscape then
+		-- Settings and Tutorial up in the top bar's free part, right of Roblox's buttons, when they fit in it (the safe
+		-- area starts under the bar).
+		local bar = GuiService.TopbarInset
+		local pair = disc + gap + widths[helpRoot]
+		local top = 12
+		if bar.Height >= disc and bar.Width >= pair + 24 then
+			local insetTop = GuiService:GetGuiInset().Y
+			top = bar.Min.Y + math.floor((bar.Height - disc) / 2) - insetTop
+		end
+		helpRoot.Position = UDim2.new(1, -12, 0, top)
+		settings.Position = UDim2.new(1, -12 - widths[helpRoot] - gap, 0, top)
+		supportRoot.AnchorPoint = Vector2.one
+		supportRoot.Position = UDim2.new(1, -12, 1, -12)
+		codesRoot.AnchorPoint = Vector2.new(0, 0.5)
+		-- Kept clear on the right: Support us, Codes beside the column, and the top pair when it is not in the bar.
+		self.rightReserve = math.max(if top > 0 then pair else 0, widths[supportRoot], gap + widths[codesRoot])
+	else
+		supportRoot.AnchorPoint = Vector2.zero
+		supportRoot.Position = UDim2.fromOffset(12, 12)
+		codesRoot.AnchorPoint = Vector2.zero
+		codesRoot.Position = if twoRows
+			then UDim2.fromOffset(12, down)
+			else UDim2.fromOffset(12 + widths[supportRoot] + gap, 12)
+		settings.Position = if phone
+			then UDim2.new(1, -12, 0, down)
+			else UDim2.new(1, -12 - widths[helpRoot] - gap, 0, 12)
+	end
+	self.cornerBottom = (if twoRows then down + height + lip else 12 + height + lip) + 8
+	-- The pennants: from under the button's far end, tilted down to the screen's side, a little past it.
+	local bottom = 12 + height + lip - math.floor(height * 0.15)
+	for index, bunting in self.buntings do
+		-- Not on a phone (room for the buttons), nor at night or in the Lobby.
+		bunting.Visible = not phone and self.house == nil and not self.plain
+		local root = if index == 1 then supportRoot else helpRoot
+		local reach = 12 + math.floor(widths[root] * 0.85)
+		local length = math.floor(reach * 1.6)
+		local stretch = bunting.ImageRectSize
+		local tall = math.floor(length * stretch.Y / stretch.X)
+		bunting.Size = UDim2.fromOffset(length, tall)
+		-- It turns about its middle: move it so its high end stays under the button.
+		local lift = math.floor(length / 2 * math.sin(math.rad(BUNTING_TILT)))
+		bunting.Position = if index == 1
+			then UDim2.fromOffset(reach, bottom + lift)
+			else UDim2.new(1, -reach, 0, bottom + lift)
+	end
+end
+
+-- On a phone held sideways, puts Codes beside the wardrobe, as far from it as the tiles are from each other.
+function MenuView.placeCodes(self: MenuView)
+	if not self.apart then
+		return
+	end
+	local row = self.secondaryRow
+	local origin = self.content.AbsolutePosition
+	local rowGap = (row:FindFirstChildOfClass("UIListLayout") :: UIListLayout).Padding.Offset
+	local right = row.AbsolutePosition.X + row.AbsoluteSize.X - origin.X
+	local middle = row.AbsolutePosition.Y + row.AbsoluteSize.Y / 2 - origin.Y
+	self.codesRoot.Position = UDim2.fromOffset(math.floor(right + rowGap), math.floor(middle))
+end
+
+-- The height the corner buttons take at the top, and a gap.
 function MenuView.cornerRow(self: MenuView): number
-	return if self.codesStacked then CORNER_ROW * 2 - 12 else CORNER_ROW
+	return self.cornerBottom
 end
 
 -- Puts the main column under the corner buttons when the screen has the room for it, as low as it can otherwise
@@ -678,7 +1245,7 @@ end
 function MenuView.placeMain(self: MenuView)
 	local height = self.content.AbsoluteSize.Y
 	local mainHeight = self.main.AbsoluteSize.Y / math.max(self.pop.Scale, 0.01) -- the opening pop scales it
-	if height <= 0 or mainHeight <= 0 or self.house then -- the Keepsake Menu fills the screen (layout)
+	if height <= 0 or mainHeight <= 0 or self.house or self.apart then -- these fill the screen (layout)
 		return
 	end
 	local free = height - mainHeight
@@ -686,12 +1253,61 @@ function MenuView.placeMain(self: MenuView)
 	self.main.Position = UDim2.new(0.5, 0, 0, math.floor(top + mainHeight / 2))
 end
 
--- Called once the saved profile is known; until then Play shows "Loading…" and does nothing.
-function MenuView.setReady(self: MenuView, best: number, level: number, title: string?)
+-- Called once the saved profile is known; until then Play shows "Loading…" and does nothing. `progress`: the share of
+-- the EXP toward the next level, 0..1.
+function MenuView.setReady(self: MenuView, best: number, level: number, title: string?, progress: number?)
 	self.ready = true
-	self.playButton.Text = "Play"
-	Clay.pillLabel(self.bestPill).Text = `Best {Format.withCommas(best)}`
-	Clay.pillLabel(self.levelPill).Text = if title then `Lv {level} · {title}` else `Lv {level}`
+	self.playButton.Text = "PLAY"
+	Clay.pillLabel(self.bestPill).Text = `Best: {Format.withCommas(best)}`
+	Clay.pillLabel(self.levelPill).Text = if title then `Lv. {level} • {title}` else `Lv. {level}`
+	self.expFill.Size = UDim2.fromScale(math.clamp(progress or 0, 0, 1), 1)
+end
+
+-- Shows "New!" on the wardrobe's tile while it has an item the player hasn't seen.
+function MenuView.setNewCosmetic(self: MenuView, on: boolean)
+	self.newBadge.Visible = on
+end
+
+-- Takes away the mockup's art that the Liminal Lobby (made of this menu) has no use for: the button icons, the
+-- headshot, "New!", the mascot's cloud, the picture logo, the pennants and the tagline's ribbon.
+function MenuView.hideArt(self: MenuView)
+	self.plain = true
+	for _, object in self.gui:GetDescendants() do
+		if object:IsA("ImageLabel") and object.Name == "Avatar" then
+			object.Visible = false
+		elseif
+			object:IsA("ImageLabel")
+			and object.Name == "Icon"
+			and object.Parent:IsA("TextButton")
+			and object.Parent ~= self.settingsButton
+		then
+			local face = object.Parent :: TextButton
+			local padding = face:FindFirstChildOfClass("UIPadding")
+			if padding then
+				padding:Destroy()
+			end
+			object:Destroy()
+			face.TextYAlignment = Enum.TextYAlignment.Center
+		end
+	end
+	for _, bunting in self.buntings do
+		bunting.Visible = false
+	end
+	for _, object in self.gui:GetDescendants() do
+		if object.Name == "TextStroke" then
+			object:Destroy()
+		elseif object.Name == "Badge" then
+			(object :: GuiObject).Visible = false
+		end
+	end
+	self.newBadge.Visible = false
+	local seat = self.mascot:FindFirstChild("Seat") :: GuiObject
+	seat.Visible = false
+	self.logoImage.Visible = false
+	local ribbon = self.tagline.Parent :: ImageLabel
+	ribbon.ImageTransparency = 1
+	self.tagline.TextColor3 = Theme.Colors.TextMuted
+	self:layout()
 end
 
 -- Shows the Ranked and Co-op buttons that are on, side by side on their row (one alone fills it; with neither the row
@@ -700,34 +1316,26 @@ function MenuView.setModes(self: MenuView, ranked: boolean, coop: boolean)
 	self.showRanked = ranked
 	self.showCoop = coop
 	self:arrangeModes()
+	self:layout() -- a row more or less changes the column's height
 end
 
--- Lays the mode buttons out: Ranked and Co-op on their row and Leaderboard and the wardrobe under them, or on a short
--- screen all of them on one row (Leaderboard then reads "Top" to fit the narrower buttons). Each
--- takes an equal share of its row.
+-- Lays the mode buttons out: Ranked and Co-op on their row and Leaderboard and the wardrobe under them, each taking an
+-- equal share of its row.
 function MenuView.arrangeModes(self: MenuView)
-	local short = self.short
-	local leaderboardRoot = self.leaderboardRoot
-	local wardrobeRoot = self.wardrobeRoot
-	leaderboardRoot.Parent = if short then self.modeRow else self.secondaryRow
-	wardrobeRoot.Parent = leaderboardRoot.Parent
-	leaderboardRoot.LayoutOrder = 3
-	self.leaderboardButton.Text = if short then "Top" else "Leaderboard"
-	self.wardrobeButton.Text = "Cosmetic"
 	self.rankedRoot.Visible = self.showRanked
 	self.coopRoot.Visible = self.showCoop
-	self.modeRow.Visible = short or self.showRanked or self.showCoop
-	self.secondaryRow.Visible = not short
+	self.modeRow.Visible = self.showRanked or self.showCoop
+	local rowGap = (self.modeRow:FindFirstChildOfClass("UIListLayout") :: UIListLayout).Padding.Offset
 	local function share(count: number): UDim2
 		return if count > 1
-			then UDim2.new(1 / count, -math.floor(10 * (count - 1) / count), 1, 0)
+			then UDim2.new(1 / count, -math.ceil(rowGap * (count - 1) / count), 1, 0)
 			else UDim2.fromScale(1, 1)
 	end
-	local size = share((if self.showRanked then 1 else 0) + (if self.showCoop then 1 else 0) + (if short then 2 else 0))
+	local size = share((if self.showRanked then 1 else 0) + (if self.showCoop then 1 else 0))
 	self.rankedRoot.Size = size
 	self.coopRoot.Size = size
-	leaderboardRoot.Size = if short then size else share(2)
-	wardrobeRoot.Size = leaderboardRoot.Size
+	self.leaderboardRoot.Size = share(2)
+	self.wardrobeRoot.Size = share(2)
 end
 
 -- Paints the Ranked button locked (pale, like the other unavailable buttons) with `reason`, or normal again (nil).
@@ -931,7 +1539,7 @@ local function block(parent: Instance, color: number, x: number, y: number, cell
 		Parent = parent,
 	}, { create("UICorner", { CornerRadius = Theme.Radius.Cell }) })
 	Block.decorate(frame)
-	Block.paint(frame, color)
+	Block.paint(frame, color, "classic") -- plain colours whatever skin is worn: 12 px is too small for a skin's icons
 	return frame
 end
 
@@ -978,14 +1586,12 @@ function MenuView.paintNight(self: MenuView, on: boolean)
 	(self.logoBottom:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if on then NIGHT_OUTLINE else colors.Outline
 	for name, pill in { Best = self.bestPill, Level = self.levelPill } do
 		local night = NIGHT_PILLS[name]
-		pill.BackgroundColor3 = if on then Color3.fromHex(night[1]) else colors.Panel;
+		pill.BackgroundColor3 = if on then Color3.fromHex(night[1]) elseif name == "Best" then BEST else CARD;
 		(pill:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if on
 			then Color3.fromHex(night[2])
-			else colors.Outline
-		Clay.pillLabel(pill).TextColor3 = if on
-			then Color3.fromHex(night[3])
-			elseif name == "Level" then colors.Title
-			else colors.Text
+			elseif name == "Best" then BEST_EDGE
+			else CARD_EDGE
+		Clay.pillLabel(pill).TextColor3 = if on then Color3.fromHex(night[3]) else CARD_TEXT
 	end
 	for _, face in
 		{
@@ -1001,6 +1607,7 @@ function MenuView.paintNight(self: MenuView, on: boolean)
 	do
 		local root = face.Parent :: Frame
 		local night = NIGHT_BUTTONS[root.Name]
+		local day = LOOKS[root.Name]
 		Clay.setColors(
 			root,
 			if on and night
@@ -1010,9 +1617,18 @@ function MenuView.paintNight(self: MenuView, on: boolean)
 					text = Color3.fromHex(night[3]),
 					outline = NIGHT_OUTLINE,
 				}
-				else nil
+				else { face = day.face, lip = day.lip, text = day.text, outline = day.outline }
 		)
+		local textStroke = face:FindFirstChild("TextStroke") :: UIStroke?
+		if textStroke then
+			textStroke.Enabled = not on and root:GetAttribute("Disabled") ~= true
+		end
 	end
+	-- Settings is a round icon, not a clay button: the night face of Tutorial beside it.
+	self.settingsButton.BackgroundColor3 = if on then Color3.fromHex(NIGHT_BUTTONS.HowToPlay[1]) else SETTINGS;
+	(self.settingsButton:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = if on
+		then NIGHT_OUTLINE
+		else SETTINGS_EDGE
 	self.rankedNote.TextColor3 = if on then Color3.fromHex("#dfe6ff") else colors.TextMuted
 end
 
@@ -1041,9 +1657,13 @@ function MenuView.setKeepsake(self: MenuView, keepsake: Keepsake?, house: { any 
 		self:closePhoto()
 	end
 	self.mascot.Visible = not on
-	self.tagline.Visible = not on
+	local ribbon = self.tagline.Parent :: GuiObject
+	ribbon.Visible = not on
+	for _, bunting in self.buntings do
+		bunting.Visible = not on
+	end
 	for _, child in self.sky:GetChildren() do
-		if child.Name == "Cloud" then
+		if child.Name == "Cloud" or child.Name == "Background" then
 			(child :: Frame).Visible = not on
 		end
 	end

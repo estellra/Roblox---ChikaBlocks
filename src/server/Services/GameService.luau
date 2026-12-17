@@ -49,7 +49,7 @@ export type Profile = {
 	donated: number, -- Robux given through donation products
 	title: string?,
 	rank: Rank, -- ranked PVP
-	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
+	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string }, seen: { [string]: boolean }? },
 	volume: PlayerData.Volume,
 }
 
