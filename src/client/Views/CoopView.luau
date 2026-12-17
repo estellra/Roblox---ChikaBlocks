@@ -17,23 +17,29 @@ local create = require("./Create")
 
 local BUTTON_HEIGHT = 52 + Theme.Spacing.ButtonLip -- the face is above the minimum touch size; the lip comes on top
 local ROW_HEIGHT = BUTTON_HEIGHT + 20
-local BUTTON_WIDTH = 140
-local PAIR_BUTTON_WIDTH = 104 -- each of Duel and Invite, side by side
-local AVATAR_SIZE = 52
-local STACKED_ROW_HEIGHT = AVATAR_SIZE + 6 + BUTTON_HEIGHT + 20
-local NARROW_CARD = 420 -- below this card width Duel and Invite go under the name, which would have no room beside them
+local TEXT_SCALE = 1.5 -- every text on this screen, over the sizes the other screens use
+local LABEL_SIZE = math.round(Theme.TextSize.Label * TEXT_SCALE) -- buttons
+local BUTTON_WIDTH = 180
+local PAIR_BUTTON_WIDTH = 140 -- each of Duel and Invite, side by side
+local AVATAR_SIZE = 56
+local WHO_HEIGHT = 62 -- the name over the level
+local STACKED_ROW_HEIGHT = WHO_HEIGHT + 6 + BUTTON_HEIGHT + 20
+local CARD_SIDES = 2 * 18 + 3 + 10 -- the card's side padding and the list's (its scroll bar room)
+local ROW_SIDES = 2 * 12 + 2 * 10 + 4 -- the people panel's padding, the row's and their edges
+-- Below this row width Duel and Invite go under the avatar and name, which would have no room beside them.
+local ROW_MIN_WIDTH = AVATAR_SIZE + 10 + 120 + 10 + 2 * PAIR_BUTTON_WIDTH + 10
 local WIDE_SCREEN = 680 -- a screen held sideways at least this wide gets the two columns
 local WIDE_MAX = 960 -- the card's widest, with two columns and with one
 local NARROW_MAX = 520
-local LEFT_SHARE = 0.42 -- of the width, for the picture and the bot buttons
+local LEFT_SHARE = 0.38 -- of the width, for the picture and the bot buttons
 local COLUMN_GAP = 20
 local ART_ASPECT = 1.28 -- the picture's card with two columns, width over height
 local ART_HEIGHT_NARROW = 190
-local PILL_HEIGHT = 36
-local ICON_SIZE = 26
-local ICON_GAP = 6
+local PILL_HEIGHT = 60
+local ICON_SIZE = 32
+local ICON_GAP = 8
 local CLOSE_SIZE = 48
-local HEADER_HEIGHT = 48
+local HEADER_HEIGHT = 64
 local BODY_PADDING = 14 -- above and below what the card holds
 local BODY_GAP = 8 -- between the header and the rest
 local CARD_MARGIN = 16 -- left free above and below the card
@@ -190,6 +196,25 @@ local function column(name: string, order: number, width: UDim2, children: { Ins
 	}, children)
 end
 
+-- A Clay button whose text shrinks, on one line, when the button is too narrow for it at LABEL_SIZE (a phone held
+-- sideways). TextScaled would wrap it instead.
+local function clayButton(props: Clay.ButtonProps): Frame
+	local root = Clay.button(props)
+	local face = Clay.face(root)
+	local function fit()
+		face.TextSize = LABEL_SIZE
+		local padding = face:FindFirstChildOfClass("UIPadding") -- the icon's room
+		local room = face.AbsoluteSize.X - (if padding then padding.PaddingLeft.Offset else 0) - 20
+		local need = face.TextBounds.X
+		if need > room and room > 0 then
+			face.TextSize = math.max(14, math.floor(LABEL_SIZE * room / need))
+		end
+	end
+	face:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	face:GetPropertyChangedSignal("Text"):Connect(fit)
+	return root
+end
+
 -- An icon before a Clay button's text, as in the mockup. "" (not uploaded yet) leaves the text alone.
 local function addIcon(button: Frame, image: string)
 	if image == "" then
@@ -233,20 +258,35 @@ local function ticket(button: Frame)
 	local face = Clay.face(button)
 	local padding = face:FindFirstChildOfClass("UIPadding")
 	local shift = if padding then padding.PaddingLeft.Offset else 0 -- the icon's room moves what the face holds
-	face.ClipsDescendants = true -- keeps only the inner half of each notch
+	-- The face's outline is drawn outside its edge, where clipping its children can't reach. So each notch is a
+	-- whole circle over the edge, filled with the card colour to hide that outline, shown through a window that
+	-- cuts away its outer half.
+	local stroke = Theme.Stroke.Button
+	local radius = 10
+	local reach = stroke + 1 -- how far past the edge the window goes: over the outline, no further
+	local windowWidth = reach + radius + stroke
 	for _, side in { 0, 1 } do
 		local inward = if side == 0 then 1 else -1
 		create("Frame", {
 			Name = "Notch",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(side, if side == 0 then -shift else 0, 0.5, 0),
-			Size = UDim2.fromOffset(20, 20),
-			BackgroundColor3 = Theme.Colors.Panel,
+			AnchorPoint = Vector2.new(side, 0.5),
+			Position = UDim2.new(side, (if side == 0 then -shift else 0) - inward * reach, 0.5, 0),
+			Size = UDim2.fromOffset(windowWidth, 2 * (radius + stroke + 1)),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
 			ZIndex = face.ZIndex,
 			Parent = face,
 		}, {
-			create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
-			create("UIStroke", { Color = Theme.Colors.Outline, Thickness = Theme.Stroke.Button }),
+			create("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(side, inward * reach, 0.5, 0), -- the face edge
+				Size = UDim2.fromOffset(2 * radius, 2 * radius),
+				BackgroundColor3 = Theme.Colors.Panel,
+				ZIndex = face.ZIndex,
+			}, {
+				create("UICorner", { CornerRadius = UDim.new(0.5, 0) }),
+				create("UIStroke", { Color = Theme.Colors.Outline, Thickness = stroke }),
+			}),
 		})
 		for dash = 0, 3 do
 			create("Frame", {
@@ -319,14 +359,14 @@ end
 
 local function newRow(index: number): Row
 	local colors, fonts = Theme.Colors, Theme.Fonts
-	local name = text("Name", "", fonts.Title, 19, colors.Text, {
+	local name = text("Name", "", fonts.Title, 28, colors.Text, {
 		LayoutOrder = 1,
-		Size = UDim2.new(1, 0, 0, 24),
+		Size = UDim2.new(1, 0, 0, 34),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	})
-	local level = text("Level", "", fonts.Body, 15, colors.TextMuted, {
+	local level = text("Level", "", fonts.Body, 22, colors.TextMuted, {
 		LayoutOrder = 2,
-		Size = UDim2.new(1, 0, 0, 18),
+		Size = UDim2.new(1, 0, 0, 26),
 		TextXAlignment = Enum.TextXAlignment.Left,
 	})
 	local names = create("Frame", {
@@ -361,22 +401,22 @@ local function newRow(index: number): Row
 			create("UIStroke", { Color = colors.TraySlot, Thickness = 2 }),
 		}),
 	})
-	local button = Clay.button({
+	local button = clayButton({
 		name = "Action",
 		text = "Invite",
 		style = "primary",
 		order = 4,
 		size = UDim2.fromOffset(BUTTON_WIDTH, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
+		textSize = LABEL_SIZE,
 	})
 	addIcon(button, Theme.Images.IconInvite)
-	local duelButton = Clay.button({
+	local duelButton = clayButton({
 		name = "Duel",
 		text = "Duel",
 		style = "secondary",
 		order = 3,
 		size = UDim2.fromOffset(PAIR_BUTTON_WIDTH, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
+		textSize = LABEL_SIZE,
 	})
 	addIcon(duelButton, Theme.Images.IconDuel)
 	duelButton.Visible = false
@@ -449,7 +489,9 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 
 	-- "Co-op" and the "?" beside it: How Co-op works, the tutorial.
 	local helpButton = Clay.iconButton({ name = "Help", text = "?", order = 2 })
-	helpButton.Size = UDim2.fromOffset(40, 40)
+	helpButton.Size = UDim2.fromOffset(56, 56)
+	local helpMark = helpButton:FindFirstChild("Icon") :: TextLabel
+	helpMark.TextSize = 40
 	helpButton.BackgroundColor3 = colors.Reward
 	local header = create("Frame", {
 		Name = "Header",
@@ -458,7 +500,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		BackgroundTransparency = 1,
 	}, {
 		list(Enum.FillDirection.Horizontal, 12, { VerticalAlignment = Enum.VerticalAlignment.Center }),
-		text("Heading", "Co-op", fonts.Title, 40, colors.Text, {
+		text("Heading", "Co-op", fonts.Title, 60, colors.Text, {
 			LayoutOrder = 1,
 			Size = UDim2.fromScale(0, 1),
 			AutomaticSize = Enum.AutomaticSize.X,
@@ -489,16 +531,16 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 
 	-- In the picture's place while something is going on: the room the player is in with who they are with and the
 	-- way out, the invitation they wait on or how the last one ended, and why they can't invite yet.
-	local roomText = paragraph("RoomText", 1, fonts.Title, 18, colors.Text)
-	local note = paragraph("Note", 2, fonts.Body, 16, colors.Title)
-	local status = paragraph("Status", 3, fonts.Title, 18, colors.Title)
-	local leaveRoot = Clay.button({
+	local roomText = paragraph("RoomText", 1, fonts.Title, 27, colors.Text)
+	local note = paragraph("Note", 2, fonts.Body, 24, colors.Title)
+	local status = paragraph("Status", 3, fonts.Title, 27, colors.Title)
+	local leaveRoot = clayButton({
 		name = "Leave",
 		text = "Leave room",
 		style = "secondary",
 		order = 4,
 		size = UDim2.new(0.8, 0, 0, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
+		textSize = LABEL_SIZE,
 	})
 	local notice = create("Frame", {
 		Name = "Notice",
@@ -528,22 +570,22 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 	local hero = column("Hero", 1, UDim2.fromScale(1, 0), { art, notice })
 
 	-- Blocky, the bot, for when nobody else can play.
-	local practiceRoot = Clay.button({
+	local practiceRoot = clayButton({
 		name = "PracticeCoop",
 		text = "Co-op with Blocky (bot)",
 		style = "reward",
 		order = 2,
 		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
+		textSize = LABEL_SIZE,
 	})
 	addIcon(practiceRoot, images.IconBot)
-	local practiceDuelRoot = Clay.button({
+	local practiceDuelRoot = clayButton({
 		name = "PracticeDuel",
 		text = "Duel with Blocky (bot)",
 		style = "secondary",
 		order = 3,
 		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
+		textSize = LABEL_SIZE,
 	})
 	addIcon(practiceDuelRoot, images.IconDuel)
 
@@ -555,6 +597,7 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		order = 1,
 	})
 	Clay.setPillHeight(pill, PILL_HEIGHT)
+	Clay.pillLabel(pill).TextSize = math.round(15 * TEXT_SCALE * 1.5) -- the pill's own size, scaled up twice
 	pill.ZIndex = 2
 	pill.BackgroundColor3 = colors.ScoreCard
 	local pillEdge = pill:FindFirstChildOfClass("UIStroke") :: UIStroke
@@ -577,9 +620,9 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 			BackgroundTransparency = 1,
 			Image = images.MascotHappy,
 		}),
-		text("Message", "No one else is here yet.", fonts.Title, 18, colors.Text, {
+		text("Message", "No one else is here yet.", fonts.Title, 27, colors.Text, {
 			LayoutOrder = 2,
-			Size = UDim2.new(1, 0, 0, 26),
+			Size = UDim2.new(1, 0, 0, 36),
 		}),
 	})
 	local people = create("Frame", {
@@ -608,13 +651,13 @@ function CoopView.new(playerGui: PlayerGui, callbacks: Callbacks): CoopView
 		people,
 	})
 
-	local friendsRoot = Clay.button({
+	local friendsRoot = clayButton({
 		name = "InviteFriends",
 		text = "Invite friends",
 		style = "secondary",
 		order = 2,
 		size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
-		textSize = Theme.TextSize.Label,
+		textSize = LABEL_SIZE,
 	})
 	Clay.setColors(friendsRoot, {
 		face = colors.FriendsButton,
@@ -793,8 +836,10 @@ end
 function CoopView.shape(self: CoopView): (boolean, boolean)
 	local size = self.gui.AbsoluteSize
 	local wide = size.X >= WIDE_SCREEN and size.X > size.Y
-	local narrow = not wide and size.X * 0.94 < NARROW_CARD -- the card's width, before the opening pop
-	return wide, narrow
+	-- The widths before the opening pop.
+	local inner = math.min(size.X * 0.94, if wide then WIDE_MAX else NARROW_MAX) - CARD_SIDES
+	local row = (if wide then inner * (1 - LEFT_SHARE) - COLUMN_GAP / 2 else inner) - ROW_SIDES
+	return wide, row < ROW_MIN_WIDTH
 end
 
 -- Makes the card as tall as the header and what is under it, but never taller than the screen. Once the card is laid
@@ -862,7 +907,7 @@ local function setAction(row: Row, person: Person, state: State, narrow: boolean
 	row.layout.FillDirection = if stacked then Enum.FillDirection.Vertical else Enum.FillDirection.Horizontal
 	row.layout.Padding = UDim.new(0, if stacked then 6 else 10)
 	row.whoFlex.FlexMode = if stacked then Enum.UIFlexMode.None else Enum.UIFlexMode.Fill
-	row.who.Size = if stacked then UDim2.new(1, 0, 0, AVATAR_SIZE) else UDim2.fromScale(0, 1)
+	row.who.Size = if stacked then UDim2.new(1, 0, 0, WHO_HEIGHT) else UDim2.fromScale(0, 1)
 	row.buttons.AutomaticSize = if stacked then Enum.AutomaticSize.None else Enum.AutomaticSize.X
 	row.buttons.Size = if stacked then UDim2.new(1, 0, 0, BUTTON_HEIGHT) else UDim2.fromOffset(0, BUTTON_HEIGHT)
 	row.duelButton.Size = if stacked then half else UDim2.fromOffset(PAIR_BUTTON_WIDTH, BUTTON_HEIGHT)
@@ -913,10 +958,8 @@ function CoopView.render(self: CoopView)
 	self.practiceButton.LayoutOrder = if wide then 2 else 3
 	self.practiceDuelButton.LayoutOrder = if wide then 3 else 4
 	-- The left column's width: the card's, less its padding and the list's scroll bar room, shared with the right.
-	local cardWidth = math.min(self.gui.AbsoluteSize.X * 0.94, WIDE_MAX) - 36 - 13
-	local artHeight = if wide
-		then math.floor((cardWidth * LEFT_SHARE - COLUMN_GAP / 2) / ART_ASPECT)
-		else ART_HEIGHT_NARROW
+	local inner = math.min(self.gui.AbsoluteSize.X * 0.94, WIDE_MAX) - CARD_SIDES
+	local artHeight = if wide then math.floor((inner * LEFT_SHARE - COLUMN_GAP / 2) / ART_ASPECT) else ART_HEIGHT_NARROW
 	self.art.Size = UDim2.new(1, 0, 0, artHeight)
 	self.notice.Size = UDim2.new(1, 0, 0, artHeight) -- at least as tall as the picture, so nothing under it jumps
 	self.cardLimit.MaxSize = Vector2.new(if wide then WIDE_MAX else NARROW_MAX, math.huge)
